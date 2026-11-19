@@ -359,6 +359,8 @@ int main()
     });
     processor->setTrackMuted(debirth::Rack::M808, true);
     processor->setTrackSoloed(debirth::Rack::M303, true);
+    processor->rack.track(debirth::Rack::M808).setChain({ 0, 1, 0, 3 });
+    processor->rack.track(debirth::Rack::M808).enableChain(true);
     const auto savedRack = processor->save();
     auto loaded = std::make_unique<DebirthProcessor>();
     loaded->load(savedRack);
@@ -367,6 +369,9 @@ int main()
           && loaded->trackSoloed(debirth::Rack::M303)
           && loaded->rack.channel[debirth::Rack::M303].solo.load(),
           "Shared Mute and Solo survive project save and load in both views");
+    check(loaded->rack.track(debirth::Rack::M808).chainEnabled.load()
+          && loaded->rack.track(debirth::Rack::M808).chain() == std::vector<int>({ 0, 1, 0, 3 }),
+          "Pattern chains, including repeated entries, survive project save and load");
     check(loaded->masterRoot() == 6 && loaded->masterScale() == debirth::ScaleType::Dorian
           && loaded->trackScaleLocked(debirth::Rack::M303)
           && ! loaded->trackScaleLocked(debirth::Rack::M101),
@@ -386,6 +391,18 @@ int main()
     check(legacyScaleLoaded->masterRoot() == 0
           && legacyScaleLoaded->masterScale() == debirth::ScaleType::Major && legacyLocksOff,
           "Older projects default safely to C Major with every Scale Lock disabled");
+
+    auto legacyChains = savedRack.createCopy();
+    for (auto machine : legacyChains)
+    {
+        machine.removeProperty("chainEnabled", nullptr);
+        machine.removeProperty("chain", nullptr);
+    }
+    auto legacyChainsLoaded = std::make_unique<DebirthProcessor>();
+    legacyChainsLoaded->load(legacyChains);
+    check(! legacyChainsLoaded->rack.track(debirth::Rack::M808).chainEnabled.load()
+          && legacyChainsLoaded->rack.track(debirth::Rack::M808).chain().empty(),
+          "Older projects load with pattern chaining disabled");
 
     const debirth::Song notesBeforeScale = loaded->song.song();
     const auto playbackBeforeScale = debirth::compile(notesBeforeScale, &loaded->rack);

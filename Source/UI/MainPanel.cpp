@@ -455,7 +455,7 @@ RackView::RackView(DebirthProcessor& p)
     for (int m = 0; m < Rack::channels; ++m)
     {
         removers[m].setTooltip(juce::String("Take the ") + machineName(m) + " out of the rack. Its patterns and knobs "
-                               "are kept: + MACHINE puts it back as it was.");
+                               "are kept: + INSTRUMENT puts it back as it was.");
         removers[m].onPress = [this, m] { remove(m); };
         addChildComponent(removers[m]);
     }
@@ -626,7 +626,7 @@ MainPanel::MainPanel(DebirthProcessor& p)
             processor.rackFile = juce::File();   // a new rack, not saved anywhere yet
         }), true);
     };
-    machines.setTooltip("Add a machine to the rack - or a second of one already in. The × on a machine's panel "
+    machines.setTooltip("Add an instrument to the rack - or a second of one already in. The × on an instrument's panel "
                         "takes it out again; one left out costs no CPU.");
     machines.setShowsLed(false);
     addAndMakeVisible(machines);
@@ -1046,7 +1046,7 @@ void MainPanel::resized()
     tabs.removeFromLeft(4);
     arrangeTab.setBounds(tabs.removeFromLeft(110));
     tabs.removeFromLeft(4);
-    machines.setBounds(tabs.removeFromLeft(110));
+    machines.setBounds(tabs.removeFromLeft(126));
     songMode.setBounds(tabs.removeFromRight(120));
     tabs.removeFromRight(6);
     songPosition.setBounds(tabs.removeFromRight(130));

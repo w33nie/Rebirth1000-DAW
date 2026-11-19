@@ -208,7 +208,7 @@ private:
     juce::Viewport viewport;
     arrange::ArrangeView arrangeView;
     Pad rackTab { "RACK" }, arrangeTab { "ARRANGE" }, songMode { "SONG MODE" };
-    Pad machines { "+ MACHINE" };   // a machine into the rack
+    Pad machines { "+ INSTRUMENT" };   // a machine into the rack
 
     // in the rack, where the song is: a take's progress, the song playing, or the cursor
     arrange::LedText songPosition;

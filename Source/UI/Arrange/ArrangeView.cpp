@@ -17,6 +17,9 @@ namespace
     constexpr int transportHeight = 46;
     constexpr int trackListWidth = 250;
     constexpr int bar = 12;   // the scroll bars
+    constexpr int toolButton = 28;
+    constexpr int toolGap = 4;
+    constexpr int legacyToolBlock = 5 * (82 + 4) + 12;
 
     const char* const toolTips[Tool::count] = {
         "ARROW: pick parts (shift for more), drag to move, Alt-drag to copy, drag the right edge to "
@@ -42,6 +45,8 @@ ArrangeView::ArrangeView(DebirthProcessor& p)
                                            Pad::Icon::Glue, Pad::Icon::Mute };
         button.setText({});
         button.setIcon(icons[t - Tool::Pencil]);
+        button.setShowsLed(false);
+        button.setLitFace(true);
         button.setLedColour(colours::stepOrange);
         button.setTooltip(toolTips[t]);
         button.onPress = [this, t] { state.arrangeTool = toggledTool(state.arrangeTool, t); update(); };
@@ -338,12 +343,15 @@ void ArrangeView::resized()
     toolbar = r.removeFromTop(toolbarHeight);
     {
         auto t = toolbar.reduced(8, 4);
+        auto toolArea = t;
         for (auto& p : tools)
         {
-            p.setBounds(t.removeFromLeft(82));
-            t.removeFromLeft(4);
+            p.setBounds(toolArea.removeFromLeft(toolButton));
+            toolArea.removeFromLeft(toolGap);
         }
-        t.removeFromLeft(12);
+        // Keep the text controls at their established positions while the icon tools
+        // form a compact group at the left edge.
+        t.removeFromLeft(legacyToolBlock);
         snap.setBounds(t.removeFromLeft(90));
         t.removeFromLeft(6);
         automation.setBounds(t.removeFromLeft(104));

@@ -137,6 +137,54 @@ void timing()
     check(seen == 2 && firstAt == 0, "a step on the block's end opens the next block");
 }
 
+void patternChains()
+{
+    std::printf("\npattern chains\n");
+
+    Track<DrumPattern> track;
+    track.patterns[0].length = 2;
+    track.patterns[1].length = 3;
+    track.patterns[2].length = 1;
+    track.selected = 7;   // the pattern being edited is deliberately not in the chain
+    track.setChain({ 0, 1, 1, 2 });
+    track.enableChain(true);
+    track.rewind();
+
+    std::vector<int> playedPatterns, playedEntries;
+    int step = -1;
+    for (int i = 0; i < 9; ++i)
+    {
+        track.advance(step);
+        playedPatterns.push_back(track.current.load());
+        playedEntries.push_back(track.chainPlayingEntry.load());
+    }
+    check(playedPatterns == std::vector<int>({ 0, 0, 1, 1, 1, 1, 1, 1, 2 }),
+          "a chain follows every pattern's own length without gaps or skipped steps");
+    check(playedEntries == std::vector<int>({ 0, 0, 1, 1, 1, 2, 2, 2, 3 }),
+          "repeated patterns remain distinct playing chain entries");
+    check(track.selected.load() == 7, "chain playback leaves the pattern selected for editing alone");
+
+    track.enableChain(false);   // queued until pattern 2's one-step boundary
+    track.advance(step);
+    check(track.current.load() == 7 && track.chainPlayingEntry.load() == -1,
+          "disabling a chain returns to the edited pattern at the next boundary");
+
+    Track<DrumPattern> other;
+    other.patterns[3].length = 4;
+    other.patterns[4].length = 1;
+    other.setChain({ 3, 4 });
+    other.enableChain(true);
+    other.rewind();
+    for (int i = 0; i < 5; ++i) other.advance(step);
+    check(other.current.load() == 4 && other.chainPlayingEntry.load() == 1
+          && track.current.load() == 7,
+          "tracks advance independent chains while sharing the transport steps");
+
+    track.setChain({ -1, patternsPerTrack, 2 });
+    check(track.chain() == std::vector<int>({ 0, patternsPerTrack - 1, 2 }),
+          "invalid pattern references are clamped safely");
+}
+
 // A track for each machine: a song with two for one machine, and none for another, comes out
 // with five in rack order and sounds as it did.
 void tracksAreMachines()
@@ -2366,6 +2414,7 @@ int main()
     keys();
     grooves();
     effects();
+    patternChains();
     timing();
     nudging();
     bassLine();

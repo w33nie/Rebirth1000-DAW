@@ -38,6 +38,8 @@ namespace
     constexpr int headerHeight = 40;
     constexpr int velocityHeight = 70;
     constexpr int scrollBar = 12;
+    constexpr int toolButton = 28;
+    constexpr int toolGap = 4;
 
     const int quanta[] = { 192, 96, 48, 24, 64, 32 };
     const char* const quantumNames[] = { "1/4", "1/8", "1/16", "1/32", "1/8T", "1/16T" };
@@ -102,6 +104,8 @@ PartEditor::PartEditor(State& s, PartRef r) : state(s), ref(r), scaleLock(editor
         const int tool = i + Tool::Pencil;
         tools[i].setText({});
         tools[i].setIcon(tool == Tool::Pencil ? Pad::Icon::Brush : Pad::Icon::Eraser);
+        tools[i].setShowsLed(false);
+        tools[i].setLitFace(true);
         tools[i].setLedColour(colours::stepOrange);
         tools[i].setTooltip(toolTips[i]);
         tools[i].onPress = [this, tool] { chooseTool(tool); };
@@ -681,13 +685,13 @@ void PartEditor::resized()
     h.removeFromRight(16);
     if (! drums)
     {
-        scaleLock.setBounds(h.removeFromRight(42));
-        h.removeFromRight(8);
+        scaleLock.setBounds(h.removeFromRight(toolButton));
+        h.removeFromRight(toolGap);
     }
     for (int t = 1; t >= 0; --t)
     {
-        tools[t].setBounds(h.removeFromRight(80));
-        h.removeFromRight(4);
+        tools[t].setBounds(h.removeFromRight(toolButton));
+        h.removeFromRight(toolGap);
     }
 
     const auto gr = grid();

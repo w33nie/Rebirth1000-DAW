@@ -56,8 +56,8 @@ DebirthProcessor::DebirthProcessor()
         prepareSongPatches();
     };
 
-    // Something to play the first time it is opened. A saved state replaces it.
-    startAfresh(Fresh::AcidDemo);
+    // Start in the same state as New -> Empty rack. A saved state replaces it.
+    startAfresh(Fresh::Empty);
     startTimerHz(20);
 }
 
@@ -563,6 +563,10 @@ namespace
     {
         t.setProperty("selected", tr.selected.load(), nullptr);
         t.setProperty("shuffle", tr.shuffle.load(), nullptr);
+        t.setProperty("chainEnabled", tr.chainEnabled.load(), nullptr);
+        juce::StringArray chain;
+        for (const int pattern : tr.chain()) chain.add(juce::String(pattern));
+        t.setProperty("chain", chain.joinIntoString(" "), nullptr);
 
         for (int i = 0; i < patternsPerTrack; ++i)
         {
@@ -581,6 +585,14 @@ namespace
         tr.selected = juce::jlimit(0, patternsPerTrack - 1, (int) t.getProperty("selected", 0));
         tr.current = tr.selected.load();
         tr.shuffle = (bool) t.getProperty("shuffle", true);
+        std::vector<int> chain;
+        for (const auto& token : juce::StringArray::fromTokens(t.getProperty("chain").toString(), " ", ""))
+        {
+            const int pattern = token.getIntValue();
+            if (pattern >= 0 && pattern < patternsPerTrack) chain.push_back(pattern);
+        }
+        tr.setChain(chain);
+        tr.enableChain((bool) t.getProperty("chainEnabled", false) && ! chain.empty());
 
         for (const auto& pt : t)
         {
@@ -1027,6 +1039,8 @@ void DebirthProcessor::startAfresh(Fresh fresh)
         t.selected = 0;
         t.current = 0;
         t.shuffle = true;
+        t.enableChain(false);
+        t.setChain({});
 
         rack.channel[m].level = 0.7f;
         rack.channel[m].pan = 0.0f;

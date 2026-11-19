@@ -212,6 +212,8 @@ void Pad::paint(juce::Graphics& g)
 ScaleLockButton::ScaleLockButton(ScaleBinding b) : binding(std::move(b))
 {
     pad.setIcon(Pad::Icon::ScaleLock);
+    pad.setShowsLed(false);
+    pad.setLitFace(true);
     pad.setLedColour(colours::stepYellow);
     pad.setTooltip("Scale Lock: show only rows in the master Key/Scale. Hidden notes are kept and still play.");
     pad.onPress = [this]
@@ -448,6 +450,145 @@ void FoldBar::paint(juce::Graphics& g)
 
 //============================================================================== PatternPanel
 
+namespace
+{
+    juce::String patternLabel(int pattern)
+    {
+        pattern = juce::jlimit(0, debirth::patternsPerTrack - 1, pattern);
+        return juce::String::charToString((juce::juce_wchar) ('A' + pattern / debirth::patternsPerBank))
+             + juce::String(pattern % debirth::patternsPerBank + 1);
+    }
+
+    class ChainEditor final : public juce::Component, private juce::ListBoxModel, private juce::Timer
+    {
+    public:
+        ChainEditor(debirth::TrackBase& t, std::function<void()> changed) : track(t), onChange(std::move(changed))
+        {
+            list.setModel(this);
+            list.setRowHeight(24);
+            list.setColour(juce::ListBox::backgroundColourId, colours::rail.darker(0.25f));
+            addAndMakeVisible(list);
+
+            add.setTooltip("Append the pattern selected on the rack to this chain. The same pattern may be added repeatedly.");
+            remove.setTooltip("Remove the selected chain entry.");
+            up.setTooltip("Move the selected chain entry earlier.");
+            down.setTooltip("Move the selected chain entry later.");
+            clear.setTooltip("Clear this pattern chain.");
+            add.onPress = [this]
+            {
+                auto entries = track.chain();
+                if ((int) entries.size() >= debirth::TrackBase::maxChain) return;
+                entries.push_back(track.selected.load());
+                change(entries, (int) entries.size() - 1);
+            };
+            remove.onPress = [this]
+            {
+                auto entries = track.chain();
+                if (selected < 0 || selected >= (int) entries.size()) return;
+                entries.erase(entries.begin() + selected);
+                change(entries, juce::jmin(selected, (int) entries.size() - 1));
+            };
+            up.onPress = [this] { move(-1); };
+            down.onPress = [this] { move(1); };
+            clear.onPress = [this]
+            {
+                track.setChain({});
+                track.enableChain(false);
+                selected = -1;
+                refresh();
+                if (onChange) onChange();
+            };
+            for (auto* button : { &add, &remove, &up, &down, &clear })
+            {
+                button->setShowsLed(false);
+                addAndMakeVisible(*button);
+            }
+            refresh();
+            startTimerHz(20);
+        }
+
+        int getNumRows() override { return (int) track.chain().size(); }
+
+        void paintListBoxItem(int row, juce::Graphics& g, int width, int height, bool selectedRow) override
+        {
+            const auto entries = track.chain();
+            if (row < 0 || row >= (int) entries.size()) return;
+            const bool playing = row == track.chainPlayingEntry.load();
+            if (selectedRow) g.fillAll(colours::pad.brighter(0.2f));
+            if (playing)
+            {
+                g.setColour(colours::stepOrange.withAlpha(0.65f));
+                g.fillRoundedRectangle(2.0f, 2.0f, (float) width - 4.0f, (float) height - 4.0f, 3.0f);
+            }
+            g.setColour(colours::light);
+            g.setFont(fonts::bold(11.0f));
+            g.drawText(juce::String(row + 1) + "   " + patternLabel(entries[(size_t) row])
+                       + (playing ? "   PLAYING" : ""), 8, 0, width - 12, height, juce::Justification::centredLeft);
+        }
+
+        void selectedRowsChanged(int row) override { selected = row; }
+
+        void resized() override
+        {
+            auto r = getLocalBounds().reduced(8);
+            r.removeFromTop(22);
+            list.setBounds(r.removeFromTop(190));
+            r.removeFromTop(6);
+            auto row = r.removeFromTop(24);
+            add.setBounds(row.removeFromLeft(86));
+            row.removeFromLeft(4);
+            remove.setBounds(row.removeFromLeft(68));
+            row.removeFromLeft(4);
+            up.setBounds(row.removeFromLeft(34));
+            row.removeFromLeft(4);
+            down.setBounds(row.removeFromLeft(34));
+            r.removeFromTop(6);
+            clear.setBounds(r.removeFromTop(24).removeFromLeft(86));
+        }
+
+        void paint(juce::Graphics& g) override
+        {
+            g.fillAll(colours::mixer);
+            g.setColour(colours::light);
+            g.setFont(fonts::bold(12.0f));
+            g.drawText("PATTERN CHAIN", getLocalBounds().reduced(8).removeFromTop(20), juce::Justification::centredLeft);
+        }
+
+    private:
+        void timerCallback() override { list.repaint(); }
+
+        void refresh()
+        {
+            list.updateContent();
+            list.selectRow(selected);
+            list.repaint();
+        }
+
+        void change(const std::vector<int>& entries, int newSelection)
+        {
+            track.setChain(entries);
+            selected = newSelection;
+            refresh();
+            if (onChange) onChange();
+        }
+
+        void move(int direction)
+        {
+            auto entries = track.chain();
+            const int to = selected + direction;
+            if (selected < 0 || selected >= (int) entries.size() || to < 0 || to >= (int) entries.size()) return;
+            std::swap(entries[(size_t) selected], entries[(size_t) to]);
+            change(entries, to);
+        }
+
+        debirth::TrackBase& track;
+        std::function<void()> onChange;
+        juce::ListBox list;
+        Pad add { "+ SELECTED" }, remove { "REMOVE" }, up { "UP" }, down { "DOWN" }, clear { "CLEAR" };
+        int selected = -1;
+    };
+}
+
 PatternPanel::PatternPanel(debirth::TrackBase& t, debirth::Channel& c, std::function<bool()> p)
     : track(t), channel(c), playing(std::move(p))
 {
@@ -470,6 +611,21 @@ PatternPanel::PatternPanel(debirth::TrackBase& t, debirth::Channel& c, std::func
         bankPads[b].onPress = [this, b] { chooseBank(track, playing(), b); if (onChange) onChange(); };
         addAndMakeVisible(bankPads[b]);
     }
+
+    chain.setLedColour(colours::stepOrange);
+    chain.setTooltip("Enable this machine's independent pattern chain. Changes take effect at a pattern boundary.");
+    chain.onPress = [this]
+    {
+        const bool enable = ! track.chainEnabled.load();
+        track.enableChain(enable);
+        if (enable) channel.stopWanted = false;
+        if (onChange) onChange();
+    };
+    editChain.setShowsLed(false);
+    editChain.setTooltip("Edit this machine's pattern chain: add, remove, repeat, and reorder existing patterns.");
+    editChain.onPress = [this] { openChainEditor(); };
+    addAndMakeVisible(chain);
+    addAndMakeVisible(editChain);
 
     shuffle.setTooltip("Whether this machine swings with the SHUFFLE knob in the transport.");
     shuffle.onPress = [this] { track.shuffle = ! track.shuffle.load(); };
@@ -501,6 +657,13 @@ PatternPanel::PatternPanel(debirth::TrackBase& t, debirth::Channel& c, std::func
     steps->setTooltip("How many steps this pattern has. Drag up or down; double-click for 16.");
     steps->setWheelEnabled(false);
     addAndMakeVisible(*steps);
+}
+
+void PatternPanel::openChainEditor()
+{
+    auto editor = std::make_unique<ChainEditor>(track, [this] { if (onChange) onChange(); });
+    editor->setSize(270, 290);
+    juce::CallOutBox::launchAsynchronously(std::move(editor), editChain.getScreenBounds(), nullptr);
 }
 
 //
@@ -630,6 +793,13 @@ void PatternPanel::chooseNumber(debirth::TrackBase& track, debirth::Channel& cha
 {
     if (number < 0 || number >= debirth::patternsPerBank) return;
     const int index = track.selected.load() / debirth::patternsPerBank * debirth::patternsPerBank + number;
+    if (track.chainEnabled.load())
+    {
+        // With a chain armed, the selector is strictly the pattern being edited. The audio
+        // thread owns current and advances it through the chain at pattern boundaries.
+        track.selected = index;
+        return;
+    }
     if (inSong)
     {
         if (channel.liveWanted.load() && index == track.selected.load())
@@ -648,7 +818,7 @@ void PatternPanel::chooseBank(debirth::TrackBase& track, bool playing, int bank)
 {
     if (bank < 0 || bank >= debirth::banks) return;
     track.selected = bank * debirth::patternsPerBank + track.selected.load() % debirth::patternsPerBank;
-    if (! playing) track.current = track.selected.load();
+    if (! playing && ! track.chainEnabled.load()) track.current = track.selected.load();
 }
 
 void PatternPanel::tick(bool blinkPhase)
@@ -685,6 +855,7 @@ void PatternPanel::tick(bool blinkPhase)
         bankPads[b].setLit(b == bank);
 
     shuffle.setLit(track.shuffle.load());
+    chain.setLit(track.chainEnabled.load());
 
     // STOP: lit while stopped, blinking while it waits for the bar to stop or to start again
     const bool stopWaiting = playing() && channel.stopWanted.load() != channel.stopped.load();
@@ -702,6 +873,7 @@ void PatternPanel::setCompact(bool c)
 {
     if (c == compact) return;
     compact = c;
+    shuffle.setText(compact ? "SHUF" : "SHUFFLE");
     resized();
     repaint();
 }
@@ -736,14 +908,22 @@ void PatternPanel::resized()
 
         r.removeFromTop(2);
         line = r.removeFromTop(20);
-        shuffle.setBounds(line.removeFromLeft(line.getWidth() / 2 + 8));
+        const int quarter = line.getWidth() / 4;
+        chain.setBounds(line.removeFromLeft(quarter + 6));
+        line.removeFromLeft(2);
+        editChain.setBounds(line.removeFromLeft(quarter - 2));
+        line.removeFromLeft(2);
+        shuffle.setBounds(line.removeFromLeft(quarter - 2));
         line.removeFromLeft(2);
         stop.setBounds(line);
         return;
     }
 
     auto r = getLocalBounds().reduced(8);
-    r.removeFromTop(16);
+    auto title = r.removeFromTop(16);
+    editChain.setBounds(title.removeFromRight(38).expanded(0, 2));
+    title.removeFromRight(4);
+    chain.setBounds(title.removeFromRight(58).expanded(0, 2));
 
     auto grid = r.removeFromTop(64);
     const int w = grid.getWidth() / 4;

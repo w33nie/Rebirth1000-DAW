@@ -257,6 +257,7 @@ private:
 
     Pad numbers[debirth::patternsPerBank];
     Pad bankPads[debirth::banks];
+    Pad chain { "CHAIN" }, editChain { "EDIT" };
     Pad shuffle { "SHUFFLE" }, stop { "STOP" };
     Pad copy { "COPY" }, paste { "PASTE" }, clear { "CLEAR" };
     std::unique_ptr<LedNumber> steps;
@@ -264,6 +265,7 @@ private:
     bool canPaste() const;
     void copyOut();
     void pasteIn();
+    void openChainEditor();
 
 public:
     // a mono synth's pitch for a step's note 0 at octave 0, so a line keeps its pitches when

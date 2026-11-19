@@ -4,7 +4,9 @@
 #pragma once
 
 #include <atomic>
+#include <algorithm>
 #include <cstdint>
+#include <vector>
 
 namespace debirth
 {
@@ -146,10 +148,47 @@ struct NotePattern : GridPattern<130>
 //
 struct TrackBase
 {
+    static constexpr int maxChain = 64;
+
     std::atomic<int>  selected { 0 };     // the one on the panel; plays from the next loop
     std::atomic<int>  current  { 0 };     // the one playing
     std::atomic<int>  position { -1 };    // the step playing, for the lights; -1 stopped
     std::atomic<bool> shuffle  { true };  // whether this machine follows the shuffle
+
+    // A chain is edited on the message thread and consumed on the audio thread. Its fixed
+    // atomic storage keeps pattern boundaries allocation- and lock-free. Writing length last
+    // publishes a complete list; revision asks the player to begin the edited list at its
+    // first entry on the next pattern boundary.
+    std::atomic<bool> chainEnabled { false };
+    std::atomic<int> chainLength { 0 };
+    std::atomic<int> chainPatterns[maxChain] {};
+    std::atomic<int> chainPlayingEntry { -1 };
+    std::atomic<unsigned> chainRevision { 0 };
+
+    std::vector<int> chain() const
+    {
+        const int n = std::clamp(chainLength.load(std::memory_order_acquire), 0, maxChain);
+        std::vector<int> out;
+        out.reserve((size_t) n);
+        for (int i = 0; i < n; ++i)
+            out.push_back(std::clamp(chainPatterns[i].load(std::memory_order_relaxed), 0, patternsPerTrack - 1));
+        return out;
+    }
+
+    void setChain(const std::vector<int>& entries)
+    {
+        const int n = std::min((int) entries.size(), maxChain);
+        for (int i = 0; i < n; ++i)
+            chainPatterns[i].store(std::clamp(entries[(size_t) i], 0, patternsPerTrack - 1), std::memory_order_relaxed);
+        chainLength.store(n, std::memory_order_release);
+        chainRevision.fetch_add(1, std::memory_order_release);
+    }
+
+    void enableChain(bool enabled)
+    {
+        chainEnabled.store(enabled, std::memory_order_release);
+        chainRevision.fetch_add(1, std::memory_order_release);
+    }
 
     virtual ~TrackBase() = default;
     virtual PatternBase& pattern(int index) = 0;
@@ -171,9 +210,34 @@ struct Track final : TrackBase
     // audio thread: the pattern and step to play now, and on to the next
     const P& advance(int& step)
     {
-        if (pos == 0) current = selected.load();
+        if (pos >= patterns[current.load()].len()) pos = 0;   // shortened under us
+        if (pos == 0)
+        {
+            const unsigned revision = chainRevision.load(std::memory_order_acquire);
+            if (revision != seenChainRevision)
+            {
+                seenChainRevision = revision;
+                chainCursor = 0;
+                chainStarted = false;
+            }
+
+            const int n = std::clamp(chainLength.load(std::memory_order_acquire), 0, maxChain);
+            if (chainEnabled.load(std::memory_order_acquire) && n > 0)
+            {
+                if (chainStarted) chainCursor = (chainCursor + 1) % n;
+                else chainCursor = std::min(chainCursor, n - 1);
+                current = std::clamp(chainPatterns[chainCursor].load(std::memory_order_relaxed), 0, patternsPerTrack - 1);
+                chainPlayingEntry = chainCursor;
+                chainStarted = true;
+            }
+            else
+            {
+                current = selected.load();
+                chainPlayingEntry = -1;
+                chainStarted = false;
+            }
+        }
         const P& p = patterns[current.load()];
-        if (pos >= p.len()) pos = 0;   // shortened under us
         step = pos;
         position = pos;
         if (++pos >= p.len()) pos = 0;
@@ -183,12 +247,23 @@ struct Track final : TrackBase
     void rewind()
     {
         pos = 0;
-        current = selected.load();
+        chainCursor = 0;
+        chainStarted = false;
+        seenChainRevision = chainRevision.load(std::memory_order_acquire);
+        const int n = std::clamp(chainLength.load(std::memory_order_acquire), 0, maxChain);
+        if (chainEnabled.load(std::memory_order_acquire) && n > 0)
+            current = std::clamp(chainPatterns[0].load(std::memory_order_relaxed), 0, patternsPerTrack - 1);
+        else
+            current = selected.load();
+        chainPlayingEntry = -1;
         position = -1;
     }
 
 private:
     int pos = 0;
+    int chainCursor = 0;
+    bool chainStarted = false;
+    unsigned seenChainRevision = 0;
 };
 
 } // namespace debirth
