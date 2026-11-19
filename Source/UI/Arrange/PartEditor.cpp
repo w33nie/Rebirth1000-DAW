@@ -11,6 +11,28 @@ using namespace debirth;
 namespace arrange
 {
 
+int paintMidiNotes(std::vector<Note>& notes, int fromTick, int toTick, int grid,
+                   int pitch, int length, int velocity)
+{
+    grid = juce::jmax(1, grid);
+    length = juce::jmax(1, length);
+    auto onGrid = [grid] (int tick) { return juce::jmax(0, tick) / grid * grid; };
+    const int from = onGrid(fromTick), to = onGrid(toTick);
+    const int first = juce::jmin(from, to), last = juce::jmax(from, to);
+    int added = 0;
+    for (int tick = first; tick <= last; tick += grid)
+    {
+        const bool occupied = std::any_of(notes.begin(), notes.end(), [=] (const Note& note)
+        {
+            return note.pitch == pitch && note.tick < tick + length && tick < note.tick + note.length;
+        });
+        if (occupied) continue;
+        notes.push_back({ tick, length, pitch, juce::jlimit(1, 127, velocity) });
+        ++added;
+    }
+    return added;
+}
+
 namespace
 {
     constexpr int headerHeight = 40;
@@ -58,8 +80,8 @@ PartEditor::PartEditor(State& s, PartRef r) : state(s), ref(r)
     back.onPress = [this] { if (onClose) onClose(); };
 
     const char* const toolTips[] = {
-        drums ? "STICK: click a step to strike it; click a hit to take it away; Alt-click to accent it."
-              : "PENCIL: click to draw a note a Q long, or drag to draw it longer. On a note, as the arrow.",
+        drums ? "BRUSH: click for one hit, or drag horizontally to paint every crossed Q step. Alt starts accented hits."
+              : "BRUSH: click for one note a Q long, or drag horizontally to paint every crossed Q position.",
         "ERASER: click a note away.",
     };
     for (int i = 0; i < 2; ++i)
@@ -199,6 +221,21 @@ int PartEditor::quantum() const { return quanta[state.editorQuantum]; }
 int PartEditor::snap(double tick) const
 {
     return juce::jlimit(0, juce::jmax(0, partLength - 1), (int) std::lround(tick / quantum()) * quantum());
+}
+
+int PartEditor::paintTickAt(float x) const
+{
+    const int tick = (int) std::floor(tickAt(x) / quantum()) * quantum();
+    const int clamped = juce::jlimit(0, juce::jmax(0, partLength - 1), tick);
+    return clamped / quantum() * quantum();
+}
+
+void PartEditor::paintTo(float x)
+{
+    if (paintPitch < 0 || paintLastTick < 0) return;
+    const int tick = paintTickAt(x);
+    paintMidiNotes(notes, paintLastTick, tick, quantum(), paintPitch, paintLength, paintVelocity);
+    paintLastTick = tick;
 }
 
 //============================================================================== the part
@@ -584,8 +621,9 @@ void PartEditor::mouseMove(const juce::MouseEvent& e)
     const int i = noteAt(e.position);
     if (! grid().contains(e.getPosition())) setMouseCursor(juce::MouseCursor::NormalCursor);
     else if (state.editorTool == Tool::Eraser) setMouseCursor(i >= 0 ? juce::MouseCursor::PointingHandCursor : juce::MouseCursor::NormalCursor);
+    else if (state.editorTool == Tool::Pencil) setMouseCursor(juce::MouseCursor::CrosshairCursor);
     else if (i >= 0)                        setMouseCursor(onRightEdge(e.position, i) ? juce::MouseCursor::LeftRightResizeCursor : juce::MouseCursor::DraggingHandCursor);
-    else                                    setMouseCursor(state.editorTool == Tool::Pencil ? juce::MouseCursor::CrosshairCursor : juce::MouseCursor::NormalCursor);
+    else                                    setMouseCursor(juce::MouseCursor::NormalCursor);
 }
 
 void PartEditor::mouseDown(const juce::MouseEvent& e)
@@ -595,6 +633,7 @@ void PartEditor::mouseDown(const juce::MouseEvent& e)
     before = notes;
     drag = Drag::None;
     dragNote = -1;
+    paintPitch = paintLastTick = -1;
 
     // the velocity lane: drawn across
     if (velocityLane().contains(e.getPosition()))
@@ -619,25 +658,18 @@ void PartEditor::mouseDown(const juce::MouseEvent& e)
         return;
     }
 
-    // DRUM EDIT's stick: strike a step, take a hit away, or accent it
-    if (drums && state.editorTool == Tool::Pencil)
+    // Pencil painting is add-only. It stays on the lane where the gesture began, fills
+    // every crossed Q position, and leaves existing notes exactly as they were.
+    if (state.editorTool == Tool::Pencil && row >= 0)
     {
-        if (i >= 0)
-        {
-            if (e.mods.isAltDown()) notes[(size_t) i].velocity = notes[(size_t) i].velocity >= 110 ? 100 : 127;
-            else                    notes.erase(notes.begin() + i);
-        }
-        else if (row >= 0)
-        {
-            Note n;
-            n.tick = juce::jlimit(0, partLength - 1, (int) std::floor(tickAt(e.position.x) / quantum()) * quantum());
-            n.length = ticksPerStep / 2;
-            n.pitch = pitchOfRow(row);
-            n.velocity = e.mods.isAltDown() ? 127 : 100;
-            notes.push_back(n);
-        }
+        paintPitch = pitchOfRow(row);
+        paintLastTick = paintTickAt(e.position.x);
+        paintLength = drums ? ticksPerStep / 2 : quantum();
+        paintVelocity = drums && e.mods.isAltDown() ? 127 : 100;
+        drag = Drag::Paint;
         picked.clear();
-        commit();
+        paintMidiNotes(notes, paintLastTick, paintLastTick, quantum(), paintPitch, paintLength, paintVelocity);
+        repaint(grid());
         return;
     }
 
@@ -648,20 +680,6 @@ void PartEditor::mouseDown(const juce::MouseEvent& e)
         if (picked.count(i) == 0) picked = { i };
         dragNote = i;
         drag = onRightEdge(e.position, i) ? Drag::Resize : Drag::Move;
-    }
-    else if (state.editorTool == Tool::Pencil && row >= 0)
-    {
-        // a new note, a Q long - longer as it is dragged
-        Note n;
-        n.tick = juce::jlimit(0, partLength - 1, (int) std::floor(tickAt(e.position.x) / quantum()) * quantum());
-        n.length = quantum();
-        n.pitch = pitchOfRow(row);
-        n.velocity = 100;
-        notes.push_back(n);
-        dragNote = (int) notes.size() - 1;
-        picked = { dragNote };
-        before = notes;
-        drag = Drag::Draw;
     }
     else
     {
@@ -711,7 +729,6 @@ void PartEditor::mouseDrag(const juce::MouseEvent& e)
         }
 
         case Drag::Resize:
-        case Drag::Draw:
         {
             if (dragNote < 0) break;
             const Note& anchor = before[(size_t) dragNote];
@@ -721,6 +738,11 @@ void PartEditor::mouseDrag(const juce::MouseEvent& e)
                 notes[(size_t) i].length = juce::jmax(1, before[(size_t) i].length + dl);
             break;
         }
+
+        case Drag::Paint:
+            paintTo(e.position.x);
+            repaint(grid());
+            return;
 
         case Drag::Box:
             box = juce::Rectangle<float>(downAt, e.position);
@@ -745,6 +767,7 @@ void PartEditor::mouseUp(const juce::MouseEvent&)
 
     const bool changed = notes != before;
     drag = Drag::None;
+    paintPitch = paintLastTick = -1;
     if (changed) commit();
     else         repaint();
 }

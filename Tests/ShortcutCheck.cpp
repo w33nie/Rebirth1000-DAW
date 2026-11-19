@@ -80,6 +80,47 @@ int main()
     check(! Map::permitsShortcuts(&normal, &root), "Modal dialogs suspend application shortcuts");
     modal.exitModalState(0);
 
+    for (const auto [grid, expected] : std::initializer_list<std::pair<int, int>> {
+             { debirth::ticksPerQuarter, 4 }, { debirth::ticksPerQuarter / 2, 8 },
+             { debirth::ticksPerStep, 16 }, { debirth::ticksPerStep / 2, 32 }, { 64, 12 }, { 32, 24 } })
+    {
+        std::vector<debirth::Note> painted;
+        arrange::paintMidiNotes(painted, 0, debirth::ticksPerBar - 1, grid, 42, grid, 100);
+        check((int) painted.size() == expected, "MIDI painting follows each straight and triplet Q grid");
+    }
+    std::vector<debirth::Note> swept;
+    arrange::paintMidiNotes(swept, 4 * debirth::ticksPerStep, 0, debirth::ticksPerStep,
+                            60, debirth::ticksPerStep, 100);
+    check(swept.size() == 5 && swept.front().tick == 0 && swept.back().tick == 4 * debirth::ticksPerStep,
+          "Painting left fills every intermediate grid position on the starting pitch");
+    const auto sweptOnce = swept;
+    check(arrange::paintMidiNotes(swept, 0, 4 * debirth::ticksPerStep, debirth::ticksPerStep,
+                                  60, debirth::ticksPerStep, 127) == 0
+          && swept == sweptOnce, "Backtracking over painted notes creates no duplicates or velocity changes");
+
+    std::vector<debirth::Note> existing { { debirth::ticksPerStep, 2 * debirth::ticksPerStep, 64, 73 },
+                                           { debirth::ticksPerStep, debirth::ticksPerStep, 67, 91 } };
+    const auto existingBefore = existing;
+    arrange::paintMidiNotes(existing, 0, 4 * debirth::ticksPerStep, debirth::ticksPerStep,
+                            64, debirth::ticksPerStep, 100);
+    check(std::find(existing.begin(), existing.end(), existingBefore[0]) != existing.end()
+          && std::find(existing.begin(), existing.end(), existingBefore[1]) != existing.end()
+          && existing.size() == 5,
+          "Painting skips same-pitch overlaps without modifying existing notes or other pitches");
+
+    debirth::SongDocument paintDocument;
+    auto paintSong = debirth::defaultSong();
+    paintSong.tracks[0].parts.push_back({ 0, debirth::ticksPerBar, "Paint test" });
+    paintDocument.replace(std::move(paintSong));
+    auto paintedRun = paintDocument.song().tracks[0].parts[0].notes;
+    arrange::paintMidiNotes(paintedRun, 0, debirth::ticksPerBar - 1, debirth::ticksPerStep,
+                            60, debirth::ticksPerStep, 100);
+    paintDocument.edit([paintedRun] (debirth::Song& song) { song.tracks[0].parts[0].notes = paintedRun; });
+    check(paintDocument.song().tracks[0].parts[0].notes.size() == 16 && paintDocument.undo()
+          && paintDocument.song().tracks[0].parts[0].notes.empty() && paintDocument.redo()
+          && paintDocument.song().tracks[0].parts[0].notes.size() == 16,
+          "One painted run is one undoable and redoable song edit");
+
     auto processor = std::make_unique<DebirthProcessor>();
     processor->startAfresh(DebirthProcessor::Fresh::AcidDemo);
     {

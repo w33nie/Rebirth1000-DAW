@@ -18,6 +18,9 @@ rack into it as you play, as ReBirth did.
   the default Arrow behavior to move points, or **ERASER** to delete them. Edits follow **SNAP**, support
   Ctrl+Z/Ctrl+Y, save with the project and play with linear or stepped interpolation as
   appropriate. The new **AUTOMATION** button—or **A** by default—shows and hides the lanes.
+- **MIDI note painting:** in KEY EDIT or DRUM EDIT, hold the brush and drag horizontally
+  to paint every crossed Q-grid position. The gesture stays on its starting pitch, skips
+  existing notes, works in either direction and is undone or redone as one edit.
 
 See [Custom keyboard shortcuts](#custom-keyboard-shortcuts) and
 [Automation](#automation) for full instructions.
@@ -276,11 +279,14 @@ Double-click a part to edit it:
   - with no tool selected, move and stretch them with the default Arrow behavior;
   - on the 303 and 101, a note that overlaps the next slides into it, and is drawn joined
     to it.
-- **DRUM EDIT**, for the Mz808 and Mz909: the instruments down the side. The STICK strikes
-  a step, takes a hit away, or accents it with Alt-click.
+- **DRUM EDIT**, for the Mz808 and Mz909: the instruments down the side. The brush paints
+  hits on the grid; start with Alt held to paint accented hits, or use Eraser to remove them.
 - **Both editors:**
   - brush and Eraser are toggles; click the active tool again to return to Arrow behavior.
     Arrange and Editor remember their tool choices independently while the app is open;
+  - with the brush active, click for one note or drag horizontally to paint notes at every
+    crossed **Q** position. Painting stays on the lane where it began and leaves existing
+    notes unchanged;
   - drag across the **VELOCITY** lane to draw the velocities - 110 and up is an accent;
   - **Q** sets the grid, and **QUANTIZE** (or the Q key) moves the notes picked, or all of
     them, on to it;

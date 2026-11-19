@@ -8,6 +8,11 @@
 namespace arrange
 {
 
+// Add notes at every grid position crossed, in either direction. Existing notes at the
+// same pitch are left untouched and block any new note that would overlap them.
+int paintMidiNotes(std::vector<debirth::Note>& notes, int fromTick, int toTick, int grid,
+                   int pitch, int length, int velocity);
+
 //
 // A part opened for editing, as Cubase opened one from the Arrange window:
 //
@@ -15,8 +20,8 @@ namespace arrange
 //              (the 950's named by the samples its programme plays); notes drawn with the
 //              pencil, moved and stretched with the arrow; a 303 note that overlaps the next
 //              slides into it, and is drawn joined to it
-//   DRUM EDIT  for the 808 and the 909 - a row an instrument, from the drum map; click a
-//              step to strike it, click a hit to take it away, Alt-click to accent it
+//   DRUM EDIT  for the 808 and the 909 - a row an instrument, from the drum map; click or
+//              drag the brush to paint hits on the grid, with Alt for accented new hits
 //
 // Both have a velocity lane along the bottom - drag across it to draw the velocities - and
 // Q, the grid notes are drawn and quantized to. Every gesture is one undo.
@@ -46,7 +51,7 @@ public:
     void mouseWheelMove(const juce::MouseEvent&, const juce::MouseWheelDetails&) override;
 
 private:
-    enum class Drag { None, Move, Resize, Draw, Box, Velocity };
+    enum class Drag { None, Move, Resize, Paint, Box, Velocity };
 
     // the rows: a semitone each in KEY EDIT, top note first; an instrument each in DRUM EDIT
     int rows() const;
@@ -69,6 +74,8 @@ private:
 
     int quantum() const;
     int snap(double tick) const;
+    int paintTickAt(float x) const;
+    void paintTo(float x);
 
     void load();                                   // the part's notes, from the song
     void commit();                                 // and back, as one undo
@@ -98,6 +105,7 @@ private:
     juce::Point<float> downAt;
     float lastX = 0.0f;                            // the velocity lane: where the last drag was
     int dragNote = -1;
+    int paintPitch = -1, paintLastTick = -1, paintLength = 1, paintVelocity = 100;
     std::vector<debirth::Note> before;             // the notes as the drag found them
     juce::Rectangle<float> box;
 
