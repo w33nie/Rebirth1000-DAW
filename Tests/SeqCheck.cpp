@@ -14,6 +14,7 @@
 #include "Core/Bounce.h"
 #include "Core/Rack.h"
 #include "Core/Recorder.h"
+#include "Core/Scale.h"
 
 #include <algorithm>
 #include <cmath>
@@ -152,7 +153,7 @@ void tracksAreMachines()
 
     Song s;
     SongTrack a, b, c;
-    a.name = "Lead";  a.machine = Rack::M101; a.colour = 6; a.parts = { partAt(4, 60) };
+    a.name = "Lead";  a.machine = Rack::M101; a.colour = 6; a.scaleLock = true; a.parts = { partAt(4, 60) };
     b.name = "Riser"; b.machine = Rack::M101; b.mute = true; b.parts = { partAt(0, 48) };
     c.name = "Beat";  c.machine = Rack::M808; c.solo = false; c.parts = { partAt(0, 36) };
     s.tracks = { c, a, b };
@@ -165,7 +166,7 @@ void tracksAreMachines()
     check(order, "five tracks, track n playing machine n", fmt("%zu tracks", m.tracks.size()));
 
     const auto& lead = m.tracks[Rack::M101];
-    check(lead.name == "Lead" && lead.colour == 6 && ! lead.mute && lead.parts.size() == 2,
+    check(lead.name == "Lead" && lead.colour == 6 && ! lead.mute && lead.scaleLock && lead.parts.size() == 2,
           "two tracks on the 101 become the first, with both its parts",
           fmt("%s, %zu parts", lead.name.c_str(), lead.parts.size()));
     check(lead.parts.size() == 2 && lead.parts[0].start == 0 && lead.parts[0].muted && ! lead.parts[1].muted,
@@ -185,6 +186,37 @@ void tracksAreMachines()
     SongDocument doc;
     doc.replace(before);
     check(doc.song().tracks.size() == (size_t) Rack::channels, "a song loaded or replaced has a track a machine");
+}
+
+void musicalScales()
+{
+    std::printf("\nmusical scales\n");
+
+    const std::vector<int> cMajor { 60, 62, 64, 65, 67, 69, 71, 72 };
+    check(scalePitches(0, ScaleType::Major, 60, 72) == cMajor,
+          "C Major produces the expected pitches across an octave");
+    check(scalePitches(0, ScaleType::NaturalMinor, 60, 71)
+              == std::vector<int>({ 60, 62, 63, 65, 67, 68, 70 }),
+          "Natural Minor uses the Aeolian intervals");
+    check(scalePitches(0, ScaleType::MinorPentatonic, 60, 71)
+              == std::vector<int>({ 60, 63, 65, 67, 70 }),
+          "Minor Pentatonic uses five correct intervals");
+    check(scaleContains(6, ScaleType::Major, 66) && scaleContains(6, ScaleType::Major, 73)
+              && ! scaleContains(6, ScaleType::Major, 67),
+          "Scale matching transposes by root and repeats through octaves");
+    check(scalePitches(0, ScaleType::Chromatic, 0, 127).size() == 128,
+          "Chromatic keeps the complete MIDI range");
+    check(scalePitches(0, ScaleType::Major, 60, 64, true)
+              == std::vector<int>({ 64, 62, 60 }),
+          "Visible scale pitches can be generated in descending screen order");
+    bool definitionsValid = true;
+    for (int i = 0; i < scaleTypeCount; ++i)
+    {
+        const auto& definition = scaleDefinition((ScaleType) i);
+        definitionsValid &= definition.size > 0 && definition.size <= 12 && definition.intervals[0] == 0;
+        definitionsValid &= scaleTypeFromId(definition.id) == (ScaleType) i;
+    }
+    check(definitionsValid, "all scale definitions have stable IDs and begin on the root");
 }
 
 // DRAG and PUSH: the clock bent while one is held, the tempo itself left alone, and the beat
@@ -2330,6 +2362,7 @@ int main()
     automation();
     controlsApart();
     tracksAreMachines();
+    musicalScales();
     keys();
     grooves();
     effects();

@@ -93,6 +93,36 @@ void DebirthProcessor::setTrackSoloed(int machine, bool soloed)
     });
 }
 
+void DebirthProcessor::setMasterRoot(int root)
+{
+    root = ((root % 12) + 12) % 12;
+    if (masterRootValue.exchange(root) != root) ++scaleRevision;
+}
+
+void DebirthProcessor::setMasterScale(ScaleType scale)
+{
+    const int value = juce::jlimit(0, scaleTypeCount - 1, (int) scale);
+    if (masterScaleValue.exchange(value) != value) ++scaleRevision;
+}
+
+bool DebirthProcessor::trackScaleLocked(int machine) const
+{
+    for (const auto& track : song.song().tracks)
+        if (track.machine == machine) return track.scaleLock;
+    return false;
+}
+
+void DebirthProcessor::setTrackScaleLocked(int machine, bool locked)
+{
+    if (machine < 0 || machine >= Rack::channels || machineKind(machine) == MachineKind::Drums
+        || trackScaleLocked(machine) == locked) return;
+    song.edit([machine, locked] (Song& s)
+    {
+        for (auto& track : s.tracks) if (track.machine == machine) track.scaleLock = locked;
+    });
+    ++scaleRevision;
+}
+
 void DebirthProcessor::syncTrackSwitches(const Song& s)
 {
     for (int machine = 0; machine < Rack::channels; ++machine)
@@ -734,6 +764,7 @@ namespace
             tt.setProperty("machine", machineName(track.machine), nullptr);
             tt.setProperty("mute", track.mute, nullptr);
             tt.setProperty("solo", track.solo, nullptr);
+            tt.setProperty("scaleLock", track.scaleLock, nullptr);
             tt.setProperty("shuffle", track.shuffle, nullptr);
             tt.setProperty("colour", track.colour, nullptr);
 
@@ -781,6 +812,7 @@ namespace
             if (track.machine < 0) continue;   // a machine this rack does not have
             track.mute = (bool) tt.getProperty("mute", false);
             track.solo = (bool) tt.getProperty("solo", false);
+            track.scaleLock = (bool) tt.getProperty("scaleLock", false);
             track.shuffle = (bool) tt.getProperty("shuffle", true);
             track.colour = (int) tt.getProperty("colour", track.machine);
 
@@ -825,6 +857,8 @@ juce::ValueTree DebirthProcessor::save() const
     root.setProperty("tempo", std::round(rack.tempo.load() * 10.0) / 10.0, nullptr);   // 128.3, not 128.30000305
     root.setProperty("shuffle", rack.shuffle.load(), nullptr);
     root.setProperty("master", rack.master.load(), nullptr);
+    root.setProperty("masterRoot", masterRoot(), nullptr);
+    root.setProperty("masterScale", juce::String(scaleDefinition(masterScale()).id), nullptr);
     root.setProperty("key", juce::String(Key::fromIndex(rack.key.load()).code()), nullptr);
     root.setProperty("style", styleName(rack.style.load()), nullptr);
     juce::StringArray bankKeys;
@@ -890,6 +924,9 @@ void DebirthProcessor::load(const juce::ValueTree& root)
     rack.tempo = (float) root.getProperty("tempo", 120.0f);
     rack.shuffle = (float) root.getProperty("shuffle", 0.0f);
     rack.master = (float) root.getProperty("master", 0.8f);
+    masterRootValue = juce::jlimit(0, 11, (int) root.getProperty("masterRoot", 0));
+    masterScaleValue = (int) scaleTypeFromId(root.getProperty("masterScale", "major").toString().toStdString());
+    ++scaleRevision;
 
     // the step rolls folded away: none, in a rack saved before they could be
     const auto foldedNames = juce::StringArray::fromTokens(root.getProperty("folded").toString(), false);
@@ -974,6 +1011,9 @@ void DebirthProcessor::startAfresh(Fresh fresh)
     rack.tempo = 120.0f;
     rack.shuffle = 0.0f;
     rack.master = 0.8f;
+    masterRootValue = 0;
+    masterScaleValue = (int) ScaleType::Major;
+    ++scaleRevision;
     for (auto& k : rack.bankKey) k = -1;   // the KEY and STYLE are the DJ's, and stay
 
     for (int m = 0; m < Rack::channels; ++m)

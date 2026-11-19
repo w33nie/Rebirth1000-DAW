@@ -66,14 +66,27 @@ namespace
     {
         return Rack::typeOf(machine) == Rack::M808 ? tr808::voiceForNote(note) : tr909::voiceForNote(note);
     }
+
+    ScaleBinding editorScaleFor(State& state, PartRef ref)
+    {
+        const int machine = state.song().tracks[(size_t) ref.first].machine;
+        return {
+            [&state] { return state.processor.masterRoot(); },
+            [&state] { return state.processor.masterScale(); },
+            [&state, machine] { return state.processor.trackScaleLocked(machine); },
+            [&state, machine] (bool on) { state.processor.setTrackScaleLocked(machine, on); },
+            [&state] { return state.processor.masterScaleRevision(); },
+        };
+    }
 }
 
-PartEditor::PartEditor(State& s, PartRef r) : state(s), ref(r)
+PartEditor::PartEditor(State& s, PartRef r) : state(s), ref(r), scaleLock(editorScaleFor(s, r))
 {
     const auto& track = state.song().tracks[(size_t) ref.first];
     machine = track.machine;
     drums = machineKind(machine) == MachineKind::Drums;
     colour = trackColour(track.colour);
+    rebuildPitchRows(false);
 
     back.setShowsLed(false);
     back.setTooltip("Back to the Arrange window (Escape).");
@@ -108,6 +121,7 @@ PartEditor::PartEditor(State& s, PartRef r) : state(s), ref(r)
 
     for (juce::Component* c : std::initializer_list<juce::Component*> { &back, &qPad, &quantizeButton, &zoomOut, &zoomIn })
         addAndMakeVisible(c);
+    if (! drums) addAndMakeVisible(scaleLock);
 
     for (auto* b : { &hBar, &vBar })
     {
@@ -126,7 +140,13 @@ PartEditor::PartEditor(State& s, PartRef r) : state(s), ref(r)
         int lo = 127, hi = 0;
         for (const auto& n : notes) { lo = juce::jmin(lo, n.pitch); hi = juce::jmax(hi, n.pitch); }
         const int middle = notes.empty() ? 60 : (lo + hi) / 2;
-        scrollY = juce::jmax(0, (127 - middle) * rowHeight() - 180);
+        int row = rowOfPitch(middle);
+        if (row < 0 && ! pitchRows.empty())
+            row = (int) (std::min_element(pitchRows.begin(), pitchRows.end(), [middle] (int a, int b)
+            {
+                return std::abs(a - middle) < std::abs(b - middle);
+            }) - pitchRows.begin());
+        scrollY = juce::jmax(0, row * rowHeight() - 180);
     }
     if (state.editorTool < Tool::Arrow || state.editorTool > Tool::Eraser) state.editorTool = Tool::Arrow;
     refreshToolButtons();
@@ -148,18 +168,48 @@ bool PartEditor::stillValid() const
 
 //============================================================================== rows
 
-int PartEditor::rows() const { return drums ? drumVoices(machine) : 128; }
+int PartEditor::rows() const { return drums ? drumVoices(machine) : (int) pitchRows.size(); }
 
 int PartEditor::pitchOfRow(int row) const
 {
-    return drums ? drumNote(machine, row) : 127 - row;
+    if (drums) return drumNote(machine, row);
+    return row >= 0 && row < (int) pitchRows.size() ? pitchRows[(size_t) row] : 0;
 }
 
 int PartEditor::rowOfPitch(int pitch) const
 {
-    if (! drums) return 127 - juce::jlimit(0, 127, pitch);
+    if (! drums)
+    {
+        const auto found = std::find(pitchRows.begin(), pitchRows.end(), pitch);
+        return found == pitchRows.end() ? -1 : (int) (found - pitchRows.begin());
+    }
     const int v = drumVoice(machine, pitch);
     return v >= 0 && v < drumVoices(machine) ? v : -1;
+}
+
+void PartEditor::rebuildPitchRows(bool preserveScroll)
+{
+    if (drums) return;
+    int anchor = 60, offset = 0;
+    if (preserveScroll && ! pitchRows.empty())
+    {
+        const int oldRow = juce::jlimit(0, (int) pitchRows.size() - 1, scrollY / rowHeight());
+        anchor = pitchRows[(size_t) oldRow];
+        offset = scrollY % rowHeight();
+    }
+    pitchRows = state.processor.trackScaleLocked(machine)
+        ? scalePitches(state.processor.masterRoot(), state.processor.masterScale(), 0, 127, true)
+        : scalePitches(0, ScaleType::Chromatic, 0, 127, true);
+    if (preserveScroll && ! pitchRows.empty())
+    {
+        const auto nearest = std::min_element(pitchRows.begin(), pitchRows.end(), [anchor] (int a, int b)
+        {
+            return std::abs(a - anchor) < std::abs(b - anchor);
+        });
+        scrollY = (int) (nearest - pitchRows.begin()) * rowHeight() + offset;
+    }
+    shownScaleRevision = state.processor.masterScaleRevision();
+    scaleLock.refresh();
 }
 
 juce::String PartEditor::rowLabel(int row) const
@@ -281,7 +331,8 @@ void PartEditor::quantize()
 {
     const bool all = picked.empty();
     for (int i = 0; i < (int) notes.size(); ++i)
-        if (all || picked.count(i)) notes[(size_t) i].tick = snap(notes[(size_t) i].tick);
+        if ((all && pitchVisible(notes[(size_t) i].pitch)) || picked.count(i))
+            notes[(size_t) i].tick = snap(notes[(size_t) i].tick);
     commit();
 }
 
@@ -346,6 +397,23 @@ void PartEditor::scrollBarMoved(juce::ScrollBar* b, double start)
 
 void PartEditor::tick()
 {
+    const auto revision = state.processor.masterScaleRevision();
+    if (! drums && revision != shownScaleRevision)
+    {
+        // Changing the visible pitch map during a gesture would reinterpret its row.
+        // Cancel the uncommitted gesture, then rebuild without touching stored notes.
+        if (drag != Drag::None)
+        {
+            notes = before;
+            drag = Drag::None;
+            dragNote = paintPitch = paintLastTick = -1;
+        }
+        rebuildPitchRows(true);
+        for (auto it = picked.begin(); it != picked.end();)
+            if (*it < 0 || *it >= (int) notes.size() || ! pitchVisible(notes[(size_t) *it].pitch)) it = picked.erase(it);
+            else ++it;
+        update();
+    }
     if (drag == Drag::None && state.doc().version() != seenVersion) load();
     if (state.songPlaying()) repaint();
 }
@@ -360,7 +428,8 @@ bool PartEditor::perform(shortcuts::Action action)
         case A::Quantize: quantize(); return true;
         case A::SelectAll:
             picked.clear();
-            for (int i = 0; i < (int) notes.size(); ++i) picked.insert(i);
+            for (int i = 0; i < (int) notes.size(); ++i)
+                if (pitchVisible(notes[(size_t) i].pitch)) picked.insert(i);
             repaint(); return true;
         case A::Arrow: chooseTool(Tool::Arrow); return true;
         case A::Pencil: chooseTool(Tool::Pencil); return true;
@@ -461,8 +530,19 @@ void PartEditor::paint(juce::Graphics& g)
         const auto& sampler = machine == Rack::M950 ? state.processor.rack.mz950 : state.processor.rack.mz950b;
         for (const auto& span : sampler.keySpans())
         {
-            const float y = yOfRow(rowOfPitch(span.high));
-            const float h = (float) ((span.high - span.low + 1) * rowHeight());
+            int firstRow = rows(), lastRow = -1;
+            for (int row = 0; row < rows(); ++row)
+            {
+                const int pitch = pitchOfRow(row);
+                if (pitch >= span.low && pitch <= span.high)
+                {
+                    firstRow = juce::jmin(firstRow, row);
+                    lastRow = juce::jmax(lastRow, row);
+                }
+            }
+            if (lastRow < firstRow) continue;
+            const float y = yOfRow(firstRow);
+            const float h = (float) ((lastRow - firstRow + 1) * rowHeight());
             g.setColour(colour.withAlpha(0.18f));
             g.fillRect(juce::Rectangle<float>((float) gr.getX(), y, (float) gr.getWidth(), h));
             g.setColour(colour.brighter(0.3f));
@@ -503,6 +583,7 @@ void PartEditor::paint(juce::Graphics& g)
                 if (b.tick <= a.tick) continue;
                 if (b.tick < a.tick + a.length)
                 {
+                    if (! pitchVisible(a.pitch) || ! pitchVisible(b.pitch)) break;
                     const auto ra = noteBounds(a), rb = noteBounds(b);
                     g.drawLine(rb.getX(), ra.getCentreY(), rb.getX() + 6.0f, rb.getCentreY(), 2.0f);
                 }
@@ -572,6 +653,7 @@ void PartEditor::paint(juce::Graphics& g)
     for (int i = 0; i < (int) notes.size(); ++i)
     {
         const auto& n = notes[(size_t) i];
+        if (! pitchVisible(n.pitch)) continue;
         const float x = xOf(n.tick);
         const float h = (float) (vl.getHeight() - 4) * (float) n.velocity / 127.0f;
         g.setColour(picked.count(i) ? colours::light : colour.withMultipliedBrightness(0.5f + 0.5f * (float) n.velocity / 127.0f));
@@ -597,6 +679,11 @@ void PartEditor::resized()
     h.removeFromRight(4);
     qPad.setBounds(h.removeFromRight(70));
     h.removeFromRight(16);
+    if (! drums)
+    {
+        scaleLock.setBounds(h.removeFromRight(42));
+        h.removeFromRight(8);
+    }
     for (int t = 1; t >= 0; --t)
     {
         tools[t].setBounds(h.removeFromRight(80));
@@ -703,6 +790,7 @@ void PartEditor::mouseDrag(const juce::MouseEvent& e)
             const float x1 = juce::jmax(lastX, e.position.x) + 3.0f;
             for (int i = 0; i < (int) notes.size(); ++i)
             {
+                if (! pitchVisible(notes[(size_t) i].pitch)) continue;
                 const float x = xOf(notes[(size_t) i].tick);
                 if (x >= x0 && x <= x1 && (picked.empty() || picked.count(i))) notes[(size_t) i].velocity = v;
             }

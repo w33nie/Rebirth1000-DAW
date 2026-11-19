@@ -17,9 +17,11 @@
 class NoteRoll final : public juce::Component
 {
 public:
-    NoteRoll(debirth::Track<debirth::BassPattern>&, bool hasAccent);
+    NoteRoll(debirth::Track<debirth::BassPattern>&, bool hasAccent, int rootNote, ScaleBinding);
 
-    void tick(bool playing);
+    bool tick(bool playing);   // true when a scale change altered its row count
+    int rowCount() const;
+    int totalRows() const { return rows(); }
 
     void paint(juce::Graphics&) override;
     void mouseDown(const juce::MouseEvent&) override;
@@ -28,9 +30,13 @@ public:
 private:
     enum class Kind { Note, Up, Down, Accent, Slide };
 
-    static constexpr int notes = 13, labelWidth = 40, headerHeight = 12;
+    static constexpr int labelWidth = 40, headerHeight = 12;
 
-    int rows() const { return notes + (hasAccent ? 4 : 3); }
+    std::vector<int> noteRows() const;
+    int noteCount() const { return (int) noteRows().size(); }
+    int rows() const { return noteCount() + (hasAccent ? 4 : 3); }
+    int noteOfRow(int row) const;
+    int rowOfNote(int note) const;
     Kind kindOf(int row) const;
     juce::Rectangle<int> cell(int step, int row) const;
     int stepAt(int x) const;
@@ -39,11 +45,15 @@ private:
 
     debirth::Track<debirth::BassPattern>& track;
     const bool hasAccent;
+    const int rootNote;
+    ScaleBinding scale;
 
     // what a drag does to each step it crosses, chosen by the first one
     bool paintOn = true;
     int lastStep = -1;
     int shownPosition = -2;
+    uint32_t shownScaleRevision = 0;
+    int shownRows = 0;
 };
 
 //
@@ -61,8 +71,9 @@ public:
 
     template <class Line>
     MonoRack(Line& line, debirth::Channel& channel, std::function<bool()> playing,
-             const Theme& t, std::vector<Row> layout, bool hasAccent)
-        : MonoRack(line.track, channel, std::move(playing), t, std::move(layout), hasAccent)
+             const Theme& t, std::vector<Row> layout, bool hasAccent, ScaleBinding scale)
+        : MonoRack(line.track, channel, std::move(playing), t, std::move(layout), hasAccent,
+                   line.rootNote, std::move(scale))
     {
         patterns.setMonoRoot(line.rootNote);
         for (int i = 0; i < line.knobs.size(); ++i)
@@ -88,7 +99,7 @@ public:
 
 private:
     MonoRack(debirth::Track<debirth::BassPattern>&, debirth::Channel&, std::function<bool()> playing,
-             const Theme&, std::vector<Row>, bool hasAccent);
+             const Theme&, std::vector<Row>, bool hasAccent, int rootNote, ScaleBinding);
 
     static int countOf(const std::vector<Row>&);
 
@@ -102,6 +113,7 @@ private:
     std::vector<std::unique_ptr<juce::Component>> controls;
     FoldBar fold;
     NoteRoll roll;
+    ScaleLockButton scaleLock;
     MixerStrip strip;
 
     juce::Rectangle<int> face, titleArea;

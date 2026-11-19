@@ -13,7 +13,7 @@
 class FmRack final : public juce::Component
 {
 public:
-    FmRack(debirth::Mz7&, debirth::Channel&, std::function<bool()> playing, const Theme&);
+    FmRack(debirth::Mz7&, debirth::Channel&, std::function<bool()> playing, const Theme&, ScaleBinding);
 
     void tick(bool blinkPhase);
     void refresh();
@@ -47,6 +47,7 @@ private:
     std::vector<std::unique_ptr<juce::Component>> controls;
     FoldBar fold;
     SampleRoll roll;
+    ScaleLockButton scaleLock;
     MixerStrip strip;
 
     std::unique_ptr<juce::FileChooser> chooser;

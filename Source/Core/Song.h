@@ -121,6 +121,7 @@ struct SongTrack
     int machine  = 0;          // which machine it plays, in rack order
     bool mute    = false;
     bool solo    = false;
+    bool scaleLock = false;       // show only the master scale in this melodic track's editors
     bool shuffle = true;       // whether it swings with the transport's SHUFFLE
     int colour   = 0;          // an index into the Arrange window's colours
     std::vector<Part> parts;   // kept in order of start

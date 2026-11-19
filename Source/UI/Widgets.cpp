@@ -169,6 +169,26 @@ void Pad::paint(juce::Graphics& g)
         g.strokePath(m, juce::PathStrokeType(juce::jmax(2.0f, size * 0.13f), juce::PathStrokeType::curved,
                                              juce::PathStrokeType::rounded));
     }
+    else if (icon == Icon::ScaleLock)
+    {
+        const float size = juce::jmin(inside.getWidth(), inside.getHeight());
+        const auto c = inside.getCentre();
+        g.setColour(ink);
+        g.drawLine(c.x - size * 0.28f, c.y - size * 0.36f, c.x - size * 0.28f, c.y + size * 0.22f,
+                   juce::jmax(1.5f, size * 0.09f));
+        g.drawLine(c.x - size * 0.28f, c.y - size * 0.36f, c.x + size * 0.05f, c.y - size * 0.26f,
+                   juce::jmax(1.5f, size * 0.09f));
+        g.fillEllipse(juce::Rectangle<float>(size * 0.30f, size * 0.22f)
+                          .withCentre({ c.x - size * 0.39f, c.y + size * 0.28f }));
+        const auto lock = juce::Rectangle<float>(size * 0.46f, size * 0.38f)
+                              .withCentre({ c.x + size * 0.25f, c.y + size * 0.19f });
+        g.fillRoundedRectangle(lock, size * 0.05f);
+        const auto shackle = lock.withTrimmedBottom(lock.getHeight() * 0.42f).expanded(-size * 0.08f, size * 0.13f);
+        juce::Path arc;
+        arc.addArc(shackle.getX(), shackle.getY(), shackle.getWidth(), shackle.getHeight(),
+                   juce::MathConstants<float>::pi, juce::MathConstants<float>::twoPi, true);
+        g.strokePath(arc, juce::PathStrokeType(juce::jmax(1.4f, size * 0.08f)));
+    }
     else if (arrow != 0)
     {
         // drawn, not a glyph: the fonts that have the triangles do not agree on their size
@@ -185,6 +205,32 @@ void Pad::paint(juce::Graphics& g)
         g.setFont(fonts::bold(juce::jmin(11.0f, inside.getHeight() - 1.0f)));
         g.drawFittedText(text, inside.toNearestInt(), juce::Justification::centred, 1, 0.8f);
     }
+}
+
+//============================================================================== ScaleLockButton
+
+ScaleLockButton::ScaleLockButton(ScaleBinding b) : binding(std::move(b))
+{
+    pad.setIcon(Pad::Icon::ScaleLock);
+    pad.setLedColour(colours::stepYellow);
+    pad.setTooltip("Scale Lock: show only rows in the master Key/Scale. Hidden notes are kept and still play.");
+    pad.onPress = [this]
+    {
+        if (binding.setLocked) binding.setLocked(! binding.isLocked());
+        refresh();
+    };
+    addAndMakeVisible(pad);
+    refresh();
+}
+
+void ScaleLockButton::refresh()
+{
+    pad.setLit(binding.isLocked());
+}
+
+void ScaleLockButton::resized()
+{
+    pad.setBounds(getLocalBounds());
 }
 
 //============================================================================== Knob

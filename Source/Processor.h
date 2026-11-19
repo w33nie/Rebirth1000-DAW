@@ -7,6 +7,7 @@
 
 #include "Core/Rack.h"
 #include "Core/Recorder.h"
+#include "Core/Scale.h"
 #include "UI/KeyboardShortcuts.h"
 
 #include <array>
@@ -93,6 +94,16 @@ public:
     void setTrackMuted(int machine, bool);
     void setTrackSoloed(int machine, bool);
 
+    // The project-wide visual note scale. It does not transform or filter playback; editors
+    // use its revision to rebuild their visible pitch rows after a change.
+    int masterRoot() const { return masterRootValue.load(); }
+    debirth::ScaleType masterScale() const { return (debirth::ScaleType) masterScaleValue.load(); }
+    uint32_t masterScaleRevision() const { return scaleRevision.load(); }
+    void setMasterRoot(int);
+    void setMasterScale(debirth::ScaleType);
+    bool trackScaleLocked(int machine) const;
+    void setTrackScaleLocked(int machine, bool);
+
     //
     // RECORDING from the rack into the song - see Recorder. REC in the transport makes the
     // next PLAY, from either transport, a take: the machines play their patterns from the top,
@@ -155,6 +166,9 @@ private:
     int modeAfterTake = -1;    // the mode to go back to once the take is over and stopped
 
     std::atomic<int> loads { 0 };
+    std::atomic<int> masterRootValue { 0 };
+    std::atomic<int> masterScaleValue { (int) debirth::ScaleType::Major };
+    std::atomic<uint32_t> scaleRevision { 0 };
     std::vector<float> spare;   // a right channel to render into, when there is only a left
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(DebirthProcessor)

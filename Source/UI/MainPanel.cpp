@@ -16,12 +16,24 @@ namespace
     constexpr int effectsHeight = 92;
     constexpr int tabHeight = 26;
     const char* const fileSuffix = ".mzdebirth";
+
+    ScaleBinding scaleFor(DebirthProcessor& processor, int machine)
+    {
+        return {
+            [&processor] { return processor.masterRoot(); },
+            [&processor] { return processor.masterScale(); },
+            [&processor, machine] { return processor.trackScaleLocked(machine); },
+            [&processor, machine] (bool on) { processor.setTrackScaleLocked(machine, on); },
+            [&processor] { return processor.masterScaleRevision(); },
+        };
+    }
 }
 
 //============================================================================== TransportBar
 
 TransportBar::TransportBar(DebirthProcessor& p)
     : processor(p),
+      scaleSelector(p),
       tempo((int) Clock::minTempo * 10, (int) Clock::maxTempo * 10, 1200, 4,
             [&p] { return juce::roundToInt(p.rack.tempo.load() * 10.0f); },
             [&p] (int v) { p.rack.tempo = (float) v / 10.0f; }),
@@ -50,6 +62,8 @@ TransportBar::TransportBar(DebirthProcessor& p)
     rec.onPress = [this] { processor.rec(); };
     for (auto* b : { &play, &stop, &rec })
         addAndMakeVisible(*b);
+
+    addAndMakeVisible(scaleSelector);
 
     tempo.setDecimals(1);
     tempo.setTooltip("Tempo, in beats a minute. Drag, or use the wheel - hold Shift for tenths; "
@@ -114,6 +128,7 @@ void TransportBar::tick()
     const bool recording = processor.taking();
 
     play.setLit(playing);
+    scaleSelector.refresh();
     keyPanel.tick();
     stop.setLit(! playing);
     const bool blink = (juce::Time::getMillisecondCounter() / 250) % 2 == 0;
@@ -142,6 +157,7 @@ void TransportBar::refresh()
 {
     shuffle.refresh();
     master.refresh();
+    scaleSelector.refresh();
     keyPanel.refresh();
     tempo.repaint();
 }
@@ -158,6 +174,8 @@ void TransportBar::resized()
     rec.setBounds(r.removeFromLeft(44));
     r.removeFromLeft(12);
 
+    scaleSelector.setBounds(r.removeFromLeft(112).withSizeKeepingCentre(112, 30).translated(0, 6));
+    r.removeFromLeft(6);
     tempo.setBounds(r.removeFromLeft(88).withSizeKeepingCentre(88, 34).translated(0, 6));
     r.removeFromLeft(6);
     drag.setBounds(r.removeFromLeft(30).withSizeKeepingCentre(30, 34).translated(0, 6));
@@ -193,6 +211,7 @@ void TransportBar::paint(juce::Graphics& g)
 
     g.setColour(colours::light.withAlpha(0.75f));
     g.setFont(fonts::bold(9.5f));
+    g.drawText("SCALE", scaleSelector.getBounds().withY(scaleSelector.getY() - 14).withHeight(12), juce::Justification::centredLeft);
     g.drawText("TEMPO", tempo.getBounds().withY(tempo.getY() - 14).withHeight(12), juce::Justification::centredLeft);
     g.drawText("DRAG", drag.getBounds().withY(drag.getY() - 14).withHeight(12), juce::Justification::centred);
     g.drawText("PUSH", push.getBounds().withY(push.getY() - 14).withHeight(12), juce::Justification::centred);
@@ -404,27 +423,27 @@ void RackView::mouseDown(const juce::MouseEvent& event)
 RackView::RackView(DebirthProcessor& p)
     : processor(p),
       mz303(p.rack.mz303, p.rack.channel[Rack::M303], [&p] { return p.rack.playing.load(); },
-            theme303(), layout303(), true),
+            theme303(), layout303(), true, scaleFor(p, Rack::M303)),
       mz101(p.rack.mz101, p.rack.channel[Rack::M101], [&p] { return p.rack.playing.load(); },
-            theme101(), layout101(), false),
+            theme101(), layout101(), false, scaleFor(p, Rack::M101)),
       mz808(p.rack.mz808, p.rack.channel[Rack::M808], [&p] { return p.rack.playing.load(); },
             theme808(), layout808(), voicesOf(tr808::Voice::count, tr808::voiceInfo), palette808()),
       mz909(p.rack.mz909, p.rack.channel[Rack::M909], [&p] { return p.rack.playing.load(); },
             theme909(), layout909(), voicesOf(tr909::Voice::count, tr909::voiceInfo), palette909()),
-      mz950(p.rack.mz950, p.rack.channel[Rack::M950], [&p] { return p.rack.playing.load(); }, theme950()),
-      mz7(p.rack.mz7, p.rack.channel[Rack::M7], [&p] { return p.rack.playing.load(); }, theme7()),
-      mz106(p.rack.mz106, p.rack.channel[Rack::M106], [&p] { return p.rack.playing.load(); }, theme106()),
+      mz950(p.rack.mz950, p.rack.channel[Rack::M950], [&p] { return p.rack.playing.load(); }, theme950(), scaleFor(p, Rack::M950)),
+      mz7(p.rack.mz7, p.rack.channel[Rack::M7], [&p] { return p.rack.playing.load(); }, theme7(), scaleFor(p, Rack::M7)),
+      mz106(p.rack.mz106, p.rack.channel[Rack::M106], [&p] { return p.rack.playing.load(); }, theme106(), scaleFor(p, Rack::M106)),
       mz303b(p.rack.mz303b, p.rack.channel[Rack::M303 + Rack::types], [&p] { return p.rack.playing.load(); },
-             second(theme303()), layout303(), true),
+             second(theme303()), layout303(), true, scaleFor(p, Rack::M303 + Rack::types)),
       mz101b(p.rack.mz101b, p.rack.channel[Rack::M101 + Rack::types], [&p] { return p.rack.playing.load(); },
-             second(theme101()), layout101(), false),
+             second(theme101()), layout101(), false, scaleFor(p, Rack::M101 + Rack::types)),
       mz808b(p.rack.mz808b, p.rack.channel[Rack::M808 + Rack::types], [&p] { return p.rack.playing.load(); },
              second(theme808()), layout808(), voicesOf(tr808::Voice::count, tr808::voiceInfo), palette808()),
       mz909b(p.rack.mz909b, p.rack.channel[Rack::M909 + Rack::types], [&p] { return p.rack.playing.load(); },
              second(theme909()), layout909(), voicesOf(tr909::Voice::count, tr909::voiceInfo), palette909()),
-      mz950b(p.rack.mz950b, p.rack.channel[Rack::M950 + Rack::types], [&p] { return p.rack.playing.load(); }, second(theme950())),
-      mz7b(p.rack.mz7b, p.rack.channel[Rack::M7 + Rack::types], [&p] { return p.rack.playing.load(); }, second(theme7())),
-      mz106b(p.rack.mz106b, p.rack.channel[Rack::M106 + Rack::types], [&p] { return p.rack.playing.load(); }, second(theme106()))
+      mz950b(p.rack.mz950b, p.rack.channel[Rack::M950 + Rack::types], [&p] { return p.rack.playing.load(); }, second(theme950()), scaleFor(p, Rack::M950 + Rack::types)),
+      mz7b(p.rack.mz7b, p.rack.channel[Rack::M7 + Rack::types], [&p] { return p.rack.playing.load(); }, second(theme7()), scaleFor(p, Rack::M7 + Rack::types)),
+      mz106b(p.rack.mz106b, p.rack.channel[Rack::M106 + Rack::types], [&p] { return p.rack.playing.load(); }, second(theme106()), scaleFor(p, Rack::M106 + Rack::types))
 {
     for (auto* u : units()) addAndMakeVisible(u);
     addMouseListener(this, true);

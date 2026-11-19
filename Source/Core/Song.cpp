@@ -91,6 +91,7 @@ Song oneTrackPerMachine(Song s)
                 found = true;
             }
             out.solo |= t.solo;
+            out.scaleLock |= t.scaleLock;
 
             // muted with the whole machine, the track says so; muted alone, its parts do
             for (auto& p : t.parts)

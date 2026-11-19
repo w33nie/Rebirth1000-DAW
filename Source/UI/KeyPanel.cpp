@@ -127,14 +127,14 @@ void KeyPanel::resized()
 {
     auto r = getLocalBounds();
     display.setBounds(r.removeFromLeft(62).withSizeKeepingCentre(62, 34).translated(0, 6));
-    r.removeFromLeft(8);
-    text = r.removeFromLeft(112);
     r.removeFromLeft(6);
-    style.setBounds(r.removeFromLeft(70));
-    r.removeFromLeft(6);
-    transpose.setBounds(r.removeFromRight(78).withSizeKeepingCentre(78, 30).translated(0, 6));
-    r.removeFromRight(6);
-    generate.setBounds(r.removeFromRight(76).withSizeKeepingCentre(76, 30).translated(0, 6));
+    text = r.getWidth() >= 350 ? r.removeFromLeft(100) : juce::Rectangle<int>();
+    if (! text.isEmpty()) r.removeFromLeft(4);
+    transpose.setBounds(r.removeFromRight(70).withSizeKeepingCentre(70, 30).translated(0, 6));
+    r.removeFromRight(4);
+    generate.setBounds(r.removeFromRight(70).withSizeKeepingCentre(70, 30).translated(0, 6));
+    r.removeFromRight(4);
+    style.setBounds(r);
 }
 
 void KeyPanel::paint(juce::Graphics& g)
@@ -143,10 +143,11 @@ void KeyPanel::paint(juce::Graphics& g)
 
     g.setColour(colours::light.withAlpha(0.75f));
     g.setFont(fonts::bold(9.5f));
-    g.drawText("KEY", display.getBounds().withY(display.getY() - 14).withHeight(12), juce::Justification::centredLeft);
+    g.drawText("GROOVE KEY", display.getBounds().withY(display.getY() - 14).withHeight(12).withWidth(90), juce::Justification::centredLeft);
 
     // the key's name, what mixes with it, and the bank's key
     auto t = text.withTrimmedTop(6);
+    if (t.isEmpty()) return;
     g.setColour(colours::light);
     g.setFont(fonts::bold(11.0f));
     g.drawText(juce::String(k.name()).toUpperCase(), t.removeFromTop(14), juce::Justification::centredLeft);

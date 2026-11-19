@@ -20,8 +20,9 @@ namespace
     constexpr int factoryId = 1, loadedId = 2;
 }
 
-JunoRack::JunoRack(Mz106& j, Channel& c, std::function<bool()> p, const Theme& t)
-    : juno(j), playing(p), theme(t), patterns(j.track, c, p), roll(j.track), strip(c, t.name.toUpperCase())
+JunoRack::JunoRack(Mz106& j, Channel& c, std::function<bool()> p, const Theme& t, ScaleBinding scale)
+    : juno(j), playing(p), theme(t), patterns(j.track, c, p), roll(j.track, scale),
+      scaleLock(scale), strip(c, t.name.toUpperCase())
 {
     addAndMakeVisible(patterns);
     patterns.onChange = [this] { roll.repaint(); };
@@ -86,6 +87,7 @@ JunoRack::JunoRack(Mz106& j, Channel& c, std::function<bool()> p, const Theme& t
     fold.setInk(t.ink);
     fold.onToggle = [this] { roll.setVisible(fold.isOpen()); if (onFold) onFold(); };
     addAndMakeVisible(fold);
+    addAndMakeVisible(scaleLock);
     addAndMakeVisible(roll);
     addAndMakeVisible(strip);
 
@@ -156,12 +158,14 @@ void JunoRack::refresh()
 {
     follow();
     showBank();
+    scaleLock.refresh();
 }
 
 void JunoRack::tick(bool blinkPhase)
 {
     patterns.tick(blinkPhase);
     strip.tick();
+    scaleLock.refresh();
     roll.tick(playing());
 }
 
@@ -200,7 +204,9 @@ void JunoRack::resized()
         c->setBounds(knobs.removeFromLeft(w));
 
     inner.removeFromTop(8);
-    fold.setBounds(inner.removeFromTop(FoldBar::height));
+    auto foldRow = inner.removeFromTop(FoldBar::height);
+    scaleLock.setBounds(foldRow.removeFromRight(36));
+    fold.setBounds(foldRow);
     if (folded) return;
     inner.removeFromTop(2);
     roll.setBounds(inner);

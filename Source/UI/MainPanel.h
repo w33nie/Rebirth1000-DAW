@@ -11,6 +11,7 @@
 #include "FmRack.h"
 #include "JunoRack.h"
 #include "SamplerRack.h"
+#include "ScaleSelector.h"
 #include "Processor.h"
 
 //
@@ -43,6 +44,7 @@ private:
     DebirthProcessor& processor;
 
     Pad play { "PLAY" }, stop { "STOP" }, rec { "REC" };
+    ScaleSelector scaleSelector;
     LedNumber tempo;
     Pad drag, push;
     int padNudge = 0, keyNudge = 0;

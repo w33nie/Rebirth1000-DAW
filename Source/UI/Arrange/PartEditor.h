@@ -59,6 +59,8 @@ private:
     int pitchOfRow(int row) const;
     int rowOfPitch(int pitch) const;               // -1 if no row plays it
     juce::String rowLabel(int row) const;
+    void rebuildPitchRows(bool preserveScroll);
+    bool pitchVisible(int pitch) const { return rowOfPitch(pitch) >= 0; }
 
     juce::Rectangle<int> grid() const;             // where the notes are drawn
     juce::Rectangle<int> velocityLane() const;
@@ -92,6 +94,8 @@ private:
     bool drums = false;
     int machine = 0;
     juce::Colour colour;
+    std::vector<int> pitchRows;
+    uint32_t shownScaleRevision = 0;
 
     std::vector<debirth::Note> notes;              // the part's, as being edited
     std::set<int> picked;
@@ -110,6 +114,7 @@ private:
     juce::Rectangle<float> box;
 
     Pad back { "< ARRANGE" }, tools[2], qPad, quantizeButton { "QUANTIZE" }, zoomOut { "-" }, zoomIn { "+" };
+    ScaleLockButton scaleLock;
     juce::ScrollBar hBar { false }, vBar { true };
     juce::Rectangle<int> header;
 };

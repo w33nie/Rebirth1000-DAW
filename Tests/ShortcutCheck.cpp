@@ -123,6 +123,30 @@ int main()
 
     auto processor = std::make_unique<DebirthProcessor>();
     processor->startAfresh(DebirthProcessor::Fresh::AcidDemo);
+    check(processor->masterRoot() == 0 && processor->masterScale() == debirth::ScaleType::Major
+          && ! processor->trackScaleLocked(debirth::Rack::M303),
+          "New projects start in C Major with Scale Lock disabled");
+    processor->setMasterRoot(6);
+    processor->setMasterScale(debirth::ScaleType::Dorian);
+    processor->setTrackScaleLocked(debirth::Rack::M303, true);
+    processor->setTrackScaleLocked(debirth::Rack::M101, false);
+    processor->setTrackScaleLocked(debirth::Rack::M808, true);
+    processor->setTrackScaleLocked(debirth::Rack::M909, true);
+    check(processor->masterRoot() == 6 && processor->masterScale() == debirth::ScaleType::Dorian
+          && processor->trackScaleLocked(debirth::Rack::M303)
+          && ! processor->trackScaleLocked(debirth::Rack::M101)
+          && ! processor->trackScaleLocked(debirth::Rack::M808)
+          && ! processor->trackScaleLocked(debirth::Rack::M909),
+          "Master scale is shared while melodic Scale Locks remain independent and drums are excluded");
+    check(processor->song.undo() && ! processor->trackScaleLocked(debirth::Rack::M303)
+          && processor->song.redo() && processor->trackScaleLocked(debirth::Rack::M303),
+          "Per-track Scale Lock uses the shared undoable Song state");
+    processor->setTrackScaleLocked(debirth::Rack::M303, false);
+    RackView scaleRack(*processor);
+    const int unlockedRackHeight = scaleRack.preferredHeight();
+    processor->setTrackScaleLocked(debirth::Rack::M303, true);
+    check(scaleRack.preferredHeight() == unlockedRackHeight,
+          "Scale Lock keeps the Rack unit and mixer-strip height unchanged");
     processor->setTrackMuted(debirth::Rack::M808, true);
     check(processor->trackMuted(debirth::Rack::M808)
           && processor->rack.channel[debirth::Rack::M808].mute.load(),
@@ -309,6 +333,43 @@ int main()
           && loaded->trackSoloed(debirth::Rack::M303)
           && loaded->rack.channel[debirth::Rack::M303].solo.load(),
           "Shared Mute and Solo survive project save and load in both views");
+    check(loaded->masterRoot() == 6 && loaded->masterScale() == debirth::ScaleType::Dorian
+          && loaded->trackScaleLocked(debirth::Rack::M303)
+          && ! loaded->trackScaleLocked(debirth::Rack::M101),
+          "Master key, scale, and independent track Scale Locks survive project save and load");
+
+    auto legacyScale = savedRack.createCopy();
+    legacyScale.removeProperty("masterRoot", nullptr);
+    legacyScale.removeProperty("masterScale", nullptr);
+    auto legacyScaleSong = legacyScale.getChildWithName("Song");
+    for (auto trackNode : legacyScaleSong)
+        if (trackNode.hasType("Track")) trackNode.removeProperty("scaleLock", nullptr);
+    auto legacyScaleLoaded = std::make_unique<DebirthProcessor>();
+    legacyScaleLoaded->load(legacyScale);
+    bool legacyLocksOff = true;
+    for (int machine = 0; machine < debirth::Rack::channels; ++machine)
+        legacyLocksOff &= ! legacyScaleLoaded->trackScaleLocked(machine);
+    check(legacyScaleLoaded->masterRoot() == 0
+          && legacyScaleLoaded->masterScale() == debirth::ScaleType::Major && legacyLocksOff,
+          "Older projects default safely to C Major with every Scale Lock disabled");
+
+    const debirth::Song notesBeforeScale = loaded->song.song();
+    const auto playbackBeforeScale = debirth::compile(notesBeforeScale, &loaded->rack);
+    loaded->setMasterRoot(11);
+    loaded->setMasterScale(debirth::ScaleType::Blues);
+    loaded->setTrackScaleLocked(debirth::Rack::M303, false);
+    loaded->setTrackScaleLocked(debirth::Rack::M303, true);
+    const auto playbackAfterScale = debirth::compile(loaded->song.song(), &loaded->rack);
+    const bool sameScaleEvents = playbackAfterScale.events.size() == playbackBeforeScale.events.size()
+        && std::equal(playbackAfterScale.events.begin(), playbackAfterScale.events.end(), playbackBeforeScale.events.begin(),
+                      [] (const debirth::SongEvent& a, const debirth::SongEvent& b)
+                      {
+                          return a.tick == b.tick && a.endTick == b.endTick && a.machine == b.machine
+                              && a.key == b.key && a.velocity == b.velocity && a.slide == b.slide
+                              && a.shuffle == b.shuffle && a.program == b.program;
+                      });
+    check(sameScaleEvents,
+          "Changing visual scale filtering leaves MIDI playback events byte-for-byte unchanged");
 
     auto legacyConflict = savedRack.createCopy();
     auto legacySong = legacyConflict.getChildWithName("Song");

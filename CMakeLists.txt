@@ -71,6 +71,7 @@ set(CORE_SOURCES
     Source/Core/Rack.cpp
     Source/Core/Recorder.cpp
     Source/Core/Sampler.cpp
+    Source/Core/Scale.cpp
     Source/Core/Song.cpp
     "${MZ101_PATH}/Source/SH101/Engine.cpp"
     "${MZ303_PATH}/Source/TB303/Engine.cpp"
@@ -143,6 +144,7 @@ target_sources(MzDebirth PRIVATE
     Source/UI/EffectsBar.cpp
     Source/UI/KeyPanel.cpp
     Source/UI/SamplerRack.cpp
+    Source/UI/ScaleSelector.cpp
     Source/UI/FmRack.cpp
     Source/UI/JunoRack.cpp
     Source/UI/MainPanel.cpp

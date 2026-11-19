@@ -16,7 +16,7 @@
 class SampleRoll final : public juce::Component
 {
 public:
-    explicit SampleRoll(debirth::Track<debirth::NotePattern>&);
+    SampleRoll(debirth::Track<debirth::NotePattern>&, ScaleBinding);
 
     static constexpr int visibleNotes = 24;
 
@@ -39,11 +39,14 @@ private:
     int stepAt(int x) const;
     int rowAt(int y) const;
     int patternRowOf(int row) const;                // the NotePattern row a screen row shows
+    std::vector<int> pitchRows() const;
     void apply(int step, int row);
 
     debirth::Track<debirth::NotePattern>& track;
     std::vector<debirth::Mz950::Span> spans;
     int low = 36;
+    ScaleBinding scale;
+    uint32_t shownScaleRevision = 0;
 
     bool paintOn = true;
     int lastStep = -1;
@@ -54,7 +57,7 @@ private:
 class SamplerRack final : public juce::Component
 {
 public:
-    SamplerRack(debirth::Mz950&, debirth::Channel&, std::function<bool()> playing, const Theme&);
+    SamplerRack(debirth::Mz950&, debirth::Channel&, std::function<bool()> playing, const Theme&, ScaleBinding);
 
     void tick(bool blinkPhase);
     void refresh();
@@ -91,6 +94,7 @@ private:
     std::vector<std::unique_ptr<juce::Component>> controls;
     FoldBar fold;
     SampleRoll roll;
+    ScaleLockButton scaleLock;
     MixerStrip strip;
 
     std::unique_ptr<juce::FileChooser> chooser;

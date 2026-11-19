@@ -6,7 +6,9 @@
 #include "Look.h"
 #include "Core/Patterns.h"
 #include "Core/Rack.h"
+#include "Core/Scale.h"
 
+#include <algorithm>
 #include <functional>
 #include <memory>
 #include <vector>
@@ -21,7 +23,7 @@
 class Pad final : public juce::Component, public juce::SettableTooltipClient
 {
 public:
-    enum class Icon { None, Brush, Eraser, Scissors, Glue, Mute };
+    enum class Icon { None, Brush, Eraser, Scissors, Glue, Mute, ScaleLock };
 
     explicit Pad(juce::String text = {});
 
@@ -51,6 +53,40 @@ private:
     bool lit = false, marked = false, pressed = false, showsLed = true, litFace = false;
     int arrow = 0;
     Icon icon = Icon::None;
+};
+
+// One melodic machine's view of the shared master scale and its own persistent lock.
+struct ScaleBinding
+{
+    std::function<int()> root;
+    std::function<debirth::ScaleType()> scale;
+    std::function<bool()> locked;
+    std::function<void(bool)> setLocked;
+    std::function<uint32_t()> revision;
+
+    bool isLocked() const { return locked && locked(); }
+    std::vector<int> pitches(int low, int high, bool descending = false) const
+    {
+        if (isLocked())
+            return debirth::scalePitches(root ? root() : 0, scale ? scale() : debirth::ScaleType::Major,
+                                         low, high, descending);
+        std::vector<int> all;
+        for (int pitch = low; pitch <= high; ++pitch) all.push_back(pitch);
+        if (descending) std::reverse(all.begin(), all.end());
+        return all;
+    }
+};
+
+class ScaleLockButton final : public juce::Component
+{
+public:
+    explicit ScaleLockButton(ScaleBinding);
+    void refresh();
+    void resized() override;
+
+private:
+    ScaleBinding binding;
+    Pad pad;
 };
 
 //

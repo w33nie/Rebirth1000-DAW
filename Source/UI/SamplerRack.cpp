@@ -23,7 +23,10 @@ namespace
 
 //============================================================================== SampleRoll
 
-SampleRoll::SampleRoll(Track<NotePattern>& t) : track(t) {}
+SampleRoll::SampleRoll(Track<NotePattern>& t, ScaleBinding binding) : track(t), scale(std::move(binding))
+{
+    shownScaleRevision = scale.revision ? scale.revision() : 0;
+}
 
 void SampleRoll::setSpans(std::vector<Mz950::Span> s)
 {
@@ -33,13 +36,33 @@ void SampleRoll::setSpans(std::vector<Mz950::Span> s)
 
 void SampleRoll::setLowest(int note)
 {
-    low = juce::jlimit(0, NotePattern::notes - visibleNotes, note);
+    const auto all = scale.pitches(0, NotePattern::notes - 1);
+    if (all.empty()) return;
+    auto at = std::lower_bound(all.begin(), all.end(), juce::jlimit(0, NotePattern::notes - 1, note));
+    int index = at == all.end() ? (int) all.size() - 1 : (int) (at - all.begin());
+    index = juce::jlimit(0, juce::jmax(0, (int) all.size() - visibleNotes), index);
+    low = all[(size_t) index];
     repaint();
+}
+
+std::vector<int> SampleRoll::pitchRows() const
+{
+    auto all = scale.pitches(0, NotePattern::notes - 1);
+    auto at = std::lower_bound(all.begin(), all.end(), low);
+    const int first = juce::jlimit(0, juce::jmax(0, (int) all.size() - visibleNotes), (int) (at - all.begin()));
+    const int last = juce::jmin((int) all.size(), first + visibleNotes);
+    std::vector<int> shown(all.begin() + first, all.begin() + last);
+    std::reverse(shown.begin(), shown.end());
+    return shown;
 }
 
 int SampleRoll::patternRowOf(int row) const
 {
-    if (row < visibleNotes) return low + visibleNotes - 1 - row;   // highest at the top
+    if (row < visibleNotes)
+    {
+        const auto shown = pitchRows();
+        return row >= 0 && row < (int) shown.size() ? shown[(size_t) row] : -1;
+    }
     return row == visibleNotes ? NotePattern::accentRow : NotePattern::tieRow;
 }
 
@@ -68,7 +91,8 @@ int SampleRoll::rowAt(int y) const
 
 void SampleRoll::apply(int step, int row)
 {
-    track.edited().set(patternRowOf(row), step, paintOn);
+    const int patternRow = patternRowOf(row);
+    if (patternRow >= 0) track.edited().set(patternRow, step, paintOn);
     repaint();
 }
 
@@ -110,6 +134,12 @@ void SampleRoll::mouseWheelMove(const juce::MouseEvent& e, const juce::MouseWhee
 
 void SampleRoll::tick(bool playing)
 {
+    const uint32_t revision = scale.revision ? scale.revision() : 0;
+    if (revision != shownScaleRevision)
+    {
+        shownScaleRevision = revision;
+        setLowest(low);
+    }
     const int pos = playing && track.current == track.selected ? track.position.load() : -1;
     if (pos != shownPosition)
     {
@@ -131,7 +161,7 @@ void SampleRoll::paint(juce::Graphics& g)
         const int pr = patternRowOf(row);
 
         juce::String label;
-        if (row < visibleNotes)
+        if (row < visibleNotes && pr >= 0)
         {
             const Mz950::Span* span = nullptr;
             for (const auto& s : spans)
@@ -184,6 +214,7 @@ void SampleRoll::paint(juce::Graphics& g)
         for (int row = 0; row < visibleNotes; ++row)
         {
             const int note = patternRowOf(row);
+            if (note < 0) continue;
             if (! p.get(note, s)) continue;
             auto r = cell(s, row).toFloat().reduced(1.5f, 1.0f);
             if (nextTied && p.get(note, next)) r = r.withRight((float) cell(next, row).getX() + 2.0f);
@@ -218,8 +249,9 @@ void SampleRoll::paint(juce::Graphics& g)
 
 //============================================================================== SamplerRack
 
-SamplerRack::SamplerRack(Mz950& s, Channel& c, std::function<bool()> p, const Theme& t)
-    : sampler(s), playing(p), theme(t), patterns(s.track, c, p), roll(s.track), strip(c, t.name.toUpperCase())
+SamplerRack::SamplerRack(Mz950& s, Channel& c, std::function<bool()> p, const Theme& t, ScaleBinding scale)
+    : sampler(s), playing(p), theme(t), patterns(s.track, c, p), roll(s.track, scale),
+      scaleLock(scale), strip(c, t.name.toUpperCase())
 {
     addAndMakeVisible(patterns);
     patterns.onChange = [this] { roll.repaint(); };
@@ -260,6 +292,7 @@ SamplerRack::SamplerRack(Mz950& s, Channel& c, std::function<bool()> p, const Th
     fold.setInk(t.ink);
     fold.onToggle = [this] { roll.setVisible(fold.isOpen()); if (onFold) onFold(); };
     addAndMakeVisible(fold);
+    addAndMakeVisible(scaleLock);
     addAndMakeVisible(roll);
     addAndMakeVisible(strip);
     showDisk();
@@ -312,6 +345,7 @@ void SamplerRack::follow()
 {
     for (auto& c : controls) refreshControl(*c);
     strip.refresh();
+    scaleLock.refresh();
 }
 
 void SamplerRack::refresh()
@@ -325,6 +359,7 @@ void SamplerRack::tick(bool blinkPhase)
 {
     patterns.tick(blinkPhase);
     strip.tick();
+    scaleLock.refresh();
     roll.tick(playing());
 }
 
@@ -362,7 +397,9 @@ void SamplerRack::resized()
 
     // the bar under the knobs, open or folded - it never moves; only the roll comes and goes
     inner.removeFromTop(8);
-    fold.setBounds(inner.removeFromTop(FoldBar::height));
+    auto foldRow = inner.removeFromTop(FoldBar::height);
+    scaleLock.setBounds(foldRow.removeFromRight(36));
+    fold.setBounds(foldRow);
     if (folded) return;
     inner.removeFromTop(2);
     roll.setBounds(inner);

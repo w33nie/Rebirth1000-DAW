@@ -20,8 +20,9 @@ namespace
     }
 }
 
-FmRack::FmRack(Mz7& f, Channel& c, std::function<bool()> p, const Theme& t)
-    : fm(f), playing(p), theme(t), patterns(f.track, c, p), roll(f.track), strip(c, t.name.toUpperCase())
+FmRack::FmRack(Mz7& f, Channel& c, std::function<bool()> p, const Theme& t, ScaleBinding scale)
+    : fm(f), playing(p), theme(t), patterns(f.track, c, p), roll(f.track, scale),
+      scaleLock(scale), strip(c, t.name.toUpperCase())
 {
     addAndMakeVisible(patterns);
     patterns.onChange = [this] { roll.repaint(); };
@@ -77,6 +78,7 @@ FmRack::FmRack(Mz7& f, Channel& c, std::function<bool()> p, const Theme& t)
     fold.setInk(t.ink);
     fold.onToggle = [this] { roll.setVisible(fold.isOpen()); if (onFold) onFold(); };
     addAndMakeVisible(fold);
+    addAndMakeVisible(scaleLock);
     addAndMakeVisible(roll);
     addAndMakeVisible(strip);
 
@@ -142,12 +144,14 @@ void FmRack::refresh()
 {
     follow();
     showCartridge();
+    scaleLock.refresh();
 }
 
 void FmRack::tick(bool blinkPhase)
 {
     patterns.tick(blinkPhase);
     strip.tick();
+    scaleLock.refresh();
     roll.tick(playing());
 }
 
@@ -184,7 +188,9 @@ void FmRack::resized()
         c->setBounds(knobs.removeFromLeft(w));
 
     inner.removeFromTop(8);
-    fold.setBounds(inner.removeFromTop(FoldBar::height));
+    auto foldRow = inner.removeFromTop(FoldBar::height);
+    scaleLock.setBounds(foldRow.removeFromRight(36));
+    fold.setBounds(foldRow);
     if (folded) return;
     inner.removeFromTop(2);
     roll.setBounds(inner);
