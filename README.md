@@ -7,6 +7,21 @@ rack, an [Arrange window](#the-arrange-window) after Cubase on the Atari ST, to 
 patterns out as a song and write parts of any length - or [record](#recording-a-song) the
 rack into it as you play, as ReBirth did.
 
+## New in this fork
+
+- **Customizable keyboard shortcuts:** open **Options > Keyboard Shortcuts...** to assign
+  keys to transport, editing tools, track solo/mute, pattern selection and other actions.
+  Conflicts are detected, assignments persist between launches, and **Restore Defaults**
+  brings back the original controls.
+- **Ableton Live-style automation editing:** automation now appears in dedicated lanes
+  below the Arrange window's MIDI clips. Select a parameter and use **PENCIL** to draw,
+  **ARROW** to move points, or **ERASER** to delete them. Edits follow **SNAP**, support
+  Ctrl+Z/Ctrl+Y, save with the project and play with linear or stepped interpolation as
+  appropriate. The new **AUTOMATION** button—or **A** by default—shows and hides the lanes.
+
+See [Custom keyboard shortcuts](#custom-keyboard-shortcuts) and
+[Automation](#automation) for full instructions.
+
 **[Tutorial](docs/tutorial.md)** - your first half hour, step by step &nbsp;·&nbsp;
 **[Troubleshooting](#troubleshooting)** - when a button seems to do nothing &nbsp;·&nbsp;
 **[Download](https://github.com/simozzer/MzDebirth/releases/latest)**
