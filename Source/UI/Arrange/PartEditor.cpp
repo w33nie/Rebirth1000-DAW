@@ -296,22 +296,23 @@ void PartEditor::tick()
     if (state.songPlaying()) repaint();
 }
 
-bool PartEditor::handleKey(const juce::KeyPress& k)
+bool PartEditor::perform(shortcuts::Action action)
 {
-    const int code = k.getKeyCode();
-    const bool ctrl = k.getModifiers().isCtrlDown() || k.getModifiers().isCommandDown();
-
-    if (code == juce::KeyPress::escapeKey) { if (onClose) onClose(); return true; }
-    if (code == juce::KeyPress::deleteKey || code == juce::KeyPress::backspaceKey) { deleteSelected(); return true; }
-    if (! ctrl && (code == 'Q' || code == 'q')) { quantize(); return true; }
-    if (ctrl && (code == 'A' || code == 'a'))
+    using A = shortcuts::Action;
+    switch (action)
     {
-        picked.clear();
-        for (int i = 0; i < (int) notes.size(); ++i) picked.insert(i);
-        repaint();
-        return true;
+        case A::CloseEditor: if (onClose) onClose(); return true;
+        case A::Delete: deleteSelected(); return true;
+        case A::Quantize: quantize(); return true;
+        case A::SelectAll:
+            picked.clear();
+            for (int i = 0; i < (int) notes.size(); ++i) picked.insert(i);
+            repaint(); return true;
+        case A::Arrow: setTool(EditTool::Arrow); return true;
+        case A::Pencil: setTool(EditTool::Pencil); return true;
+        case A::Eraser: setTool(EditTool::Eraser); return true;
+        default: return false;
     }
-    return false;
 }
 
 //============================================================================== painting

@@ -1,0 +1,167 @@
+// Free software under the GNU AGPL v3; see LICENSE.
+#include "UI/MainPanel.h"
+#include <algorithm>
+#include <cmath>
+#include <iostream>
+
+namespace
+{
+int failures = 0;
+void check(bool condition, const char* description)
+{
+    std::cout << (condition ? "ok    " : "FAIL  ") << description << '\n';
+    if (! condition) ++failures;
+}
+}
+
+int main()
+{
+    juce::ScopedJuceInitialiser_GUI gui;
+    using namespace shortcuts;
+    using K = juce::KeyPress;
+    using A = Action;
+    const auto directory = juce::File::getSpecialLocation(juce::File::tempDirectory)
+                               .getNonexistentChildFile("MzDebirth-shortcut-test", "", false);
+    const auto file = directory.getChildFile("keys.xml");
+    Map map(file);
+    check(map.find(K(K::spaceKey), Rack) == A::TogglePlay, "Space toggles transport in Rack");
+    check(map.find(K(K::spaceKey), Editor) == A::TogglePlay, "Space toggles transport in editor");
+    check(map.find(K(K::F1Key), Editor) == A::ShowRack && map.find(K(K::F2Key), Rack) == A::ShowArrange, "View defaults preserved");
+    check(map.find(K(K::leftKey), Rack) == A::Drag && map.find(K(K::rightKey), Arrange) == A::Push, "Held nudge defaults preserved");
+    check(map.find(K(K::numberPad0), Arrange) == A::Stop && map.find(K(K::numberPad0), Rack) == A::Stop, "Keypad stop works in both song and Rack");
+    check(map.find(K(K::returnKey), Editor) == A::PlayCursor, "Enter plays from cursor in editor");
+    check(map.find(K(K::numberPadDivide), Arrange) == A::Cycle && map.find(K(K::numberPadDecimalPoint), Editor) == A::ToStart, "Cycle and start defaults preserved");
+    check(map.find(K('A'), Arrange) == A::ToggleAutomation, "A toggles Arrange automation lanes by default");
+    const int ctrl = juce::ModifierKeys::ctrlModifier;
+    check(map.find(K('Z', ctrl, 0), Editor) == A::Undo && map.find(K('Y', ctrl, 0), Arrange) == A::Redo, "Undo/redo defaults preserved");
+    check(map.find(K('C', ctrl, 0), Arrange) == A::Copy && map.find(K('V', ctrl, 0), Arrange) == A::Paste, "Copy/paste defaults preserved");
+    check(map.find(K('C', ctrl, 0), Editor) == A::None, "Arrange copy does not intercept part editor");
+    check(map.find(K('A', ctrl, 0), Editor) == A::SelectAll, "Editor select all preserved");
+    check(map.find(K(K::deleteKey), Editor) == A::Delete && map.find(K(K::backspaceKey), Arrange) == A::Delete, "Both delete aliases preserved");
+    check(map.find(K('Q'), Editor) == A::Quantize && map.find(K(K::escapeKey), Editor) == A::CloseEditor, "Editor Q and Escape defaults preserved");
+    check(map.assign(A::SoloTrack, K(K::spaceKey)).isNotEmpty(), "Global conflicts are rejected");
+    check(map.assign(A::SoloTrack, K('Q')).isEmpty(), "Q may be reused in Arrange separately from editor");
+    check(map.find(K('Q'), Arrange) == A::SoloTrack && map.find(K('Q'), Editor) == A::Quantize, "Shared keys dispatch by context");
+    check(map.assign(A::TogglePlay, K('Q')).isNotEmpty(), "Global assignment cannot hide an editor key");
+    check(map.assign(A::Pencil, K('Q')).isNotEmpty(), "Tool conflicts include part-editor scope");
+    map.clear(A::TogglePlay);
+    check(map.assign(A::TogglePlay, K('P', ctrl, 0)).isEmpty(), "Transport can be remapped");
+    check(map.find(K(K::spaceKey), Rack) == A::None, "Cleared default no longer fires");
+    check(map.find(K('P'), Rack) == A::None && map.find(K('P', ctrl, 0), Rack) == A::TogglePlay, "Modifier combinations match exactly");
+    check(map.assign(A::Play, K('T', 0, 't')).isEmpty(), "Captured printable shortcut assigned");
+    check(map.find(K('T', 0, 'T'), Rack) == A::Play, "Caps Lock does not change shortcut matching");
+    check(map.assign(A::Record, K('T', 0, 'T')).isNotEmpty(), "Caps Lock cannot conceal a conflicting assignment");
+    map.clear(A::Delete);
+    check(map.save(), "Configuration saves to disk");
+    Map restored(file);
+    check(restored.find(K('P', ctrl, 0), Rack) == A::TogglePlay && restored.find(K(K::spaceKey), Rack) == A::None, "Custom binding persists across instances");
+    check(restored.find(K(K::deleteKey), Editor) == A::None && restored.find(K(K::backspaceKey), Arrange) == A::None, "Explicitly unassigned actions persist");
+    restored.restoreDefaults();
+    check(restored.save(), "Restored defaults save");
+    Map defaults(file);
+    check(defaults.find(K(K::spaceKey), Rack) == A::TogglePlay && defaults.find(K('Q'), Arrange) == A::None, "Restore Defaults removes custom bindings");
+    check(defaults.find(K(K::backspaceKey), Editor) == A::Delete, "Restore Defaults restores aliases");
+    file.replaceWithText("<KeyboardShortcuts version=\"1\"><Action id=\"togglePlay\"><Key value=\"Q\"/></Action></KeyboardShortcuts>");
+    Map invalid(file);
+    check(invalid.find(K(K::spaceKey), Rack) == A::TogglePlay, "Conflicting persisted data is rejected as a whole");
+    file.replaceWithText("not XML");
+    Map corrupt(file);
+    check(corrupt.find(K(K::F1Key), Rack) == A::ShowRack, "Corrupt settings fall back to defaults");
+
+    juce::Component root, outside, normal;
+    juce::TextEditor text;
+    root.addAndMakeVisible(normal);
+    root.addAndMakeVisible(text);
+    check(Map::permitsShortcuts(&normal, &root), "Normal application focus permits shortcuts");
+    check(! Map::permitsShortcuts(&text, &root), "Text entry never triggers application shortcuts");
+    check(! Map::permitsShortcuts(&outside, &root) && ! Map::permitsShortcuts(nullptr, &root), "Other windows and absent focus cannot trigger shortcuts");
+    juce::Component modal;
+    modal.enterModalState(false);
+    check(! Map::permitsShortcuts(&normal, &root), "Modal dialogs suspend application shortcuts");
+    modal.exitModalState(0);
+
+    auto processor = std::make_unique<DebirthProcessor>();
+    processor->startAfresh(DebirthProcessor::Fresh::AcidDemo);
+    {
+        arrange::State layout(*processor);
+        const int first = layout.rowOfSlot(0), second = layout.rowOfSlot(1);
+        check(first >= 0 && second >= 0 && layout.rowTop(second) - layout.rowTop(first)
+              == arrange::trackHeight + arrange::automationHeight,
+              "Each visible track reserves a separate automation lane below its clips");
+        check(layout.inAutomation(first, layout.rowTop(first) + arrange::trackHeight + 1),
+              "Automation lane hit testing is separate from the clip row");
+        layout.snap = arrange::Snap::Step;
+        check(layout.snapped(70.0) == debirth::ticksPerStep, "Automation point timing follows the Arrange snap grid");
+        layout.automationVisible = false;
+        check(layout.rowTop(second) - layout.rowTop(first) == arrange::trackHeight
+              && ! layout.inAutomation(first, layout.rowTop(first) + arrange::trackHeight + 1),
+              "Hiding automation collapses the extra lanes");
+    }
+    {
+        arrange::ArrangeView view(*processor);
+        check(view.automationLanesVisible() && view.perform(A::ToggleAutomation)
+              && ! view.automationLanesVisible() && view.perform(A::ToggleAutomation)
+              && view.automationLanesVisible(), "Automation command toggles all Arrange lanes");
+        const bool wasSolo = processor->song.song().tracks[0].solo;
+        check(view.perform(A::SoloTrack) && processor->song.song().tracks[0].solo != wasSolo, "Solo command edits the selected song track");
+        view.perform(A::Undo);
+        check(processor->song.song().tracks[0].solo == wasSolo, "Selected-track solo remains undoable");
+        check(view.perform(A::Pencil) && view.perform(A::Scissors), "Arrange tools dispatch");
+        view.openPart({ 0, 0 });
+        check(view.hasPartEditor() && view.perform(A::SelectAll), "Select all dispatches to open part editor");
+        check(view.perform(A::Arrow) && view.perform(A::Quantize), "Editor tools and quantize dispatch");
+        check(! view.perform(A::Scissors) && ! view.perform(A::SoloTrack), "Arrange-only actions do not leak into part editor");
+        view.closeEditor();
+    }
+
+    processor->song.edit([] (debirth::Song& song)
+    {
+        debirth::replaceAutomation(song.tracks[debirth::Rack::M808].automation, "mixLevel",
+                                   { { 0, 0.25f }, { debirth::ticksPerBar, 0.75f } });
+        debirth::replaceAutomation(song.fx, "reverbDecay",
+                                   { { debirth::ticksPerStep, 0.2f }, { 2 * debirth::ticksPerStep, 0.6f } });
+    });
+    const auto savedRack = processor->save();
+    auto loaded = std::make_unique<DebirthProcessor>();
+    loaded->load(savedRack);
+    const auto& loadedTrackLanes = loaded->song.song().tracks[debirth::Rack::M808].automation;
+    const auto& loadedFxLanes = loaded->song.song().fx;
+    const auto trackLane = std::find_if(loadedTrackLanes.begin(), loadedTrackLanes.end(), [] (const debirth::AutoLane& lane)
+    {
+        return lane.param == "mixLevel";
+    });
+    const auto fxLane = std::find_if(loadedFxLanes.begin(), loadedFxLanes.end(), [] (const debirth::AutoLane& lane)
+    {
+        return lane.param == "reverbDecay";
+    });
+    check(trackLane != loadedTrackLanes.end() && trackLane->points.size() == 2
+          && trackLane->points[0] == debirth::AutoPoint { 0, 0.25f }
+          && trackLane->points[1] == debirth::AutoPoint { debirth::ticksPerBar, 0.75f }
+          && fxLane != loadedFxLanes.end() && fxLane->points.size() == 2,
+          "Manually edited track and FX automation survives project save and load");
+    const auto playback = debirth::compile(loaded->song.song(), &loaded->rack);
+    const int levelIndex = loaded->rack.paramIndex(debirth::Rack::M808, "mixLevel");
+    const auto playLane = std::find_if(playback.automation.begin(), playback.automation.end(), [levelIndex] (const debirth::PlayLane& lane)
+    {
+        return lane.owner == debirth::Rack::M808 && lane.index == levelIndex;
+    });
+    check(playLane != playback.automation.end() && ! playLane->stepped
+          && std::abs(debirth::automationAt(playLane->points, debirth::ticksPerBar / 2, playLane->stepped) - 0.5f) < 1.0e-6f,
+          "Loaded, manually drawn continuous automation compiles for linear playback");
+    auto& track = processor->rack.track(0);
+    auto& channel = processor->rack.channel[0];
+    track.selected = 0; track.current = 0; channel.stopWanted = true;
+    PatternPanel::chooseNumber(track, channel, false, false, 3);
+    check(track.selected == 3 && track.current == 3 && ! channel.stopWanted, "Pattern selection while stopped updates current pattern and resumes machine");
+    PatternPanel::chooseBank(track, true, 2);
+    check(track.selected == 19 && track.current == 3, "Bank changes preserve pattern number and defer playback switch");
+    PatternPanel::chooseNumber(track, channel, true, true, 4);
+    check(track.selected == 20 && channel.liveWanted && track.current == 3, "Pattern selection during song requests live takeover");
+    PatternPanel::chooseNumber(track, channel, true, true, 4);
+    check(! channel.liveWanted, "Selecting same live pattern hands back to song");
+    // Only the uniquely created test directory is removed; real settings are untouched.
+    if (directory.isAChildOf(juce::File::getSpecialLocation(juce::File::tempDirectory))
+        && directory.getFileName().startsWith("MzDebirth-shortcut-test")) directory.deleteRecursively();
+    std::cout << (failures == 0 ? "All shortcut checks passed\n" : "Shortcut checks failed\n");
+    return failures == 0 ? 0 : 1;
+}

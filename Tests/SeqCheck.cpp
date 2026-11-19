@@ -1102,6 +1102,35 @@ void automation()
     check(lanes.size() == 1 && pts.size() == 4 && pts[0].tick == 100 && pts[1].tick == 250 && pts[2].tick == 350 && pts[3].tick == 500,
           "recorded over, a lane loses its points between the first and last recorded", fmt("%zu points", pts.size()));
 
+    std::vector<AutoLane> edited;
+    setAutomationPoint(edited, "level", { 300, 0.3f });
+    setAutomationPoint(edited, "level", { 100, 0.1f });
+    setAutomationPoint(edited, "level", { 300, 0.8f });
+    check(edited.size() == 1 && edited[0].points.size() == 2
+          && edited[0].points[0] == AutoPoint { 100, 0.1f }
+          && edited[0].points[1] == AutoPoint { 300, 0.8f },
+          "drawn points stay ordered and drawing again on a tick replaces its value");
+    check(moveAutomationPoint(edited, "level", 0, { 400, 0.4f })
+          && edited[0].points[0].tick == 300 && edited[0].points[1].tick == 400,
+          "dragging a point changes its time and keeps the lane ordered");
+    check(deleteAutomationPoint(edited, "level", 0) && edited[0].points.size() == 1
+          && deleteAutomationPoint(edited, "level", 0) && edited.empty(),
+          "individual points delete, and an empty automation lane goes with its last point");
+    replaceAutomation(edited, "level", { { 400, 0.4f }, { -20, 0.1f }, { 400, 0.9f } });
+    check(edited[0].points.size() == 2 && edited[0].points[0].tick == 0
+          && edited[0].points[1] == AutoPoint { 400, 0.9f },
+          "a completed drawing gesture normalises negative and duplicate ticks");
+
+    SongDocument document;
+    document.edit([] (Song& song)
+    {
+        setAutomationPoint(song.tracks[0].automation, "mixLevel", { ticksPerStep, 0.25f });
+    });
+    check(document.song().tracks[0].automation.size() == 1 && document.undo()
+          && document.song().tracks[0].automation.empty() && document.redo()
+          && document.song().tracks[0].automation[0].points[0].tick == ticksPerStep,
+          "a drawn automation gesture is one undoable and redoable song edit");
+
     Rack r;
     r.prepare(48000, 500);
     r.tempo = 120;

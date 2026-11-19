@@ -76,8 +76,104 @@ PartLane::PartLane(State& s) : state(s) {}
 
 int PartLane::rowAt(float y) const
 {
-    const int row = state.rowOfSlot((int) std::floor((y + (float) state.scrollY) / (float) trackHeight));
-    return row >= 0 && row < (int) state.song().tracks.size() ? row : -1;
+    const int absolute = (int) std::floor(y + (float) state.scrollY);
+    const int row = state.rowAtY(absolute);
+    return row >= 0 && row < (int) state.song().tracks.size() && ! state.inAutomation(row, absolute) ? row : -1;
+}
+
+int PartLane::automationRowAt(float y) const
+{
+    const int absolute = (int) std::floor(y + (float) state.scrollY);
+    const int row = state.rowAtY(absolute);
+    return state.inAutomation(row, absolute) ? row : -1;
+}
+
+juce::Rectangle<float> PartLane::automationBounds(int row) const
+{
+    return { 0.0f, rowY(row) + (float) trackHeight, (float) getWidth(), (float) automationHeight };
+}
+
+int PartLane::automationOwner(int row) const
+{
+    return row == fxRow(state.song()) ? Rack::FX
+         : juce::isPositiveAndBelow(row, (int) state.song().tracks.size()) ? state.song().tracks[(size_t) row].machine : -1;
+}
+
+const std::vector<AutoLane>& PartLane::automationLanes(const Song& song, int row) const
+{
+    return row == fxRow(song) ? song.fx : song.tracks[(size_t) row].automation;
+}
+
+std::vector<AutoLane>& PartLane::automationLanes(Song& song, int row) const
+{
+    return row == fxRow(song) ? song.fx : song.tracks[(size_t) row].automation;
+}
+
+AutoPoint PartLane::automationPoint(int row, juce::Point<float> position) const
+{
+    const int owner = automationOwner(row);
+    const std::string& param = state.shownAutomation[(size_t) owner];
+    const int index = state.processor.rack.paramIndex(owner, param);
+    const auto bounds = automationBounds(row).reduced(0.0f, 5.0f);
+    const float lo = state.processor.rack.paramLo(owner, index), hi = state.processor.rack.paramHi(owner, index);
+    float value = lo + (1.0f - juce::jlimit(0.0f, 1.0f, (position.y - bounds.getY()) / bounds.getHeight())) * (hi - lo);
+    if (state.processor.rack.paramStepped(owner, index)) value = juce::jlimit(lo, hi, std::round(value));
+    return { state.snapped(state.tickAt(position.x)), value };
+}
+
+int PartLane::automationPointAt(int row, juce::Point<float> position) const
+{
+    const int owner = automationOwner(row);
+    if (owner < 0 || owner >= Rack::owners) return -1;
+    const std::string& param = state.shownAutomation[(size_t) owner];
+    if (param.empty() || param == "-") return -1;
+    const int index = state.processor.rack.paramIndex(owner, param);
+    if (index < 0) return -1;
+    const auto& lanes = automationLanes(state.song(), row);
+    const auto lane = std::find_if(lanes.begin(), lanes.end(), [&] (const AutoLane& l) { return l.param == param; });
+    if (lane == lanes.end()) return -1;
+    const auto bounds = automationBounds(row).reduced(0.0f, 5.0f);
+    const float lo = state.processor.rack.paramLo(owner, index), hi = state.processor.rack.paramHi(owner, index);
+    auto yOf = [&] (float value)
+    {
+        return bounds.getY() + bounds.getHeight() * (1.0f - juce::jlimit(0.0f, 1.0f, (value - lo) / juce::jmax(1.0e-6f, hi - lo)));
+    };
+    int best = -1;
+    float distance = 8.0f;
+    for (int i = 0; i < (int) lane->points.size(); ++i)
+    {
+        const auto& point = lane->points[(size_t) i];
+        const float d = position.getDistanceFrom({ (float) state.xOf(point.tick), yOf(point.value) });
+        if (d < distance) { distance = d; best = i; }
+    }
+    return best;
+}
+
+void PartLane::updateAutomationDraft(int row, juce::Point<float> position)
+{
+    const AutoPoint point = automationPoint(row, position);
+    if (drag == Drag::AutomationMove)
+    {
+        automationDraft = automationOriginal;
+        if (automationPointIndex >= 0 && automationPointIndex < (int) automationDraft.size())
+            automationDraft.erase(automationDraft.begin() + automationPointIndex);
+    }
+    auto at = std::lower_bound(automationDraft.begin(), automationDraft.end(), point.tick,
+                               [] (const AutoPoint& p, int tick) { return p.tick < tick; });
+    if (at != automationDraft.end() && at->tick == point.tick) *at = point;
+    else automationDraft.insert(at, point);
+}
+
+void PartLane::commitAutomationDraft()
+{
+    if (automationRow < 0 || automationParam.empty() || automationParam == "-" || automationDraft == automationOriginal) return;
+    const int row = automationRow;
+    const std::string param = automationParam;
+    const auto points = automationDraft;
+    state.doc().edit([this, row, param, points] (Song& song)
+    {
+        replaceAutomation(automationLanes(song, row), param, points);
+    });
 }
 
 juce::Rectangle<float> PartLane::partBounds(int track, const Part& p) const
@@ -124,8 +220,9 @@ int PartLane::dragTicks(const juce::MouseEvent& e) const
 
 int PartLane::dragTracks(const juce::MouseEvent& e) const
 {
-    return (int) std::floor((e.position.y + (float) state.scrollY) / (float) trackHeight)
-         - (int) std::floor((downAt.y + (float) state.scrollY) / (float) trackHeight);
+    const int from = state.rowAtY((int) (downAt.y + (float) state.scrollY));
+    const int to = state.rowAtY((int) (e.position.y + (float) state.scrollY));
+    return from >= 0 && to >= 0 ? state.slotOf(to) - state.slotOf(from) : 0;
 }
 
 int PartLane::targetTrack(int from, int by) const
@@ -188,35 +285,42 @@ void PartLane::paintPart(juce::Graphics& g, juce::Rectangle<float> r, const Part
 }
 
 //
-// A row's automation: each lane a line across it, low to high as its control's range goes,
-// held flat before its first point and after its last - as the control plays it.
+// A row's automation in its own lane under the parts: held before its first point and after
+// its last, with steps for switches and straight interpolation for continuous controls.
 //
 void PartLane::paintAutomation(juce::Graphics& g, int row, int owner, const std::vector<AutoLane>& lanes) const
 {
-    // light over the parts, which are the track's colour; each lane its own, a dark edge under it
+    if (! state.automationVisible) return;
     static const juce::Colour inks[] = { colours::light, colours::stepYellow, colours::ledGreen,
                                          juce::Colour(0xff7fd6ff), juce::Colour(0xffff9fd0) };
 
-    const float y = rowY(row);
-    if (lanes.empty() || y > (float) getHeight() || y + trackHeight < 0.0f) return;
+    const auto bounds = automationBounds(row);
+    if (bounds.getY() > (float) getHeight() || bounds.getBottom() < 0.0f) return;
 
     const auto& rack = state.processor.rack;
-    const float top = y + 4.0f, height = (float) trackHeight - 8.0f;
+    const float top = bounds.getY() + 5.0f, height = bounds.getHeight() - 10.0f;
     const float width = (float) getWidth();
+    std::vector<AutoLane> visibleLanes = lanes;
+    if (row == automationRow && ! automationParam.empty()
+        && std::none_of(visibleLanes.begin(), visibleLanes.end(), [this] (const AutoLane& lane) { return lane.param == automationParam; }))
+        visibleLanes.push_back({ automationParam, automationDraft });
 
-    for (size_t l = 0; l < lanes.size(); ++l)
+    for (size_t l = 0; l < visibleLanes.size(); ++l)
     {
-        const auto& lane = lanes[l];
+        const auto& lane = visibleLanes[l];
         const int param = rack.paramIndex(owner, lane.param);
         if (param < 0 || lane.points.empty() || ! state.shows(owner, lane.param)) continue;
+        const auto& points = (row == automationRow && lane.param == automationParam
+                              && (drag == Drag::AutomationDraw || drag == Drag::AutomationMove)) ? automationDraft : lane.points;
+        if (points.empty()) continue;
         const float lo = rack.paramLo(owner, param), hi = rack.paramHi(owner, param);
         const bool stepped = rack.paramStepped(owner, param);
         auto yOf = [&] (float v) { return top + height * (1.0f - juce::jlimit(0.0f, 1.0f, (v - lo) / juce::jmax(1.0e-6f, hi - lo))); };
 
         juce::Path path;
-        path.startNewSubPath(0.0f, yOf(lane.points.front().value));
-        float lastY = yOf(lane.points.front().value);
-        for (const auto& p : lane.points)
+        path.startNewSubPath(0.0f, yOf(points.front().value));
+        float lastY = yOf(points.front().value);
+        for (const auto& p : points)
         {
             const float x = (float) state.xOf(p.tick), py = yOf(p.value);
             if (stepped) path.lineTo(x, lastY);
@@ -231,18 +335,17 @@ void PartLane::paintAutomation(juce::Graphics& g, int row, int owner, const std:
         g.setColour(ink.withAlpha(0.9f));
         g.strokePath(path, juce::PathStrokeType(1.5f));
 
-        // one control picked to show: its name, at the right of the row, where it is easy to find
+        // The selected parameter is editable, so show each of its points as a handle.
         if (owner >= 0 && owner < Rack::owners && state.shownAutomation[(size_t) owner] == lane.param)
         {
-            juce::String name(rack.paramName(owner, param));
-            if (owner != Rack::FX && param >= rack.knobCount(owner)) name = "MIXER " + name;
-            g.setFont(fonts::bold(9.5f));
-            const float w = juce::GlyphArrangement::getStringWidth(g.getCurrentFont(), name) + 10.0f;
-            const juce::Rectangle<float> tag(width - w - 8.0f, y + (float) trackHeight - 18.0f, w, 14.0f);
-            g.setColour(juce::Colours::black.withAlpha(0.7f));
-            g.fillRoundedRectangle(tag, 3.0f);
-            g.setColour(ink);
-            g.drawText(name, tag, juce::Justification::centred);
+            for (const auto& p : points)
+            {
+                const juce::Point<float> centre { (float) state.xOf(p.tick), yOf(p.value) };
+                g.setColour(juce::Colours::black.withAlpha(0.8f));
+                g.fillEllipse(juce::Rectangle<float>(8.0f, 8.0f).withCentre(centre));
+                g.setColour(ink);
+                g.fillEllipse(juce::Rectangle<float>(5.0f, 5.0f).withCentre(centre));
+            }
         }
     }
 }
@@ -259,7 +362,7 @@ void PartLane::paint(juce::Graphics& g)
     {
         if (! state.shown(i)) continue;
         const float y = rowY(i);
-        if (y > (float) getHeight() || y + trackHeight < 0.0f) continue;
+        if (y > (float) getHeight() || y + trackHeight + (state.automationVisible ? automationHeight : 0) < 0.0f) continue;
         const auto fill = i == fxRow(song)  ? juce::Colour(0xff191b20)
                         : i == state.track  ? juce::Colour(0xff272c35)
                         : i % 2 == 0        ? juce::Colour(0xff1f2329) : juce::Colour(0xff1c1f25);
@@ -267,6 +370,13 @@ void PartLane::paint(juce::Graphics& g)
         g.fillRect(0.0f, y, (float) getWidth(), (float) trackHeight);
         g.setColour(juce::Colours::black.withAlpha(0.5f));
         g.drawHorizontalLine(juce::roundToInt(y) + trackHeight - 1, 0.0f, (float) getWidth());
+        if (state.automationVisible)
+        {
+            g.setColour(juce::Colour(0xff15181d));
+            g.fillRect(0.0f, y + (float) trackHeight, (float) getWidth(), (float) automationHeight);
+            g.setColour(juce::Colours::black.withAlpha(0.65f));
+            g.drawHorizontalLine(juce::roundToInt(y) + trackHeight + automationHeight - 1, 0.0f, (float) getWidth());
+        }
     }
 
     // the cycle, faintly, and the grid
@@ -294,7 +404,7 @@ void PartLane::paint(juce::Graphics& g)
         }
     }
 
-    // the automation, over the parts so it shows on them
+    // automation is kept out of the clips, in the lanes immediately below each row
     for (int t = 0; t < (int) tracks.size(); ++t)
         if (state.shown(t)) paintAutomation(g, t, tracks[(size_t) t].machine, tracks[(size_t) t].automation);
     paintAutomation(g, fxRow(song), Rack::FX, song.fx);
@@ -304,8 +414,9 @@ void PartLane::paint(juce::Graphics& g)
     if ((drag == Drag::Move || drag == Drag::Copy) && valid(song, anchor))
     {
         const int dt = state.snapped(partOf(song, anchor).start + (mouse.x - downAt.x) / state.pxPerTick) - partOf(song, anchor).start;
-        const int dr = (int) std::floor((mouse.y + (float) state.scrollY) / (float) trackHeight)
-                     - (int) std::floor((downAt.y + (float) state.scrollY) / (float) trackHeight);
+        const int fromRow = state.rowAtY((int) (downAt.y + (float) state.scrollY));
+        const int toRow = state.rowAtY((int) (mouse.y + (float) state.scrollY));
+        const int dr = fromRow >= 0 && toRow >= 0 ? state.slotOf(toRow) - state.slotOf(fromRow) : 0;
         for (const auto& r : state.selection)
         {
             if (! valid(song, r)) continue;
@@ -355,6 +466,16 @@ void PartLane::paint(juce::Graphics& g)
 
 void PartLane::mouseMove(const juce::MouseEvent& e)
 {
+    const int autoRow = automationRowAt(e.position.y);
+    if (autoRow >= 0)
+    {
+        const int point = automationPointAt(autoRow, e.position);
+        setMouseCursor(state.tool == Tool::Pencil ? juce::MouseCursor::CrosshairCursor
+                     : (state.tool == Tool::Arrow && point >= 0) ? juce::MouseCursor::DraggingHandCursor
+                     : (state.tool == Tool::Eraser && point >= 0) ? juce::MouseCursor::PointingHandCursor
+                     : juce::MouseCursor::NormalCursor);
+        return;
+    }
     PartRef ref;
     const bool over = partAt(e.position, ref);
 
@@ -379,6 +500,39 @@ void PartLane::mouseDown(const juce::MouseEvent& e)
     if (e.mods.isPopupMenu())
     {
         toolbox(e);
+        return;
+    }
+
+    const int autoRow = automationRowAt(e.position.y);
+    if (autoRow >= 0)
+    {
+        const int owner = automationOwner(autoRow);
+        if (owner < 0 || owner >= Rack::owners) return;
+        const std::string param = state.shownAutomation[(size_t) owner];
+        const int paramIndex = state.processor.rack.paramIndex(owner, param);
+        if (param.empty() || param == "-" || paramIndex < 0) return;   // "All" is display-only
+
+        const auto& lanes = automationLanes(state.song(), autoRow);
+        const auto lane = std::find_if(lanes.begin(), lanes.end(), [&] (const AutoLane& l) { return l.param == param; });
+        const int point = automationPointAt(autoRow, e.position);
+        if (state.tool == Tool::Eraser && point >= 0)
+        {
+            state.doc().edit([this, autoRow, param, point] (Song& song)
+            {
+                deleteAutomationPoint(automationLanes(song, autoRow), param, (size_t) point);
+            });
+        }
+        else if (state.tool == Tool::Pencil || (state.tool == Tool::Arrow && point >= 0))
+        {
+            automationRow = autoRow;
+            automationParam = param;
+            automationOriginal = lane == lanes.end() ? std::vector<AutoPoint>() : lane->points;
+            automationDraft = automationOriginal;
+            automationPointIndex = point;
+            drag = state.tool == Tool::Pencil ? Drag::AutomationDraw : Drag::AutomationMove;
+            updateAutomationDraft(autoRow, e.position);
+        }
+        state.repaintAll();
         return;
     }
 
@@ -523,6 +677,11 @@ void PartLane::mouseDrag(const juce::MouseEvent& e)
             box = juce::Rectangle<float>(downAt, e.position);
             break;
 
+        case Drag::AutomationDraw:
+        case Drag::AutomationMove:
+            if (automationRow >= 0) updateAutomationDraft(automationRow, e.position);
+            break;
+
         default: break;
     }
     repaint();
@@ -590,10 +749,19 @@ void PartLane::mouseUp(const juce::MouseEvent& e)
                 if (partBounds(t, song.tracks[(size_t) t].parts[(size_t) i]).intersects(box))
                     state.selection.insert({ t, i });
     }
+    else if (drag == Drag::AutomationDraw || drag == Drag::AutomationMove)
+    {
+        commitAutomationDraft();
+    }
 
     drag = Drag::None;
     drawTrack = -1;
     box = {};
+    automationRow = -1;
+    automationPointIndex = -1;
+    automationParam.clear();
+    automationOriginal.clear();
+    automationDraft.clear();
     state.repaintAll();
 }
 
@@ -623,7 +791,7 @@ void PartLane::mouseWheelMove(const juce::MouseEvent& e, const juce::MouseWheelD
     }
     else
     {
-        const int total = state.slots() * trackHeight;
+        const int total = state.contentHeight();
         state.scrollY = juce::jlimit(0, juce::jmax(0, total - getHeight() + trackHeight), state.scrollY - (int) (w.deltaY * 120.0f));
     }
     state.repaintAll();

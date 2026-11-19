@@ -23,13 +23,13 @@ void TrackList::setActivity(const std::array<bool, Rack::channels>& a)
 
 juce::Rectangle<int> TrackList::rowBounds(int row) const
 {
-    return { 0, rulerHeight + state.slotOf(row) * trackHeight - state.scrollY, getWidth(), trackHeight };
+    return { 0, rulerHeight + state.rowTop(row) - state.scrollY, getWidth(), trackHeight };
 }
 
 int TrackList::rowAt(int y) const
 {
     if (y < rulerHeight) return -1;
-    return state.rowOfSlot((y - rulerHeight + state.scrollY) / trackHeight);
+    return state.rowAtY(y - rulerHeight + state.scrollY);
 }
 
 juce::Rectangle<int> TrackList::switchBounds(int row, int which) const
@@ -52,14 +52,15 @@ juce::Rectangle<int> TrackList::nameBounds(juce::Rectangle<int> row) const
 juce::Rectangle<int> TrackList::selectorBounds(int row) const
 {
     const auto r = rowBounds(row);
-    return { 30, r.getY() + 44, juce::jmax(0, r.getWidth() - 38), 20 };
+    return { 12, r.getBottom() + 20, juce::jmax(0, r.getWidth() - 24), 24 };
 }
 
 TrackList::Hit TrackList::hitAt(juce::Point<int> p, int& row) const
 {
     row = rowAt(p.y);
     if (row < 0) return Hit::None;
-    if (selectorBounds(row).contains(p)) return Hit::Shown;
+    if (state.automationVisible && state.inAutomation(row, p.y - rulerHeight + state.scrollY))
+        return selectorBounds(row).contains(p) ? Hit::Shown : Hit::None;
     if (row == fxRow(state.song())) return Hit::Fx;
 
     for (int w = 0; w < 4; ++w)
@@ -92,7 +93,8 @@ void TrackList::paint(juce::Graphics& g)
     {
         if (! state.shown(i)) continue;
         const auto r = rowBounds(i);
-        if (r.getBottom() < rulerHeight || r.getY() > getHeight()) continue;
+        const int rowBottom = r.getBottom() + (state.automationVisible ? automationHeight : 0);
+        if (rowBottom < rulerHeight || r.getY() > getHeight()) continue;
         const auto& t = tracks[(size_t) i];
         const auto colour = trackColour(t.colour);
 
@@ -100,6 +102,15 @@ void TrackList::paint(juce::Graphics& g)
         g.fillRect(r);
         g.setColour(juce::Colours::black.withAlpha(0.5f));
         g.drawHorizontalLine(r.getBottom() - 1, 0.0f, (float) getWidth());
+
+        if (state.automationVisible)
+        {
+            const auto a = juce::Rectangle<int>(0, r.getBottom(), getWidth(), automationHeight);
+            g.setColour(juce::Colour(0xff171a20));
+            g.fillRect(a);
+            g.setColour(juce::Colours::black.withAlpha(0.6f));
+            g.drawHorizontalLine(a.getBottom() - 1, 0.0f, (float) getWidth());
+        }
 
         // the colour, and the activity light
         g.setColour(colour);
@@ -126,7 +137,7 @@ void TrackList::paint(juce::Graphics& g)
                    juce::Justification::centredLeft);
 
         if (! t.automation.empty()) paintBadge(g, r);
-        paintSelector(g, i, t.machine, t.automation);
+        if (state.automationVisible) paintSelector(g, i, t.machine, t.automation);
 
         // M, S, SH, and RACK - never lit, it goes somewhere rather than switching something
         const bool states[4] = { t.mute, t.solo, t.shuffle, false };
@@ -152,6 +163,14 @@ void TrackList::paint(juce::Graphics& g)
         g.fillRect(r);
         g.setColour(juce::Colours::black.withAlpha(0.5f));
         g.drawHorizontalLine(r.getBottom() - 1, 0.0f, (float) getWidth());
+        if (state.automationVisible)
+        {
+            const auto a = juce::Rectangle<int>(0, r.getBottom(), getWidth(), automationHeight);
+            g.setColour(juce::Colour(0xff171a20));
+            g.fillRect(a);
+            g.setColour(juce::Colours::black.withAlpha(0.6f));
+            g.drawHorizontalLine(a.getBottom() - 1, 0.0f, (float) getWidth());
+        }
         g.setColour(colours::light.withAlpha(0.8f));
         g.fillRect(r.withWidth(6).reduced(0, 2));
 
@@ -166,7 +185,7 @@ void TrackList::paint(juce::Graphics& g)
                    juce::Justification::centredLeft);
 
         if (! state.song().fx.empty()) paintBadge(g, r);
-        paintSelector(g, fxRow(state.song()), Rack::FX, state.song().fx);
+        if (state.automationVisible) paintSelector(g, fxRow(state.song()), Rack::FX, state.song().fx);
     }
     g.restoreState();
 
@@ -198,28 +217,22 @@ void TrackList::paintSelector(juce::Graphics& g, int row, int owner, const std::
     g.setColour(juce::Colours::black.withAlpha(0.7f));
     g.drawRoundedRectangle(b.reduced(0.5f), 3.0f, 1.0f);
 
-    juce::String text = "NO AUTOMATION";
-    if (any)
-    {
-        const auto& shown = state.shownAutomation[(size_t) owner];
-        bool found = false;
-        for (const auto& lane : lanes) found |= lane.param == shown;
-        text = shown == "-" ? juce::String("AUTOMATION: HIDDEN")
-             : found        ? "AUTOMATION: " + controlName(owner, shown)
-                            : "AUTOMATION: ALL (" + juce::String((int) lanes.size()) + ")";
-    }
+    const auto& shown = state.shownAutomation[(size_t) owner];
+    bool found = false;
+    for (const auto& lane : lanes) found |= lane.param == shown;
+    const juce::String text = shown == "-" ? juce::String("AUTOMATION: CHOOSE PARAMETER")
+                            : shown.empty() ? (any ? "AUTOMATION: ALL (" + juce::String((int) lanes.size()) + ")"
+                                                   : juce::String("AUTOMATION: CHOOSE PARAMETER"))
+                            : "AUTOMATION: " + controlName(owner, shown) + (found ? juce::String() : " (EMPTY)");
 
-    g.setColour(colours::light.withAlpha(any ? 0.85f : 0.35f));
+    g.setColour(colours::light.withAlpha(0.85f));
     g.setFont(fonts::bold(9.5f));
     g.drawText(text, b.reduced(8.0f, 0.0f).withTrimmedRight(14.0f), juce::Justification::centredLeft, true);
 
-    if (any)
-    {
-        juce::Path arrow;
-        const float cx = b.getRight() - 12.0f, cy = b.getCentreY();
-        arrow.addTriangle(cx - 4.0f, cy - 2.0f, cx + 4.0f, cy - 2.0f, cx, cy + 3.0f);
-        g.fillPath(arrow);
-    }
+    juce::Path arrow;
+    const float cx = b.getRight() - 12.0f, cy = b.getCentreY();
+    arrow.addTriangle(cx - 4.0f, cy - 2.0f, cx + 4.0f, cy - 2.0f, cx, cy + 3.0f);
+    g.fillPath(arrow);
 }
 
 void TrackList::automationMenu(int row)
@@ -229,7 +242,7 @@ void TrackList::automationMenu(int row)
     if (! fx && row >= (int) song.tracks.size()) return;
     const int owner = fx ? Rack::FX : song.tracks[(size_t) row].machine;
     const auto lanes = fx ? song.fx : song.tracks[(size_t) row].automation;
-    if (lanes.empty() || owner < 0 || owner >= Rack::owners) return;
+    if (owner < 0 || owner >= Rack::owners) return;
 
     const auto& shown = state.shownAutomation[(size_t) owner];
     bool found = false;
@@ -238,19 +251,23 @@ void TrackList::automationMenu(int row)
     juce::PopupMenu m;
     m.addSectionHeader("Automation shown");
     m.addItem(1, "All", true, shown.empty() || (shown != "-" && ! found));
-    m.addItem(2, "None", true, shown == "-");
+    m.addItem(2, "Choose a parameter", true, shown == "-");
     m.addSeparator();
-    for (int i = 0; i < (int) lanes.size(); ++i)
-        m.addItem(100 + i, controlName(owner, lanes[(size_t) i].param), true, lanes[(size_t) i].param == shown);
+    std::vector<std::string> params;
+    for (int i = 0; i < state.processor.rack.paramCount(owner); ++i)
+    {
+        params.push_back(state.processor.rack.paramId(owner, i));
+        m.addItem(100 + i, controlName(owner, params.back()), true, params.back() == shown);
+    }
 
     juce::Component::SafePointer<TrackList> self(this);
-    m.showMenuAsync(juce::PopupMenu::Options().withTargetComponent(this).withMousePosition(), [self, owner, lanes] (int id)
+    m.showMenuAsync(juce::PopupMenu::Options().withTargetComponent(this).withMousePosition(), [self, owner, params] (int id)
     {
         if (self == nullptr || id == 0) return;
         auto& shownNow = self->state.shownAutomation[(size_t) owner];
         if (id == 1)      shownNow.clear();
         else if (id == 2) shownNow = "-";
-        else if (id >= 100 && id - 100 < (int) lanes.size()) shownNow = lanes[(size_t) (id - 100)].param;
+        else if (id >= 100 && id - 100 < (int) params.size()) shownNow = params[(size_t) (id - 100)];
         self->state.repaintAll();
     });
 }
@@ -319,7 +336,7 @@ void TrackList::mouseDoubleClick(const juce::MouseEvent& e)
 
 void TrackList::mouseWheelMove(const juce::MouseEvent&, const juce::MouseWheelDetails& w)
 {
-    const int total = state.slots() * trackHeight;
+    const int total = state.contentHeight();
     const int visible = getHeight() - rulerHeight;
     state.scrollY = juce::jlimit(0, juce::jmax(0, total - visible + trackHeight), state.scrollY - (int) (w.deltaY * 120.0f));
     state.repaintAll();

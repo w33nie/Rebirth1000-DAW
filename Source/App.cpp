@@ -35,6 +35,30 @@ namespace
     public:
         using StandaloneFilterWindow::StandaloneFilterWindow;
 
+        // Override JUCE's button listener, retaining the existing Options actions.
+        void buttonClicked(juce::Button* button) override
+        {
+            juce::PopupMenu menu;
+            menu.addItem(1, "Audio/MIDI Settings...");
+            menu.addItem(5, "Keyboard Shortcuts...");
+            menu.addSeparator();
+            menu.addItem(2, "Save current state...");
+            menu.addItem(3, "Load a saved state...");
+            menu.addSeparator();
+            menu.addItem(4, "Reset to default state");
+            juce::Component::SafePointer<Window> self(this);
+            menu.showMenuAsync(juce::PopupMenu::Options().withTargetComponent(button), [self] (int result)
+            {
+                if (self == nullptr) return;
+                if (result == 5)
+                {
+                    if (auto* p = dynamic_cast<DebirthProcessor*>(self->getAudioProcessor()))
+                        shortcuts::showEditor(p->keyboardShortcuts, self);
+                }
+                else self->handleMenuResult(result);
+            });
+        }
+
         void closeButtonPressed() override
         {
             auto* processor = dynamic_cast<DebirthProcessor*>(getAudioProcessor());

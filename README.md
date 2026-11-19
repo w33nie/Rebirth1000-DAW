@@ -137,6 +137,36 @@ to a song of your own. If a button seems to do nothing, see
 - The link between the tabs shows the version you have; click it for the project page,
   where the next version, what's new in it and the issue tracker are.
 
+## Custom keyboard shortcuts
+
+Open **Options > Keyboard Shortcuts...**. Select an action, click **Assign key...**,
+then press the key combination. An action can have multiple keys. **Clear keys** removes
+its assignments; **Restore Defaults** restores all original shortcuts. Click **Save** to
+apply and keep changes, or **Cancel** to discard them. Conflicts name the other action;
+clear its assignment first if you want to reuse that key. Keys may be shared by actions
+that run in separate contexts, such as Arrange and the part editor.
+
+The original Space, F1/F2, held arrow keys, numeric-keypad transport, editing shortcuts,
+and editor Q/Escape keys remain the defaults. **A** shows or hides the Arrange automation
+lanes. Other additional actions (recording, editing tools, solo/mute selected track, and
+pattern/bank selection) start unassigned.
+The keypad Stop shortcut also works in Rack.
+Editor shortcuts act on notes when a part is open, and on parts in Arrange. Text fields
+and dialogs keep their normal keyboard behavior.
+
+Solo and mute act on the selected Arrange track. Pattern/bank shortcuts act on that
+track's machine, or on the last machine clicked in Rack; click a machine first. They
+are inactive in the part editor and preserve the pads' normal playback switching rules.
+On Windows, shortcuts are stored separately from songs in
+`%APPDATA%\MzDebirth\KeyboardShortcuts.xml` and are loaded on the next launch.
+
+To run the shortcut regression checks as well as the sequencer checks:
+
+```powershell
+cmake --build build --config Release --target ShortcutCheck SeqCheck
+ctest --test-dir build -C Release --output-on-failure
+```
+
 ## The Arrange window
 
 A second way to work, after Cubase on the Atari ST: the song laid out along a ruler of bars,
@@ -145,7 +175,7 @@ each track *parts*: notes of any length at any position, not 16-step patterns. T
 still a click away, for the sound: every knob, fader and effect plays the song as it plays
 the patterns, and a track's **RACK** goes straight to its machine.
 
-![The Arrange window with the demo song: EXPORT in the toolbar; a track for each machine, each with its RACK switch and AUTOMATION selector, the FX row under them, the rolls and risers building to each drop, and the automation drawn over the parts - the filters opening and the long roll's snare level climbing](docs/img/arrange.png)
+![The Arrange window with the demo song: EXPORT in the toolbar; a track for each machine, each with its RACK switch and AUTOMATION selector, the FX row under them, the rolls and risers building to each drop, and the recorded automation](docs/img/arrange.png)
 
 The **demo song** a new rack opens with shows the way: bank A's grooves laid out over 64
 bars at 132 bpm, with parts written for it. In the first build the kick drops away, a 909
@@ -187,6 +217,9 @@ disk.
   - **GLUE** joins a part to the next.
   - **SNAP** sets what they all keep to: a bar, a beat, a sixteenth, or nothing. The
     toolbox menu also *Repeats* parts and renames them.
+  - **AUTOMATION** shows or hides the separate automation lane below every track. Its
+    default shortcut is **A**, and it can be reassigned under **Options > Keyboard
+    Shortcuts...**.
 - **A part's patch:** on the Mz950, the Mz7 and the Mz106, right-click a part and pick its
   **Patch**: a programme, a voice or a patch of the machine's own. It plays on that patch
   from its first note. A part left on *The panel's own* plays on whatever the machine's panel
@@ -197,8 +230,8 @@ disk.
   track, S solos it, SH has it swing with the SHUFFLE knob, and **RACK** shows that machine
   in the rack, ringed for a moment, to turn its knobs. Right-click a track to rename or
   recolour it, or to clear its automation. **A** beside a track's name means it has
-  automation, drawn as lines over its lane, and the **AUTOMATION** selector under the name
-  picks which of them to show. The **FX** row under the tracks holds the effects units'
+  automation. Its separate lane is below the MIDI clips, and the **AUTOMATION** selector
+  picks which parameter to show or edit. The **FX** row under the tracks holds the effects units'
   automation. A song saved by 0.5 or before with two tracks for one machine opens with them
   merged into one, sounding as it did.
 - **The ruler:** click to move the cursor (and the song, while it plays). Drag the **L** and
@@ -393,12 +426,15 @@ without picking a pattern.
   whatever was recorded for that knob over those ticks.
 - When the song plays, the recorded knobs turn by themselves: knobs glide between the points
   recorded, and switches jump. Take hold of one and the song leaves it to you until you let go.
-- In the Arrange window, each track draws its automation as lines over its lane, low to high
-  across the control's range, and shows an **A** beside its name when it has any. The effects
-  units' automation is on the **FX** row under the tracks.
+- In the Arrange window, each track draws automation in a separate lane below its MIDI
+  clips, low to high across the control's range, and shows an **A** beside its name when it
+  has any. The effects units' automation is in the lane below the **FX** row.
 - The **AUTOMATION** selector along the foot of each track, and of FX, chooses which lines
-  it draws: all of them, none, or one control's, which is then labelled at the right of the
-  lane.
+  it draws. Choose one control to edit it: **PENCIL** adds points and draws while dragged,
+  **ARROW** drags a point in time and value, and **ERASER** deletes individual points.
+  Point timing follows **SNAP**. Continuous knobs use straight lines between points;
+  switches hold their value until the next point. **Ctrl+Z** and **Ctrl+Y** undo and redo
+  each completed gesture.
 - To clear a track's automation, right-click it and choose **Clear automation**. Right-click
   **FX** to clear the effects units'. Ctrl+Z brings it back.
 

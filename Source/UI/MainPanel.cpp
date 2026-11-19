@@ -119,11 +119,6 @@ void TransportBar::tick()
     const bool blink = (juce::Time::getMillisecondCounter() / 250) % 2 == 0;
     rec.setLit(recording ? (! processor.overdubEnding || blink) : (processor.recordReady && blink));
     tempo.repaint();
-
-    // and an arrow key let go where it was not seen does not leave the rack bent
-    if (keyNudge != 0 && ! juce::KeyPress::isKeyCurrentlyDown(keyNudge < 0 ? juce::KeyPress::leftKey
-                                                                           : juce::KeyPress::rightKey))
-        setKeyNudge(0);
 }
 
 void TransportBar::setKeyNudge(int dir)
@@ -398,6 +393,14 @@ namespace
 
 //============================================================================== RackView
 
+void RackView::mouseDown(const juce::MouseEvent& event)
+{
+    eachUnit([&] (auto& unit, int machine)
+    {
+        if (event.eventComponent == &unit || unit.isParentOf(event.eventComponent)) selected = machine;
+    });
+}
+
 RackView::RackView(DebirthProcessor& p)
     : processor(p),
       mz303(p.rack.mz303, p.rack.channel[Rack::M303], [&p] { return p.rack.playing.load(); },
@@ -424,6 +427,7 @@ RackView::RackView(DebirthProcessor& p)
       mz106b(p.rack.mz106b, p.rack.channel[Rack::M106 + Rack::types], [&p] { return p.rack.playing.load(); }, second(theme106()))
 {
     for (auto* u : units()) addAndMakeVisible(u);
+    addMouseListener(this, true);
 
     // the melodic machines' step rolls fold away, and the drum machines' knobs
     eachUnit([this] (auto& u, int) { u.onFold = [this] { folded(); }; });
@@ -727,6 +731,7 @@ MainPanel::~MainPanel()
 
 void MainPanel::timerCallback()
 {
+    updateKeyNudge();
     if (processor.loadCount() != seenLoads)
     {
         seenLoads = processor.loadCount();
@@ -771,29 +776,60 @@ void MainPanel::refresh()
     showView((int) processor.view);
 }
 
-bool MainPanel::keyPressed(const juce::KeyPress& k)
+bool MainPanel::keyPressed(const juce::KeyPress& key)
 {
-    if (k == juce::KeyPress::spaceKey)
+    if (! shortcuts::Map::permitsShortcuts(juce::Component::getCurrentlyFocusedComponent(), this)) return false;
+    const int context = ! arrangeView.isVisible() ? shortcuts::Rack
+                       : arrangeView.hasPartEditor() ? shortcuts::Editor : shortcuts::Arrange;
+    return perform(processor.keyboardShortcuts.find(key, context));
+}
+
+bool MainPanel::perform(shortcuts::Action action)
+{
+    using A = shortcuts::Action;
+    switch (action)
     {
-        if (processor.rack.playing.load()) processor.rack.playing = false;
-        else                               transport.start();
+        case A::TogglePlay:
+            if (processor.rack.playing.load()) processor.rack.playing = false;
+            else transport.start();
+            return true;
+        case A::Play: transport.start(); return true;
+        case A::Stop: processor.rack.playing = false; return true;
+        case A::Record: processor.rec(); return true;
+        case A::ShowRack: showView((int) DebirthProcessor::View::Rack); return true;
+        case A::ShowArrange: showView((int) DebirthProcessor::View::Arrange); return true;
+        case A::Drag:
+        case A::Push: updateKeyNudge(); return true;
+        default: break;
+    }
+    if (action >= A::Pattern1 && action <= A::BankD)
+    {
+        const int machine = arrangeView.isVisible() ? arrangeView.selectedMachine() : rack.selectedMachine();
+        if (machine < 0 || machine >= Rack::channels || ! processor.rack.channel[machine].inRack.load()) return false;
+        auto& track = processor.rack.track(machine);
+        if (action <= A::Pattern8)
+            PatternPanel::chooseNumber(track, processor.rack.channel[machine], processor.rack.playing.load(),
+                                       processor.rack.playingNow() == Mode::Song && processor.rack.playing.load(),
+                                       (int) action - (int) A::Pattern1);
+        else PatternPanel::chooseBank(track, processor.rack.playing.load(), (int) action - (int) A::BankA);
+        rack.refresh();
         return true;
     }
-    if (k == juce::KeyPress::F1Key) { showView((int) DebirthProcessor::View::Rack); return true; }
-    if (k == juce::KeyPress::F2Key) { showView((int) DebirthProcessor::View::Arrange); return true; }
+    return arrangeView.isVisible() && arrangeView.perform(action);
+}
 
-    // DRAG and PUSH work while held, which keyStateChanged follows; the presses are theirs
-    if (k.getKeyCode() == juce::KeyPress::leftKey || k.getKeyCode() == juce::KeyPress::rightKey)
-        return true;
-
-    return arrangeView.isVisible() && arrangeView.handleKey(k);
+void MainPanel::updateKeyNudge()
+{
+    const bool allowed = shortcuts::Map::permitsShortcuts(juce::Component::getCurrentlyFocusedComponent(), this)
+                         && juce::Process::isForegroundProcess();
+    const bool left = allowed && processor.keyboardShortcuts.isDown(shortcuts::Action::Drag);
+    const bool right = allowed && processor.keyboardShortcuts.isDown(shortcuts::Action::Push);
+    transport.setKeyNudge((right ? 1 : 0) - (left ? 1 : 0));
 }
 
 bool MainPanel::keyStateChanged(bool)
 {
-    const bool left = juce::KeyPress::isKeyCurrentlyDown(juce::KeyPress::leftKey);
-    const bool right = juce::KeyPress::isKeyCurrentlyDown(juce::KeyPress::rightKey);
-    transport.setKeyNudge((right ? 1 : 0) - (left ? 1 : 0));
+    updateKeyNudge();
     return false;
 }
 

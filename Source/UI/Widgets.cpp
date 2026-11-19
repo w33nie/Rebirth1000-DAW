@@ -326,22 +326,8 @@ PatternPanel::PatternPanel(debirth::TrackBase& t, debirth::Channel& c, std::func
         numbers[i].setText(juce::String(i + 1));
         numbers[i].onPress = [this, i]
         {
-            const int index = track.selected.load() / patternsPerBank * patternsPerBank + i;
-
-            // the song playing: the pattern takes the machine over, on the bar - and picked
-            // again, gives it back to the song
-            if (songPlaying && songPlaying())
-            {
-                if (channel.liveWanted.load() && index == track.selected.load())
-                {
-                    channel.liveWanted = false;
-                    return;
-                }
-                channel.liveWanted = true;
-            }
-
-            select(index);
-            channel.stopWanted = false;   // a pattern picked brings a STOPped machine back, on the bar
+            chooseNumber(track, channel, playing(), songPlaying && songPlaying(), i);
+            if (onChange) onChange();
         };
         addAndMakeVisible(numbers[i]);
     }
@@ -349,7 +335,7 @@ PatternPanel::PatternPanel(debirth::TrackBase& t, debirth::Channel& c, std::func
     for (int b = 0; b < banks; ++b)
     {
         bankPads[b].setText(juce::String::charToString((juce::juce_wchar) ('A' + b)));
-        bankPads[b].onPress = [this, b] { select(b * patternsPerBank + track.selected.load() % patternsPerBank); };
+        bankPads[b].onPress = [this, b] { chooseBank(track, playing(), b); if (onChange) onChange(); };
         addAndMakeVisible(bankPads[b]);
     }
 
@@ -507,11 +493,30 @@ void PatternPanel::pasteIn()
     }
 }
 
-void PatternPanel::select(int index)
+void PatternPanel::chooseNumber(debirth::TrackBase& track, debirth::Channel& channel,
+                                bool playing, bool inSong, int number)
 {
-    track.selected = juce::jlimit(0, debirth::patternsPerTrack - 1, index);
-    if (! playing()) track.current = track.selected.load();
-    if (onChange) onChange();
+    if (number < 0 || number >= debirth::patternsPerBank) return;
+    const int index = track.selected.load() / debirth::patternsPerBank * debirth::patternsPerBank + number;
+    if (inSong)
+    {
+        if (channel.liveWanted.load() && index == track.selected.load())
+        {
+            channel.liveWanted = false;
+            return;
+        }
+        channel.liveWanted = true;
+    }
+    track.selected = index;
+    if (! playing) track.current = index;
+    channel.stopWanted = false;
+}
+
+void PatternPanel::chooseBank(debirth::TrackBase& track, bool playing, int bank)
+{
+    if (bank < 0 || bank >= debirth::banks) return;
+    track.selected = bank * debirth::patternsPerBank + track.selected.load() % debirth::patternsPerBank;
+    if (! playing) track.current = track.selected.load();
 }
 
 void PatternPanel::tick(bool blinkPhase)

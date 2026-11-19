@@ -45,11 +45,20 @@ public:
     void repeatSelection(int times);
 
 private:
-    enum class Drag { None, Move, Copy, Resize, Draw, Box };
+    enum class Drag { None, Move, Copy, Resize, Draw, Box, AutomationDraw, AutomationMove };
 
     int rowAt(float y) const;
+    int automationRowAt(float y) const;
     void paintAutomation(juce::Graphics&, int row, int owner, const std::vector<debirth::AutoLane>&) const;
-    float rowY(int row) const { return (float) (state.slotOf(row) * trackHeight - state.scrollY); }
+    float rowY(int row) const { return (float) (state.rowTop(row) - state.scrollY); }
+    juce::Rectangle<float> automationBounds(int row) const;
+    int automationOwner(int row) const;
+    const std::vector<debirth::AutoLane>& automationLanes(const debirth::Song&, int row) const;
+    std::vector<debirth::AutoLane>& automationLanes(debirth::Song&, int row) const;
+    int automationPointAt(int row, juce::Point<float>) const;
+    debirth::AutoPoint automationPoint(int row, juce::Point<float>) const;
+    void updateAutomationDraft(int row, juce::Point<float>);
+    void commitAutomationDraft();
     juce::Rectangle<float> partBounds(int track, const debirth::Part&) const;
     bool partAt(juce::Point<float>, PartRef&) const;
     bool onRightEdge(juce::Point<float>, PartRef) const;
@@ -70,6 +79,9 @@ private:
     int drawTrack = -1, drawFrom = 0, drawTo = 0;
     int resizeTo = 0;
     juce::Rectangle<float> box;
+    int automationRow = -1, automationPointIndex = -1;
+    std::string automationParam;
+    std::vector<debirth::AutoPoint> automationOriginal, automationDraft;
 
     // what COPY took, as parts with the track they came from
     static std::vector<std::pair<int, debirth::Part>> clipboard;

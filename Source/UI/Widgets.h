@@ -192,6 +192,10 @@ public:
     static constexpr int height = 212, compactHeight = 124;
     void setCompact(bool);
 
+    // Shared by the pads and keyboard commands, including live song takeover.
+    static void chooseNumber(debirth::TrackBase&, debirth::Channel&, bool playing, bool songPlaying, int number);
+    static void chooseBank(debirth::TrackBase&, bool playing, int bank);
+
     // set by the panel: whether the song is playing, when a pattern picked takes the machine
     // over from its track (see Channel::liveWanted)
     static inline std::function<bool()> songPlaying;
@@ -204,7 +208,6 @@ public:
     void resized() override;
 
 private:
-    void select(int index);
 
     debirth::TrackBase& track;
     debirth::Channel& channel;   // for the machine's STOP

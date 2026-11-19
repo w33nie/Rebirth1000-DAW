@@ -6,6 +6,7 @@
 #include "Rack.h"
 
 #include <algorithm>
+#include <cstddef>
 
 namespace debirth
 {
@@ -273,6 +274,59 @@ void writeAutomation(std::vector<AutoLane>& lanes, const std::string& param, con
               pts.end());
     pts.insert(pts.end(), recorded.begin(), recorded.end());
     std::stable_sort(pts.begin(), pts.end(), [] (const AutoPoint& a, const AutoPoint& b) { return a.tick < b.tick; });
+}
+
+void setAutomationPoint(std::vector<AutoLane>& lanes, const std::string& param, AutoPoint point)
+{
+    point.tick = std::max(0, point.tick);
+    auto lane = std::find_if(lanes.begin(), lanes.end(), [&] (const AutoLane& l) { return l.param == param; });
+    if (lane == lanes.end())
+    {
+        lanes.push_back({ param, { point } });
+        return;
+    }
+    auto at = std::lower_bound(lane->points.begin(), lane->points.end(), point.tick,
+                               [] (const AutoPoint& p, int tick) { return p.tick < tick; });
+    if (at != lane->points.end() && at->tick == point.tick) *at = point;
+    else lane->points.insert(at, point);
+}
+
+bool moveAutomationPoint(std::vector<AutoLane>& lanes, const std::string& param, size_t point, AutoPoint moved)
+{
+    auto lane = std::find_if(lanes.begin(), lanes.end(), [&] (const AutoLane& l) { return l.param == param; });
+    if (lane == lanes.end() || point >= lane->points.size()) return false;
+    lane->points.erase(lane->points.begin() + (std::ptrdiff_t) point);
+    setAutomationPoint(lanes, param, moved);
+    return true;
+}
+
+bool deleteAutomationPoint(std::vector<AutoLane>& lanes, const std::string& param, size_t point)
+{
+    auto lane = std::find_if(lanes.begin(), lanes.end(), [&] (const AutoLane& l) { return l.param == param; });
+    if (lane == lanes.end() || point >= lane->points.size()) return false;
+    lane->points.erase(lane->points.begin() + (std::ptrdiff_t) point);
+    if (lane->points.empty()) lanes.erase(lane);
+    return true;
+}
+
+void replaceAutomation(std::vector<AutoLane>& lanes, const std::string& param, std::vector<AutoPoint> points)
+{
+    std::stable_sort(points.begin(), points.end(), [] (const AutoPoint& a, const AutoPoint& b) { return a.tick < b.tick; });
+    std::vector<AutoPoint> clean;
+    for (auto point : points)
+    {
+        point.tick = std::max(0, point.tick);
+        if (! clean.empty() && clean.back().tick == point.tick) clean.back() = point;
+        else clean.push_back(point);
+    }
+    auto lane = std::find_if(lanes.begin(), lanes.end(), [&] (const AutoLane& l) { return l.param == param; });
+    if (clean.empty())
+    {
+        if (lane != lanes.end()) lanes.erase(lane);
+        return;
+    }
+    if (lane == lanes.end()) lanes.push_back({ param, std::move(clean) });
+    else lane->points = std::move(clean);
 }
 
 namespace

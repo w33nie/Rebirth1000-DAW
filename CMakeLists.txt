@@ -137,6 +137,7 @@ target_sources(MzDebirth PRIVATE
     Source/App.cpp
     Source/UI/Look.cpp
     Source/UI/Widgets.cpp
+    Source/UI/KeyboardShortcuts.cpp
     Source/UI/MonoRack.cpp
     Source/UI/DrumRack.cpp
     Source/UI/EffectsBar.cpp
@@ -195,3 +196,10 @@ endif()
 
 enable_testing()
 add_test(NAME sequencer COMMAND SeqCheck)
+
+# Shortcut persistence, focus isolation, context dispatch and existing action semantics.
+juce_add_console_app(ShortcutCheck PRODUCT_NAME "ShortcutCheck")
+target_sources(ShortcutCheck PRIVATE Tests/ShortcutCheck.cpp)
+target_include_directories(ShortcutCheck PRIVATE ${CORE_INCLUDES})
+target_link_libraries(ShortcutCheck PRIVATE MzDebirth juce::juce_audio_utils)
+add_test(NAME shortcuts COMMAND ShortcutCheck)

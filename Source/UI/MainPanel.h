@@ -86,6 +86,8 @@ public:
     // where a machine's unit begins, to scroll to; and a moment's ring round it, to find it by
     int unitTop(int machine);
     void flash(int machine);
+    int selectedMachine() const { return selected; }
+    void mouseDown(const juce::MouseEvent&) override;
 
     // a step roll folded or unfolded: the rack is a different height
     std::function<void()> onHeightChanged;
@@ -102,6 +104,7 @@ private:
 
     DebirthProcessor& processor;
     int flashing = -1, flashTicks = 0;
+    int selected = -1;
     RemoveButton removers[debirth::Rack::channels];
     void remove(int machine);
 
@@ -191,6 +194,8 @@ private:
     void exportFile();
     void showView(int view);   // View::Rack or View::Arrange
     void showMachine(int machine);
+    void updateKeyNudge();
+    bool perform(shortcuts::Action);
 
     DebirthProcessor& processor;
     Look look;

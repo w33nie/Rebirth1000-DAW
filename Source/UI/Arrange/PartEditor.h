@@ -33,7 +33,7 @@ public:
     bool stillValid() const;
 
     void tick();                                  // from the panel's timer
-    bool handleKey(const juce::KeyPress&);
+    bool perform(shortcuts::Action);
 
     void paint(juce::Graphics&) override;
     void resized() override;

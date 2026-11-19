@@ -27,7 +27,10 @@ public:
     void tick();      // from the panel's timer
     void refresh();   // after a load
 
-    bool handleKey(const juce::KeyPress&);
+    bool perform(shortcuts::Action);
+    bool hasPartEditor() const { return editor != nullptr; }
+    bool automationLanesVisible() const { return state.automationVisible; }
+    int selectedMachine() const;
 
     void paint(juce::Graphics&) override;
     void resized() override;
@@ -55,7 +58,7 @@ private:
     std::unique_ptr<PartEditor> editor;
 
     Pad tools[Tool::count];
-    Pad snap, zoomOut { "-" }, zoomIn { "+" }, undo { "UNDO" }, redo { "REDO" }, exportSong { "EXPORT" };
+    Pad snap, automation { "AUTOMATION" }, zoomOut { "-" }, zoomIn { "+" }, undo { "UNDO" }, redo { "REDO" }, exportSong { "EXPORT" };
 
     juce::Rectangle<int> toolbar;
     int seenVersion = -1;

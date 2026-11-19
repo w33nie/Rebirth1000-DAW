@@ -31,6 +31,7 @@ const char* snapName(int snap);
 
 constexpr int rulerHeight = 26;
 constexpr int trackHeight = 72;
+constexpr int automationHeight = 62;
 
 // The rows down the window: a track for each machine, then FX - the effects units' automation.
 inline int fxRow(const debirth::Song& s) { return (int) s.tracks.size(); }
@@ -64,6 +65,7 @@ struct State
     int track = 0;                 // the track picked
     std::set<PartRef> selection;   // the parts picked
     bool follow = true;            // keep the playing position in view
+    bool automationVisible = true;
 
     // which automation each row draws, by owner (a machine, or Rack::FX): "" every lane,
     // "-" none, or one control's id - see TrackList's selector
@@ -122,6 +124,14 @@ struct State
         return -1;
     }
     int slots() const { return slotOf((int) song().tracks.size()) + 1; }
+    int rowTop(int row) const { return slotOf(row) * (trackHeight + (automationVisible ? automationHeight : 0)); }
+    int contentHeight() const { return slots() * (trackHeight + (automationVisible ? automationHeight : 0)); }
+    int rowAtY(int y) const;
+    bool inAutomation(int row, int y) const
+    {
+        return automationVisible && row >= 0 && y >= rowTop(row) + trackHeight
+            && y < rowTop(row) + trackHeight + automationHeight;
+    }
 
     // Over to the rack, at a machine, to turn its knobs - track n's is machine n.
     std::function<void(int machine)> showMachine;

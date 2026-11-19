@@ -108,6 +108,13 @@ float automationAt(const std::vector<AutoPoint>&, double tick, bool stepped);
 //
 void writeAutomation(std::vector<AutoLane>&, const std::string& param, const std::vector<AutoPoint>&);
 
+// Point edits used by the Arrange window. A point put on an occupied tick replaces it;
+// lanes and their points stay ordered, and an empty lane is removed.
+void setAutomationPoint(std::vector<AutoLane>&, const std::string& param, AutoPoint);
+bool moveAutomationPoint(std::vector<AutoLane>&, const std::string& param, size_t point, AutoPoint);
+bool deleteAutomationPoint(std::vector<AutoLane>&, const std::string& param, size_t point);
+void replaceAutomation(std::vector<AutoLane>&, const std::string& param, std::vector<AutoPoint> points);
+
 struct SongTrack
 {
     std::string name;

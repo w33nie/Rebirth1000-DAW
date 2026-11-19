@@ -47,6 +47,9 @@ ArrangeView::ArrangeView(DebirthProcessor& p)
     snap.setShowsLed(false);
     snap.setTooltip("SNAP: what parts move and size to - a bar, a beat, a sixteenth, or nothing.");
     snap.onPress = [this] { state.snap = (state.snap + 1) % Snap::count; update(); };
+    automation.setLedColour(colours::stepYellow);
+    automation.setTooltip("AUTOMATION (A): show or hide the editable automation lanes below the tracks.");
+    automation.onPress = [this] { perform(shortcuts::Action::ToggleAutomation); };
     zoomOut.setShowsLed(false);
     zoomIn.setShowsLed(false);
     zoomOut.setTooltip("Zoom out. Ctrl and the wheel zoom about the mouse.");
@@ -64,7 +67,7 @@ ArrangeView::ArrangeView(DebirthProcessor& p)
                           "CYCLE is on - rendered on a copy of the rack, so playing goes on undisturbed.");
     exportSong.onPress = [this] { if (onExport) onExport(); };
 
-    for (juce::Component* c : std::initializer_list<juce::Component*> { &snap, &zoomOut, &zoomIn, &undo, &redo, &exportSong })
+    for (juce::Component* c : std::initializer_list<juce::Component*> { &snap, &automation, &zoomOut, &zoomIn, &undo, &redo, &exportSong })
         addAndMakeVisible(c);
 
     lane.onOpenPart = [this] (PartRef r) { openPart(r); };
@@ -145,13 +148,14 @@ void ArrangeView::update()
     hBar.setRangeLimits(0.0, length, juce::dontSendNotification);
     hBar.setCurrentRange(state.scrollTick, width, juce::dontSendNotification);
 
-    const int total = (state.slots() + 1) * trackHeight;
+    const int total = state.contentHeight() + trackHeight;
     state.scrollY = juce::jlimit(0, juce::jmax(0, total - lane.getHeight()), state.scrollY);
     vBar.setRangeLimits(0.0, juce::jmax((double) total, (double) lane.getHeight()), juce::dontSendNotification);
     vBar.setCurrentRange(state.scrollY, lane.getHeight(), juce::dontSendNotification);
 
     for (int t = 0; t < Tool::count; ++t) tools[t].setLit(state.tool == t);
     snap.setText(juce::String("SNAP ") + snapName(state.snap));
+    automation.setLit(state.automationVisible);
     undo.setAlpha(state.doc().canUndo() ? 1.0f : 0.45f);
     redo.setAlpha(state.doc().canRedo() ? 1.0f : 0.45f);
 
@@ -243,36 +247,58 @@ void ArrangeView::refresh()
     update();
 }
 
-bool ArrangeView::handleKey(const juce::KeyPress& k)
+int ArrangeView::selectedMachine() const
 {
-    const int code = k.getKeyCode();
-    const bool ctrl = k.getModifiers().isCtrlDown() || k.getModifiers().isCommandDown();
+    if (state.track < 0 || state.track >= (int) state.song().tracks.size() || ! state.shown(state.track)) return -1;
+    return state.song().tracks[(size_t) state.track].machine;
+}
 
-    // the ST's numeric keypad
-    if (code == juce::KeyPress::numberPadDivide)  { transport.toggleCycle(); return true; }
-    if (code == juce::KeyPress::numberPad0)       { state.processor.rack.playing = false; return true; }
-    if (code == juce::KeyPress::numberPadDecimalPoint) { transport.toStart(); return true; }
-    if (code == juce::KeyPress::returnKey && ! ctrl) { transport.playFromCursor(); return true; }
-
-    if (ctrl && (code == 'Z' || code == 'z')) { state.doc().undo(); state.selection.clear(); update(); return true; }
-    if (ctrl && (code == 'Y' || code == 'y')) { state.doc().redo(); state.selection.clear(); update(); return true; }
-
-    // with a part open, the rest of the keys are its editor's
-    if (editor != nullptr) return editor->handleKey(k);
-
-    if (ctrl && (code == 'C' || code == 'c')) { lane.copySelection(); return true; }
-    if (ctrl && (code == 'V' || code == 'v')) { lane.paste(); return true; }
-    if (ctrl && (code == 'A' || code == 'a'))
+bool ArrangeView::perform(shortcuts::Action action)
+{
+    using A = shortcuts::Action;
+    switch (action)
     {
-        state.selection.clear();
-        const auto& song = state.song();
-        for (int t = 0; t < (int) song.tracks.size(); ++t)
-            for (int i = 0; i < (int) song.tracks[(size_t) t].parts.size(); ++i) state.selection.insert({ t, i });
+        case A::Cycle: transport.toggleCycle(); return true;
+        case A::Stop: state.processor.rack.playing = false; return true;
+        case A::ToStart: transport.toStart(); return true;
+        case A::PlayCursor: transport.playFromCursor(); return true;
+        case A::Undo: state.doc().undo(); state.selection.clear(); update(); return true;
+        case A::Redo: state.doc().redo(); state.selection.clear(); update(); return true;
+        case A::ToggleAutomation:
+            state.automationVisible = ! state.automationVisible;
+            update();
+            return true;
+        default: break;
+    }
+    if (editor != nullptr) return editor->perform(action);
+    switch (action)
+    {
+        case A::Copy: lane.copySelection(); return true;
+        case A::Paste: lane.paste(); return true;
+        case A::Delete: lane.deleteSelection(); return true;
+        case A::SelectAll:
+            state.selection.clear();
+            for (int t = 0; t < (int) state.song().tracks.size(); ++t)
+                for (int i = 0; i < (int) state.song().tracks[(size_t) t].parts.size(); ++i) state.selection.insert({ t, i });
+            update(); return true;
+        case A::SoloTrack:
+        case A::MuteTrack:
+            if (selectedMachine() < 0) return false;
+            state.doc().edit([row = state.track, action] (Song& song)
+            {
+                auto& track = song.tracks[(size_t) row];
+                if (action == A::SoloTrack) track.solo = ! track.solo;
+                else track.mute = ! track.mute;
+            });
+            update(); return true;
+        default: break;
+    }
+    if (action >= A::Arrow && action <= A::MuteTool)
+    {
+        state.tool = (int) action - (int) A::Arrow;
         update();
         return true;
     }
-    if (code == juce::KeyPress::deleteKey || code == juce::KeyPress::backspaceKey) { lane.deleteSelection(); return true; }
-
     return false;
 }
 
@@ -293,7 +319,9 @@ void ArrangeView::resized()
         }
         t.removeFromLeft(12);
         snap.setBounds(t.removeFromLeft(90));
-        t.removeFromLeft(12);
+        t.removeFromLeft(6);
+        automation.setBounds(t.removeFromLeft(104));
+        t.removeFromLeft(8);
         zoomOut.setBounds(t.removeFromLeft(30));
         t.removeFromLeft(4);
         zoomIn.setBounds(t.removeFromLeft(30));

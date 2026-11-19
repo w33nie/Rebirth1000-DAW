@@ -7,6 +7,7 @@
 
 #include "Core/Rack.h"
 #include "Core/Recorder.h"
+#include "UI/KeyboardShortcuts.h"
 
 #include <array>
 
@@ -19,6 +20,7 @@ class DebirthProcessor final : public juce::AudioProcessor, private juce::Timer
 {
 public:
     DebirthProcessor();
+    shortcuts::Map keyboardShortcuts;
 
     void prepareToPlay(double sampleRate, int samplesPerBlock) override;
     void releaseResources() override {}
