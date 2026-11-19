@@ -83,7 +83,93 @@ void Pad::paint(juce::Graphics& g)
         else      inside.removeFromLeft(9.0f);
     }
 
-    if (arrow != 0)
+    if (icon == Icon::Brush)
+    {
+        // A small vector brush, rather than a font glyph whose shape varies by platform.
+        const float size = juce::jmin(inside.getWidth(), inside.getHeight());
+        const auto b = juce::Rectangle<float>(size * 1.15f, size * 0.82f).withCentre(inside.getCentre());
+        g.setColour(ink);
+        g.drawLine(b.getX() + b.getWidth() * 0.38f, b.getBottom() - b.getHeight() * 0.28f,
+                   b.getRight() - b.getWidth() * 0.08f, b.getY() + b.getHeight() * 0.12f,
+                   juce::jmax(2.0f, size * 0.18f));
+        juce::Path head;
+        head.startNewSubPath(b.getX() + b.getWidth() * 0.08f, b.getBottom() - b.getHeight() * 0.08f);
+        head.lineTo(b.getX() + b.getWidth() * 0.18f, b.getY() + b.getHeight() * 0.48f);
+        head.lineTo(b.getX() + b.getWidth() * 0.46f, b.getY() + b.getHeight() * 0.70f);
+        head.lineTo(b.getX() + b.getWidth() * 0.35f, b.getBottom());
+        head.closeSubPath();
+        g.fillPath(head);
+    }
+    else if (icon == Icon::Eraser)
+    {
+        const float size = juce::jmin(inside.getWidth(), inside.getHeight());
+        const auto c = inside.getCentre();
+        const auto transform = juce::AffineTransform::rotation(-0.55f).translated(c.x, c.y);
+        juce::Path body;
+        body.addRoundedRectangle(-size * 0.48f, -size * 0.23f, size * 0.96f, size * 0.46f, size * 0.10f);
+        body.applyTransform(transform);
+        g.setColour(ink);
+        g.fillPath(body);
+        const auto seamTop = juce::Point<float>(size * 0.08f, -size * 0.23f).transformedBy(transform);
+        const auto seamBottom = juce::Point<float>(size * 0.08f, size * 0.23f).transformedBy(transform);
+        g.setColour(face.darker(0.55f));
+        g.drawLine({ seamTop, seamBottom }, juce::jmax(1.0f, size * 0.07f));
+    }
+    else if (icon == Icon::Scissors)
+    {
+        const float size = juce::jmin(inside.getWidth(), inside.getHeight());
+        const auto c = inside.getCentre();
+        const float ring = size * 0.29f;
+        g.setColour(ink);
+        g.drawEllipse(juce::Rectangle<float>(ring, ring).withCentre({ c.x - size * 0.30f, c.y - size * 0.19f }),
+                      juce::jmax(1.5f, size * 0.09f));
+        g.drawEllipse(juce::Rectangle<float>(ring, ring).withCentre({ c.x - size * 0.30f, c.y + size * 0.24f }),
+                      juce::jmax(1.5f, size * 0.09f));
+        g.drawLine(c.x - size * 0.13f, c.y - size * 0.08f, c.x + size * 0.48f, c.y + size * 0.36f,
+                   juce::jmax(1.7f, size * 0.10f));
+        g.drawLine(c.x - size * 0.13f, c.y + size * 0.10f, c.x + size * 0.48f, c.y - size * 0.36f,
+                   juce::jmax(1.7f, size * 0.10f));
+        g.fillEllipse(juce::Rectangle<float>(size * 0.13f, size * 0.13f).withCentre(c));
+    }
+    else if (icon == Icon::Glue)
+    {
+        const float size = juce::jmin(inside.getWidth(), inside.getHeight());
+        const auto c = inside.getCentre();
+        const float left = c.x - size * 0.34f, right = c.x + size * 0.34f;
+        const float top = c.y - size * 0.45f, bottom = c.y + size * 0.46f;
+        g.setColour(ink);
+        g.fillRoundedRectangle(c.x - size * 0.20f, top, size * 0.40f, size * 0.18f, size * 0.04f);
+        juce::Path bottle;
+        bottle.startNewSubPath(c.x - size * 0.16f, top + size * 0.18f);
+        bottle.lineTo(c.x - size * 0.16f, top + size * 0.31f);
+        bottle.lineTo(left, top + size * 0.43f);
+        bottle.lineTo(left, bottom - size * 0.08f);
+        bottle.quadraticTo(left, bottom, left + size * 0.08f, bottom);
+        bottle.lineTo(right - size * 0.08f, bottom);
+        bottle.quadraticTo(right, bottom, right, bottom - size * 0.08f);
+        bottle.lineTo(right, top + size * 0.43f);
+        bottle.lineTo(c.x + size * 0.16f, top + size * 0.31f);
+        bottle.lineTo(c.x + size * 0.16f, top + size * 0.18f);
+        bottle.closeSubPath();
+        g.fillPath(bottle);
+        g.setColour(face.darker(0.55f));
+        g.fillRoundedRectangle(left + size * 0.08f, c.y, size * 0.52f, size * 0.18f, size * 0.04f);
+    }
+    else if (icon == Icon::Mute)
+    {
+        const float size = juce::jmin(inside.getWidth(), inside.getHeight());
+        const auto c = inside.getCentre();
+        juce::Path m;
+        m.startNewSubPath(c.x - size * 0.42f, c.y + size * 0.40f);
+        m.lineTo(c.x - size * 0.42f, c.y - size * 0.40f);
+        m.lineTo(c.x, c.y + size * 0.08f);
+        m.lineTo(c.x + size * 0.42f, c.y - size * 0.40f);
+        m.lineTo(c.x + size * 0.42f, c.y + size * 0.40f);
+        g.setColour(ink);
+        g.strokePath(m, juce::PathStrokeType(juce::jmax(2.0f, size * 0.13f), juce::PathStrokeType::curved,
+                                             juce::PathStrokeType::rounded));
+    }
+    else if (arrow != 0)
     {
         // drawn, not a glyph: the fonts that have the triangles do not agree on their size
         const auto c = inside.getCentre();

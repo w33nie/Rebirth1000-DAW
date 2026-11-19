@@ -470,16 +470,16 @@ void PartLane::mouseMove(const juce::MouseEvent& e)
     if (autoRow >= 0)
     {
         const int point = automationPointAt(autoRow, e.position);
-        setMouseCursor(state.tool == Tool::Pencil ? juce::MouseCursor::CrosshairCursor
-                     : (state.tool == Tool::Arrow && point >= 0) ? juce::MouseCursor::DraggingHandCursor
-                     : (state.tool == Tool::Eraser && point >= 0) ? juce::MouseCursor::PointingHandCursor
+        setMouseCursor(state.arrangeTool == Tool::Pencil ? juce::MouseCursor::CrosshairCursor
+                     : (state.arrangeTool == Tool::Arrow && point >= 0) ? juce::MouseCursor::DraggingHandCursor
+                     : (state.arrangeTool == Tool::Eraser && point >= 0) ? juce::MouseCursor::PointingHandCursor
                      : juce::MouseCursor::NormalCursor);
         return;
     }
     PartRef ref;
     const bool over = partAt(e.position, ref);
 
-    switch (state.tool)
+    switch (state.arrangeTool)
     {
         case Tool::Pencil:   setMouseCursor(juce::MouseCursor::CrosshairCursor); break;
         case Tool::Eraser:
@@ -515,21 +515,21 @@ void PartLane::mouseDown(const juce::MouseEvent& e)
         const auto& lanes = automationLanes(state.song(), autoRow);
         const auto lane = std::find_if(lanes.begin(), lanes.end(), [&] (const AutoLane& l) { return l.param == param; });
         const int point = automationPointAt(autoRow, e.position);
-        if (state.tool == Tool::Eraser && point >= 0)
+        if (state.arrangeTool == Tool::Eraser && point >= 0)
         {
             state.doc().edit([this, autoRow, param, point] (Song& song)
             {
                 deleteAutomationPoint(automationLanes(song, autoRow), param, (size_t) point);
             });
         }
-        else if (state.tool == Tool::Pencil || (state.tool == Tool::Arrow && point >= 0))
+        else if (state.arrangeTool == Tool::Pencil || (state.arrangeTool == Tool::Arrow && point >= 0))
         {
             automationRow = autoRow;
             automationParam = param;
             automationOriginal = lane == lanes.end() ? std::vector<AutoPoint>() : lane->points;
             automationDraft = automationOriginal;
             automationPointIndex = point;
-            drag = state.tool == Tool::Pencil ? Drag::AutomationDraw : Drag::AutomationMove;
+            drag = state.arrangeTool == Tool::Pencil ? Drag::AutomationDraw : Drag::AutomationMove;
             updateAutomationDraft(autoRow, e.position);
         }
         state.repaintAll();
@@ -543,7 +543,7 @@ void PartLane::mouseDown(const juce::MouseEvent& e)
     const bool over = partAt(e.position, ref);
     const auto& song = state.song();
 
-    switch (state.tool)
+    switch (state.arrangeTool)
     {
         case Tool::Arrow:
             if (! over)
@@ -768,7 +768,7 @@ void PartLane::mouseUp(const juce::MouseEvent& e)
 void PartLane::mouseDoubleClick(const juce::MouseEvent& e)
 {
     PartRef ref;
-    if (state.tool == Tool::Arrow && partAt(e.position, ref) && onOpenPart)
+    if (state.arrangeTool == Tool::Arrow && partAt(e.position, ref) && onOpenPart)
     {
         drag = Drag::None;
         onOpenPart(ref);
@@ -910,7 +910,7 @@ void PartLane::toolbox(const juce::MouseEvent& e)
 
     juce::PopupMenu m;
     m.addSectionHeader("TOOLS");
-    for (int t = 0; t < Tool::count; ++t) m.addItem(1 + t, toolName(t), true, state.tool == t);
+    for (int t = 0; t < Tool::count; ++t) m.addItem(1 + t, toolName(t), true, state.arrangeTool == t);
 
     juce::PopupMenu snaps;
     for (int s = 0; s < Snap::count; ++s) snaps.addItem(20 + s, snapName(s), true, state.snap == s);
@@ -980,7 +980,7 @@ void PartLane::toolbox(const juce::MouseEvent& e)
         if (self == nullptr || id == 0) return;
         auto& st = self->state;
 
-        if (id >= 1 && id <= Tool::count)   st.tool = id - 1;
+        if (id >= 1 && id <= Tool::count)   st.arrangeTool = toggledTool(st.arrangeTool, id - 1);
         else if (id >= 20 && id < 20 + Snap::count) st.snap = id - 20;
         else if (id == 30 && self->onOpenPart) self->onOpenPart(ref);
         else if (id == 31)

@@ -30,6 +30,13 @@ public:
     bool perform(shortcuts::Action);
     bool hasPartEditor() const { return editor != nullptr; }
     bool automationLanesVisible() const { return state.automationVisible; }
+    int activeArrangeTool() const { return state.arrangeTool; }
+    int activeEditorTool() const { return state.editorTool; }
+    int editorQuantum() const { return state.editorQuantum; }
+    bool arrangeToolButtonLit(int tool) const;
+    bool editorToolButtonLit(int tool) const;
+    Pad::Icon arrangeToolButtonIcon(int tool) const;
+    Pad::Icon editorToolButtonIcon(int tool) const;
     int selectedMachine() const;
 
     void paint(juce::Graphics&) override;
@@ -57,7 +64,7 @@ private:
     juce::ScrollBar hBar { false }, vBar { true };
     std::unique_ptr<PartEditor> editor;
 
-    Pad tools[Tool::count];
+    Pad tools[Tool::count - 1];       // Arrow is implicit: no toggle lit
     Pad snap, automation { "AUTOMATION" }, zoomOut { "-" }, zoomIn { "+" }, undo { "UNDO" }, redo { "REDO" }, exportSong { "EXPORT" };
 
     juce::Rectangle<int> toolbar;

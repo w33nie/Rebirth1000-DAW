@@ -21,6 +21,8 @@
 class Pad final : public juce::Component, public juce::SettableTooltipClient
 {
 public:
+    enum class Icon { None, Brush, Eraser, Scissors, Glue, Mute };
+
     explicit Pad(juce::String text = {});
 
     std::function<void()> onPress;
@@ -33,9 +35,11 @@ public:
     void setLedColour(juce::Colour c) { led = c; repaint(); }
     void setShowsLed(bool b)          { showsLed = b; repaint(); }
     void setArrow(int dir)            { arrow = dir; repaint(); }   // a triangle for the text: -1 left, +1 right
+    void setIcon(Icon i)              { icon = i; repaint(); }
     void setLitFace(bool b)           { litFace = b; repaint(); }   // lit, the whole face takes the LED's colour
 
     bool isLit() const { return lit; }
+    Icon getIcon() const { return icon; }
 
     void paint(juce::Graphics&) override;
     void mouseDown(const juce::MouseEvent&) override;
@@ -46,6 +50,7 @@ private:
     juce::Colour face { colours::pad }, ink { colours::light }, led { colours::ledRed };
     bool lit = false, marked = false, pressed = false, showsLed = true, litFace = false;
     int arrow = 0;
+    Icon icon = Icon::None;
 };
 
 //

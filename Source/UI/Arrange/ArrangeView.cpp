@@ -35,13 +35,17 @@ ArrangeView::ArrangeView(DebirthProcessor& p)
     state.changed = [this] { update(); };
     state.showMachine = [this] (int machine) { if (onShowMachine) onShowMachine(machine); };
 
-    for (int t = 0; t < Tool::count; ++t)
+    for (int t = Tool::Pencil; t < Tool::count; ++t)
     {
-        tools[t].setText(toolName(t));
-        tools[t].setLedColour(colours::stepOrange);
-        tools[t].setTooltip(toolTips[t]);
-        tools[t].onPress = [this, t] { state.tool = t; update(); };
-        addAndMakeVisible(tools[t]);
+        auto& button = tools[t - Tool::Pencil];
+        static const Pad::Icon icons[] = { Pad::Icon::Brush, Pad::Icon::Eraser, Pad::Icon::Scissors,
+                                           Pad::Icon::Glue, Pad::Icon::Mute };
+        button.setText({});
+        button.setIcon(icons[t - Tool::Pencil]);
+        button.setLedColour(colours::stepOrange);
+        button.setTooltip(toolTips[t]);
+        button.onPress = [this, t] { state.arrangeTool = toggledTool(state.arrangeTool, t); update(); };
+        addAndMakeVisible(button);
     }
 
     snap.setShowsLed(false);
@@ -153,7 +157,8 @@ void ArrangeView::update()
     vBar.setRangeLimits(0.0, juce::jmax((double) total, (double) lane.getHeight()), juce::dontSendNotification);
     vBar.setCurrentRange(state.scrollY, lane.getHeight(), juce::dontSendNotification);
 
-    for (int t = 0; t < Tool::count; ++t) tools[t].setLit(state.tool == t);
+    for (int t = Tool::Pencil; t < Tool::count; ++t)
+        tools[t - Tool::Pencil].setLit(state.arrangeTool == t);
     snap.setText(juce::String("SNAP ") + snapName(state.snap));
     automation.setLit(state.automationVisible);
     undo.setAlpha(state.doc().canUndo() ? 1.0f : 0.45f);
@@ -253,6 +258,26 @@ int ArrangeView::selectedMachine() const
     return state.song().tracks[(size_t) state.track].machine;
 }
 
+bool ArrangeView::arrangeToolButtonLit(int tool) const
+{
+    return tool >= Tool::Pencil && tool < Tool::count && tools[tool - Tool::Pencil].isLit();
+}
+
+bool ArrangeView::editorToolButtonLit(int tool) const
+{
+    return editor != nullptr && editor->toolButtonLit(tool);
+}
+
+Pad::Icon ArrangeView::arrangeToolButtonIcon(int tool) const
+{
+    return tool >= Tool::Pencil && tool < Tool::count ? tools[tool - Tool::Pencil].getIcon() : Pad::Icon::None;
+}
+
+Pad::Icon ArrangeView::editorToolButtonIcon(int tool) const
+{
+    return editor != nullptr ? editor->toolButtonIcon(tool) : Pad::Icon::None;
+}
+
 bool ArrangeView::perform(shortcuts::Action action)
 {
     using A = shortcuts::Action;
@@ -295,7 +320,8 @@ bool ArrangeView::perform(shortcuts::Action action)
     }
     if (action >= A::Arrow && action <= A::MuteTool)
     {
-        state.tool = (int) action - (int) A::Arrow;
+        const int requested = (int) action - (int) A::Arrow;
+        state.arrangeTool = toggledTool(state.arrangeTool, requested);
         update();
         return true;
     }

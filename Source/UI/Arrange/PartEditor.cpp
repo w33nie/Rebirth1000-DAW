@@ -57,26 +57,25 @@ PartEditor::PartEditor(State& s, PartRef r) : state(s), ref(r)
     back.setTooltip("Back to the Arrange window (Escape).");
     back.onPress = [this] { if (onClose) onClose(); };
 
-    const char* const toolNames[] = { "ARROW", drums ? "STICK" : "PENCIL", "ERASER" };
     const char* const toolTips[] = {
-        "ARROW: pick notes (shift for more), drag to move, drag a note's end to stretch it, drag across "
-        "empty space to pick by a box.",
         drums ? "STICK: click a step to strike it; click a hit to take it away; Alt-click to accent it."
               : "PENCIL: click to draw a note a Q long, or drag to draw it longer. On a note, as the arrow.",
         "ERASER: click a note away.",
     };
-    for (int t = 0; t < 3; ++t)
+    for (int i = 0; i < 2; ++i)
     {
-        tools[t].setText(toolNames[t]);
-        tools[t].setLedColour(colours::stepOrange);
-        tools[t].setTooltip(toolTips[t]);
-        tools[t].onPress = [this, t] { setTool((EditTool) t); };
-        addAndMakeVisible(tools[t]);
+        const int tool = i + Tool::Pencil;
+        tools[i].setText({});
+        tools[i].setIcon(tool == Tool::Pencil ? Pad::Icon::Brush : Pad::Icon::Eraser);
+        tools[i].setLedColour(colours::stepOrange);
+        tools[i].setTooltip(toolTips[i]);
+        tools[i].onPress = [this, tool] { chooseTool(tool); };
+        addAndMakeVisible(tools[i]);
     }
 
     qPad.setShowsLed(false);
     qPad.setTooltip("Q: the grid notes are drawn on and quantized to.");
-    qPad.onPress = [this] { q = (q + 1) % quantumCount; update(); };
+    qPad.onPress = [this] { state.editorQuantum = (state.editorQuantum + 1) % quantumCount; update(); };
     quantizeButton.setShowsLed(false);
     quantizeButton.setTooltip("Move the picked notes - or all of them, with none picked - on to the Q grid (Q key).");
     quantizeButton.onPress = [this] { quantize(); };
@@ -107,7 +106,8 @@ PartEditor::PartEditor(State& s, PartRef r) : state(s), ref(r)
         const int middle = notes.empty() ? 60 : (lo + hi) / 2;
         scrollY = juce::jmax(0, (127 - middle) * rowHeight() - 180);
     }
-    setTool(tool);
+    if (state.editorTool < Tool::Arrow || state.editorTool > Tool::Eraser) state.editorTool = Tool::Arrow;
+    refreshToolButtons();
 }
 
 PartEditor::~PartEditor()
@@ -194,7 +194,7 @@ bool PartEditor::onRightEdge(juce::Point<float> p, int i) const
     return p.x >= b.getRight() - 5.0f && b.getWidth() > 10.0f;
 }
 
-int PartEditor::quantum() const { return quanta[q]; }
+int PartEditor::quantum() const { return quanta[state.editorQuantum]; }
 
 int PartEditor::snap(double tick) const
 {
@@ -259,10 +259,27 @@ void PartEditor::deleteSelected()
     commit();
 }
 
-void PartEditor::setTool(EditTool t)
+void PartEditor::chooseTool(int requested)
 {
-    tool = t;
-    for (int i = 0; i < 3; ++i) tools[i].setLit((int) tool == i);
+    state.editorTool = toggledTool(state.editorTool, requested);
+    refreshToolButtons();
+    repaint();
+}
+
+void PartEditor::refreshToolButtons()
+{
+    for (int tool = Tool::Pencil; tool <= Tool::Eraser; ++tool)
+        tools[tool - Tool::Pencil].setLit(state.editorTool == tool);
+}
+
+bool PartEditor::toolButtonLit(int tool) const
+{
+    return tool >= Tool::Pencil && tool <= Tool::Eraser && tools[tool - Tool::Pencil].isLit();
+}
+
+Pad::Icon PartEditor::toolButtonIcon(int tool) const
+{
+    return tool >= Tool::Pencil && tool <= Tool::Eraser ? tools[tool - Tool::Pencil].getIcon() : Pad::Icon::None;
 }
 
 void PartEditor::update()
@@ -279,7 +296,7 @@ void PartEditor::update()
         vBar.setRangeLimits(0.0, juce::jmax((double) total, (double) g.getHeight()), juce::dontSendNotification);
         vBar.setCurrentRange(scrollY, g.getHeight(), juce::dontSendNotification);
     }
-    qPad.setText(juce::String("Q ") + quantumNames[q]);
+    qPad.setText(juce::String("Q ") + quantumNames[state.editorQuantum]);
     repaint();
 }
 
@@ -308,9 +325,9 @@ bool PartEditor::perform(shortcuts::Action action)
             picked.clear();
             for (int i = 0; i < (int) notes.size(); ++i) picked.insert(i);
             repaint(); return true;
-        case A::Arrow: setTool(EditTool::Arrow); return true;
-        case A::Pencil: setTool(EditTool::Pencil); return true;
-        case A::Eraser: setTool(EditTool::Eraser); return true;
+        case A::Arrow: chooseTool(Tool::Arrow); return true;
+        case A::Pencil: chooseTool(Tool::Pencil); return true;
+        case A::Eraser: chooseTool(Tool::Eraser); return true;
         default: return false;
     }
 }
@@ -543,7 +560,7 @@ void PartEditor::resized()
     h.removeFromRight(4);
     qPad.setBounds(h.removeFromRight(70));
     h.removeFromRight(16);
-    for (int t = 2; t >= 0; --t)
+    for (int t = 1; t >= 0; --t)
     {
         tools[t].setBounds(h.removeFromRight(80));
         h.removeFromRight(4);
@@ -566,9 +583,9 @@ void PartEditor::mouseMove(const juce::MouseEvent& e)
 {
     const int i = noteAt(e.position);
     if (! grid().contains(e.getPosition())) setMouseCursor(juce::MouseCursor::NormalCursor);
-    else if (tool == EditTool::Eraser)      setMouseCursor(i >= 0 ? juce::MouseCursor::PointingHandCursor : juce::MouseCursor::NormalCursor);
+    else if (state.editorTool == Tool::Eraser) setMouseCursor(i >= 0 ? juce::MouseCursor::PointingHandCursor : juce::MouseCursor::NormalCursor);
     else if (i >= 0)                        setMouseCursor(onRightEdge(e.position, i) ? juce::MouseCursor::LeftRightResizeCursor : juce::MouseCursor::DraggingHandCursor);
-    else                                    setMouseCursor(tool == EditTool::Pencil ? juce::MouseCursor::CrosshairCursor : juce::MouseCursor::NormalCursor);
+    else                                    setMouseCursor(state.editorTool == Tool::Pencil ? juce::MouseCursor::CrosshairCursor : juce::MouseCursor::NormalCursor);
 }
 
 void PartEditor::mouseDown(const juce::MouseEvent& e)
@@ -591,7 +608,7 @@ void PartEditor::mouseDown(const juce::MouseEvent& e)
     const int i = noteAt(e.position);
     const int row = rowAt(e.position.y);
 
-    if (tool == EditTool::Eraser)
+    if (state.editorTool == Tool::Eraser)
     {
         if (i >= 0)
         {
@@ -603,7 +620,7 @@ void PartEditor::mouseDown(const juce::MouseEvent& e)
     }
 
     // DRUM EDIT's stick: strike a step, take a hit away, or accent it
-    if (drums && tool == EditTool::Pencil)
+    if (drums && state.editorTool == Tool::Pencil)
     {
         if (i >= 0)
         {
@@ -632,7 +649,7 @@ void PartEditor::mouseDown(const juce::MouseEvent& e)
         dragNote = i;
         drag = onRightEdge(e.position, i) ? Drag::Resize : Drag::Move;
     }
-    else if (tool == EditTool::Pencil && row >= 0)
+    else if (state.editorTool == Tool::Pencil && row >= 0)
     {
         // a new note, a Q long - longer as it is dragged
         Note n;

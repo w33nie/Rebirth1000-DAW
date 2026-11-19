@@ -16,6 +16,12 @@ const char* toolName(int tool)
     return names[juce::jlimit(0, Tool::count - 1, tool)];
 }
 
+int toggledTool(int active, int requested)
+{
+    if (requested <= Tool::Arrow || requested >= Tool::count) return Tool::Arrow;
+    return active == requested ? Tool::Arrow : requested;
+}
+
 const char* snapName(int snap)
 {
     static const char* const names[Snap::count] = { "BAR", "BEAT", "1/16", "OFF" };

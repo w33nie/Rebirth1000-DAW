@@ -14,8 +14,8 @@ rack into it as you play, as ReBirth did.
   Conflicts are detected, assignments persist between launches, and **Restore Defaults**
   brings back the original controls.
 - **Ableton Live-style automation editing:** automation now appears in dedicated lanes
-  below the Arrange window's MIDI clips. Select a parameter and use **PENCIL** to draw,
-  **ARROW** to move points, or **ERASER** to delete them. Edits follow **SNAP**, support
+  below the Arrange window's MIDI clips. Select a parameter and use the **brush** to draw,
+  the default Arrow behavior to move points, or **ERASER** to delete them. Edits follow **SNAP**, support
   Ctrl+Z/Ctrl+Y, save with the project and play with linear or stepped interpolation as
   appropriate. The new **AUTOMATION** button—or **A** by default—shows and hides the lanes.
 
@@ -223,10 +223,11 @@ disk.
   and all - so the factory grooves, GENERATE and TRANSPOSE all feed the song. Or play the
   rack into the song live - see [Recording a song](#recording-a-song).
 - **The toolbox** is along the top, and on the right mouse button as on the ST:
-  - **ARROW** picks, moves (to another track of the same kind too), copies with Alt-drag, and
+  - With no tool button selected, the default **ARROW** behavior picks, moves (to another track of the same kind too), copies with Alt-drag, and
     resizes by the right edge. As with a clip in Ableton Live, a part dragged longer repeats
     to fill the length, and dragged shorter and out again it still repeats its loop.
-  - **PENCIL** draws an empty part.
+  - The **brush** draws an empty part. Brush, Eraser, Scissors, Glue and Mute are toggles:
+    click one to activate it, or click the lit tool again to return to Arrow behavior.
   - **ERASER** and **MUTE** do what they say.
   - **SCISSORS** cuts a part in two.
   - **GLUE** joins a part to the next.
@@ -271,13 +272,15 @@ Double-click a part to edit it:
 
 - **KEY EDIT**, for the Mz303, Mz101 and Mz950:
   - the keys down the side, and on the 950 the names of the samples its programme plays;
-  - draw notes with the PENCIL, a **Q** long or dragged longer;
-  - move and stretch them with the ARROW;
+  - draw notes with the brush, a **Q** long or dragged longer;
+  - with no tool selected, move and stretch them with the default Arrow behavior;
   - on the 303 and 101, a note that overlaps the next slides into it, and is drawn joined
     to it.
 - **DRUM EDIT**, for the Mz808 and Mz909: the instruments down the side. The STICK strikes
   a step, takes a hit away, or accents it with Alt-click.
 - **Both editors:**
+  - brush and Eraser are toggles; click the active tool again to return to Arrow behavior.
+    Arrange and Editor remember their tool choices independently while the app is open;
   - drag across the **VELOCITY** lane to draw the velocities - 110 and up is an accent;
   - **Q** sets the grid, and **QUANTIZE** (or the Q key) moves the notes picked, or all of
     them, on to it;

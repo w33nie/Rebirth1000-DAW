@@ -84,6 +84,12 @@ int main()
     processor->startAfresh(DebirthProcessor::Fresh::AcidDemo);
     {
         arrange::State layout(*processor);
+        check(layout.arrangeTool == arrange::Tool::Arrow && layout.editorTool == arrange::Tool::Arrow,
+              "Arrange and Editor both start with implicit Arrow behavior");
+        check(arrange::toggledTool(arrange::Tool::Arrow, arrange::Tool::Pencil) == arrange::Tool::Pencil
+              && arrange::toggledTool(arrange::Tool::Pencil, arrange::Tool::Pencil) == arrange::Tool::Arrow
+              && arrange::toggledTool(arrange::Tool::Pencil, arrange::Tool::Eraser) == arrange::Tool::Eraser,
+              "Tool toggles activate, deactivate, and mutually exclude one another");
         const int first = layout.rowOfSlot(0), second = layout.rowOfSlot(1);
         check(first >= 0 && second >= 0 && layout.rowTop(second) - layout.rowTop(first)
               == arrange::trackHeight + arrange::automationHeight,
@@ -96,6 +102,16 @@ int main()
         check(layout.rowTop(second) - layout.rowTop(first) == arrange::trackHeight
               && ! layout.inAutomation(first, layout.rowTop(first) + arrange::trackHeight + 1),
               "Hiding automation collapses the extra lanes");
+
+        layout.editorQuantum = 4;
+        {
+            arrange::PartEditor editor(layout, { 0, 0 });
+            check(layout.editorQuantum == 4, "Opening Editor preserves its selected Pencil quantum");
+        }
+        {
+            arrange::PartEditor editor(layout, { 0, 0 });
+            check(layout.editorQuantum == 4, "Reopening Editor restores its Pencil quantum");
+        }
     }
     {
         arrange::ArrangeView view(*processor);
@@ -106,11 +122,60 @@ int main()
         check(view.perform(A::SoloTrack) && processor->song.song().tracks[0].solo != wasSolo, "Solo command edits the selected song track");
         view.perform(A::Undo);
         check(processor->song.song().tracks[0].solo == wasSolo, "Selected-track solo remains undoable");
-        check(view.perform(A::Pencil) && view.perform(A::Scissors), "Arrange tools dispatch");
+        check(view.activeArrangeTool() == arrange::Tool::Arrow
+              && ! view.arrangeToolButtonLit(arrange::Tool::Pencil),
+              "Arrow mode leaves every Arrange tool toggle unlit");
+        check(view.arrangeToolButtonIcon(arrange::Tool::Pencil) == Pad::Icon::Brush
+              && view.arrangeToolButtonIcon(arrange::Tool::Eraser) == Pad::Icon::Eraser
+              && view.arrangeToolButtonIcon(arrange::Tool::Scissors) == Pad::Icon::Scissors
+              && view.arrangeToolButtonIcon(arrange::Tool::Glue) == Pad::Icon::Glue
+              && view.arrangeToolButtonIcon(arrange::Tool::Mute) == Pad::Icon::Mute,
+              "Arrange tool buttons use brush, eraser, scissors, glue, and M icons");
+        check(view.perform(A::Pencil) && view.activeArrangeTool() == arrange::Tool::Pencil
+              && view.arrangeToolButtonLit(arrange::Tool::Pencil),
+              "Arrange brush activates and lights through the command path");
+        check(view.perform(A::Pencil) && view.activeArrangeTool() == arrange::Tool::Arrow
+              && ! view.arrangeToolButtonLit(arrange::Tool::Pencil),
+              "Invoking the active Arrange brush again returns to Arrow");
+        check(view.perform(A::Eraser) && view.perform(A::Scissors)
+              && view.activeArrangeTool() == arrange::Tool::Scissors
+              && ! view.arrangeToolButtonLit(arrange::Tool::Eraser)
+              && view.arrangeToolButtonLit(arrange::Tool::Scissors),
+              "Activating an Arrange tool deactivates the previous toggle");
+        view.perform(A::Pencil);
         view.openPart({ 0, 0 });
         check(view.hasPartEditor() && view.perform(A::SelectAll), "Select all dispatches to open part editor");
-        check(view.perform(A::Arrow) && view.perform(A::Quantize), "Editor tools and quantize dispatch");
+        check(view.activeArrangeTool() == arrange::Tool::Pencil
+              && view.activeEditorTool() == arrange::Tool::Arrow
+              && ! view.editorToolButtonLit(arrange::Tool::Pencil),
+              "Editor opens in its independent Arrow mode without changing Arrange");
+        check(view.editorToolButtonIcon(arrange::Tool::Pencil) == Pad::Icon::Brush
+              && view.editorToolButtonIcon(arrange::Tool::Eraser) == Pad::Icon::Eraser,
+              "Editor uses the same brush and eraser icons as Arrange");
+        check(view.perform(A::Eraser) && view.activeEditorTool() == arrange::Tool::Eraser
+              && view.editorToolButtonLit(arrange::Tool::Eraser),
+              "Editor tool commands update its own toolbar toggle");
         check(! view.perform(A::Scissors) && ! view.perform(A::SoloTrack), "Arrange-only actions do not leak into part editor");
+        view.closeEditor();
+        check(view.activeArrangeTool() == arrange::Tool::Pencil,
+              "Returning to Arrange restores its previous tool");
+        view.openPart({ 0, 0 });
+        check(view.activeEditorTool() == arrange::Tool::Eraser
+              && view.editorToolButtonLit(arrange::Tool::Eraser),
+              "Reopening Editor restores its previous tool and highlight");
+        check(view.perform(A::Eraser) && view.activeEditorTool() == arrange::Tool::Arrow
+              && ! view.editorToolButtonLit(arrange::Tool::Eraser)
+              && view.activeArrangeTool() == arrange::Tool::Pencil,
+              "Toggling Editor's active tool off leaves Arrange unchanged");
+        Map toolKeys(directory.getChildFile("tool-keys.xml"));
+        check(toolKeys.assign(A::Pencil, K('B')).isEmpty()
+              && toolKeys.find(K('B'), Editor) == A::Pencil
+              && view.perform(toolKeys.find(K('B'), Editor))
+              && view.activeEditorTool() == arrange::Tool::Pencil
+              && view.perform(toolKeys.find(K('B'), Editor))
+              && view.activeEditorTool() == arrange::Tool::Arrow,
+              "A customized Editor shortcut uses the same toggle path as its toolbar");
+        check(view.perform(A::Quantize), "Editor quantize remains available");
         view.closeEditor();
     }
 

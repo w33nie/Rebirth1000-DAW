@@ -27,6 +27,7 @@ namespace Tool { enum { Arrow, Pencil, Eraser, Scissors, Glue, Mute, count }; }
 namespace Snap { enum { Bar, Beat, Step, Off, count }; }
 
 const char* toolName(int tool);
+int toggledTool(int active, int requested);
 const char* snapName(int snap);
 
 constexpr int rulerHeight = 26;
@@ -60,7 +61,11 @@ struct State
     double scrollTick = 0.0;
     int scrollY = 0;   // pixels down the tracks
 
-    int tool = Tool::Arrow;
+    // Arrange and the part editor remember their tools independently for this session.
+    // Arrow is the implicit/default tool: no toolbar toggle is lit for it.
+    int arrangeTool = Tool::Arrow;
+    int editorTool = Tool::Arrow;
+    int editorQuantum = 2;           // the editor's Q index: 1/16
     int snap = Snap::Bar;
     int track = 0;                 // the track picked
     std::set<PartRef> selection;   // the parts picked

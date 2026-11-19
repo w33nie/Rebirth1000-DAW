@@ -34,6 +34,8 @@ public:
 
     void tick();                                  // from the panel's timer
     bool perform(shortcuts::Action);
+    bool toolButtonLit(int tool) const;
+    Pad::Icon toolButtonIcon(int tool) const;
 
     void paint(juce::Graphics&) override;
     void resized() override;
@@ -44,7 +46,6 @@ public:
     void mouseWheelMove(const juce::MouseEvent&, const juce::MouseWheelDetails&) override;
 
 private:
-    enum class EditTool { Arrow, Pencil, Eraser, count };
     enum class Drag { None, Move, Resize, Draw, Box, Velocity };
 
     // the rows: a semitone each in KEY EDIT, top note first; an instrument each in DRUM EDIT
@@ -73,7 +74,8 @@ private:
     void commit();                                 // and back, as one undo
     void quantize();
     void deleteSelected();
-    void setTool(EditTool);
+    void chooseTool(int requested);
+    void refreshToolButtons();
     void update();
 
     void scrollBarMoved(juce::ScrollBar*, double) override;
@@ -89,8 +91,6 @@ private:
     int partLength = debirth::ticksPerBar;
     int seenVersion = -1;
 
-    EditTool tool = EditTool::Pencil;
-    int q = 2;                                     // the quanta's index: 1/16
     double pxPerTick = 0.5, scrollTick = 0.0;
     int scrollY = 0;
 
@@ -101,7 +101,7 @@ private:
     std::vector<debirth::Note> before;             // the notes as the drag found them
     juce::Rectangle<float> box;
 
-    Pad back { "< ARRANGE" }, tools[3], qPad, quantizeButton { "QUANTIZE" }, zoomOut { "-" }, zoomIn { "+" };
+    Pad back { "< ARRANGE" }, tools[2], qPad, quantizeButton { "QUANTIZE" }, zoomOut { "-" }, zoomIn { "+" };
     juce::ScrollBar hBar { false }, vBar { true };
     juce::Rectangle<int> header;
 };
