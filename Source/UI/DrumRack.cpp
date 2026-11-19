@@ -5,6 +5,23 @@
 
 using namespace debirth;
 
+int paintDrumStepRange(DrumPattern& pattern, int row, int firstStep, int lastStep, bool on)
+{
+    if (row < 0 || row >= DrumPattern::rows) return 0;
+    firstStep = juce::jlimit(0, stepsPerPattern - 1, firstStep);
+    lastStep = juce::jlimit(0, stepsPerPattern - 1, lastStep);
+    if (firstStep > lastStep) std::swap(firstStep, lastStep);
+
+    int changed = 0;
+    for (int step = firstStep; step <= lastStep; ++step)
+    {
+        if (pattern.get(row, step) == on) continue;
+        pattern.set(row, step, on);
+        ++changed;
+    }
+    return changed;
+}
+
 DrumRack::DrumRack(Track<DrumPattern>& t, Channel& c, std::function<bool()> p,
                    const Theme& th, std::vector<VoiceSpec> list, Palette pal)
     : track(t), playing(p), theme(th), palette(std::move(pal)),
@@ -28,12 +45,7 @@ DrumRack::DrumRack(Track<DrumPattern>& t, Channel& c, std::function<bool()> p,
         steps[s].setFace(palette.stepFace(s), palette.stepInk);
         steps[s].setLedColour(palette.ledColour);
         steps[s].setText(juce::String(s + 1));
-        steps[s].onPress = [this, s]
-        {
-            auto& pat = track.edited();
-            pat.set(row, s, ! pat.get(row, s));
-            showRow();
-        };
+        steps[s].addMouseListener(this, false);
         addAndMakeVisible(steps[s]);
     }
 
@@ -53,6 +65,78 @@ DrumRack::DrumRack(Track<DrumPattern>& t, Channel& c, std::function<bool()> p,
 
 // which pattern row each select pad shows: AC first, then the instruments
 int DrumRack::rowOfPad(int pad) const { return pad == 0 ? DrumPattern::accentRow : pad - 1; }
+
+int DrumRack::stepOf(const juce::Component* component) const
+{
+    for (int step = 0; step < stepsPerPattern; ++step)
+        if (component == &steps[step]) return step;
+    return -1;
+}
+
+void DrumRack::mouseDown(const juce::MouseEvent& e)
+{
+    const int step = stepOf(e.eventComponent);
+    if (step < 0 || e.mods.isPopupMenu()) return;
+
+    paintPattern = track.selected.load();
+    paintRow = row;
+    paintOn = ! track.patterns[paintPattern].get(paintRow, step);
+    painting = true;
+    paintedSteps.reset();
+    paintedSteps.set((size_t) step);
+    paintLastX = e.getEventRelativeTo(this).position.x;
+    paintDrumStepRange(track.patterns[paintPattern], paintRow, step, step, paintOn);
+    showRow();
+}
+
+void DrumRack::applyPaintedSteps(float fromX, float toX)
+{
+    if (! painting || track.selected.load() != paintPattern || row != paintRow)
+    {
+        finishPainting();
+        return;
+    }
+
+    const float left = juce::jmin(fromX, toX), right = juce::jmax(fromX, toX);
+    int first = stepsPerPattern, last = -1;
+    for (int step = 0; step < stepsPerPattern; ++step)
+    {
+        const auto bounds = steps[step].getBounds().toFloat();
+        if (right < bounds.getX() || left > bounds.getRight()) continue;
+        first = juce::jmin(first, step);
+        last = juce::jmax(last, step);
+    }
+    if (last < first) return; // the pointer moved only within a gap
+
+    bool changed = false;
+    for (int step = first; step <= last; ++step)
+    {
+        if (paintedSteps.test((size_t) step)) continue;
+        paintedSteps.set((size_t) step);
+        changed |= paintDrumStepRange(track.patterns[paintPattern], paintRow, step, step, paintOn) != 0;
+    }
+    if (changed) showRow();
+}
+
+void DrumRack::mouseDrag(const juce::MouseEvent& e)
+{
+    if (! painting) return;
+    const float x = e.getEventRelativeTo(this).position.x;
+    applyPaintedSteps(paintLastX, x);
+    paintLastX = x;
+}
+
+void DrumRack::mouseUp(const juce::MouseEvent&)
+{
+    finishPainting();
+}
+
+void DrumRack::finishPainting()
+{
+    painting = false;
+    paintPattern = paintRow = -1;
+    paintedSteps.reset();
+}
 
 void DrumRack::showRow()
 {
@@ -87,6 +171,9 @@ void DrumRack::refresh()
 
 void DrumRack::tick(bool blinkPhase)
 {
+    if (painting && (! juce::ModifierKeys::getCurrentModifiersRealtime().isLeftButtonDown()
+                     || track.selected.load() != paintPattern || row != paintRow))
+        finishPainting();
     patterns.tick(blinkPhase);
     strip.tick();
     showRow();

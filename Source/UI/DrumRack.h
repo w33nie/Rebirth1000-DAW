@@ -5,6 +5,12 @@
 
 #include "Widgets.h"
 
+#include <bitset>
+
+// Apply one fixed paint state across an inclusive run of drum steps. Shared by the
+// Mz808/Mz909 Rack interaction and its deterministic tests.
+int paintDrumStepRange(debirth::DrumPattern&, int row, int firstStep, int lastStep, bool on);
+
 //
 // A drum machine's strip: its knobs in a column per instrument, as on the hardware, then
 // the instrument select and the sixteen step keys - pick an instrument, or AC for the
@@ -61,6 +67,9 @@ public:
 
     void paint(juce::Graphics&) override;
     void resized() override;
+    void mouseDown(const juce::MouseEvent&) override;
+    void mouseDrag(const juce::MouseEvent&) override;
+    void mouseUp(const juce::MouseEvent&) override;
 
 private:
     DrumRack(debirth::Track<debirth::DrumPattern>&, debirth::Channel&, std::function<bool()> playing,
@@ -77,6 +86,9 @@ private:
 
     void showRow();
     int rowOfPad(int pad) const;
+    int stepOf(const juce::Component*) const;
+    void applyPaintedSteps(float fromX, float toX);
+    void finishPainting();
 
     debirth::Track<debirth::DrumPattern>& track;
     std::function<bool()> playing;
@@ -93,6 +105,11 @@ private:
     std::vector<std::unique_ptr<Pad>> voices;   // AC first, then the instruments
     Pad steps[debirth::stepsPerPattern];
     int row = 0;                                  // the pattern row the keys show
+
+    bool painting = false, paintOn = false;
+    int paintPattern = -1, paintRow = -1;
+    float paintLastX = 0.0f;
+    std::bitset<debirth::stepsPerPattern> paintedSteps;
 
     MixerStrip strip;
     juce::Rectangle<int> face;

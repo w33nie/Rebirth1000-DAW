@@ -121,6 +121,40 @@ int main()
           && paintDocument.song().tracks[0].parts[0].notes.size() == 16,
           "One painted run is one undoable and redoable song edit");
 
+    debirth::DrumPattern drumPaint;
+    drumPaint.length = 12;
+    drumPaint.set(0, 1, true);
+    drumPaint.set(0, 3, true);
+    drumPaint.set(1, 2, true);
+    drumPaint.set(debirth::DrumPattern::accentRow, 2, true);
+    check(paintDrumStepRange(drumPaint, 0, 0, 7, true) == 6
+          && [&drumPaint]
+             {
+                 for (int step = 0; step <= 7; ++step) if (! drumPaint.get(0, step)) return false;
+                 return true;
+             }(),
+          "Mz808/Mz909 painting on fills a mixed run without toggling existing hits off");
+    check(paintDrumStepRange(drumPaint, 0, 7, 2, false) == 6
+          && [&drumPaint]
+             {
+                 for (int step = 2; step <= 7; ++step) if (drumPaint.get(0, step)) return false;
+                 return drumPaint.get(0, 0) && drumPaint.get(0, 1);
+             }(),
+          "Drum-step painting off works right-to-left with one fixed target state");
+    const auto rowOneBefore = drumPaint.hits[1].load();
+    const auto accentBefore = drumPaint.hits[debirth::DrumPattern::accentRow].load();
+    check(paintDrumStepRange(drumPaint, 0, 0, 15, true) == 14
+          && paintDrumStepRange(drumPaint, 0, 0, 15, true) == 0
+          && drumPaint.hits[1].load() == rowOneBefore
+          && drumPaint.hits[debirth::DrumPattern::accentRow].load() == accentBefore
+          && drumPaint.len() == 12,
+          "Rapid and repeated drum painting is idempotent and preserves other rows and pattern length");
+    debirth::Track<debirth::DrumPattern> drumPatterns;
+    drumPatterns.selected = 3;
+    paintDrumStepRange(drumPatterns.edited(), 4, 0, 15, true);
+    check(! drumPatterns.patterns[3].rowIsEmpty(4) && drumPatterns.patterns[2].rowIsEmpty(4),
+          "Drum painting changes only the currently selected pattern");
+
     auto processor = std::make_unique<DebirthProcessor>();
     processor->startAfresh(DebirthProcessor::Fresh::AcidDemo);
     check(processor->masterRoot() == 0 && processor->masterScale() == debirth::ScaleType::Major
