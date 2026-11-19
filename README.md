@@ -10,17 +10,33 @@ rack into it as you play, as ReBirth did.
 ## New in this fork
 
 - **Customizable keyboard shortcuts:** open **Options > Keyboard Shortcuts...** to assign
-  keys to transport, editing tools, track solo/mute, pattern selection and other actions.
-  Conflicts are detected, assignments persist between launches, and **Restore Defaults**
-  brings back the original controls.
-- **Ableton Live-style automation editing:** automation now appears in dedicated lanes
-  below the Arrange window's MIDI clips. Select a parameter and use the **brush** to draw,
-  the default Arrow behavior to move points, or **ERASER** to delete them. Edits follow **SNAP**, support
-  Ctrl+Z/Ctrl+Y, save with the project and play with linear or stepped interpolation as
-  appropriate. The new **AUTOMATION** button—or **A** by default—shows and hides the lanes.
-- **MIDI note painting:** in KEY EDIT or DRUM EDIT, hold the brush and drag horizontally
-  to paint every crossed Q-grid position. The gesture stays on its starting pitch, skips
-  existing notes, works in either direction and is undone or redone as one edit.
+  keys to transport, editing tools, track solo, pattern selection, automation visibility and
+  other actions. Conflicts are detected without interfering with text entry or editor-specific
+  controls. Assignments persist between launches, and **Restore Defaults** brings back the
+  original shortcuts.
+- **Toggle-based editing tools:** Arrow is now the default whenever no editing tool is active.
+  Brush/Pencil, Eraser, Scissors, Glue and Mute are mutually exclusive toggles with icon
+  buttons. Arrange and Editor remember their tool selections independently, preserve Pencil
+  submodes, and use the same toggle behavior from customizable keyboard shortcuts.
+- **Ableton Live-style automation lanes:** automation appears in dedicated lanes below the
+  Arrange window's MIDI clips instead of over them. The **AUTOMATION** button, or **A** by
+  default, shows and hides every lane. Select a parameter and use the brush to draw across its
+  lane, drag existing points to change timing and value, or erase individual points. Editing
+  follows **SNAP**, supports Ctrl+Z/Ctrl+Y, saves in the project, and plays continuous controls
+  with linear interpolation and switches with discrete changes. Existing automation recording
+  continues to work.
+- **Grid-based MIDI note painting:** in KEY EDIT or DRUM EDIT, hold the brush and drag
+  horizontally to paint every crossed Q-grid position. Painting works left or right, fills
+  positions skipped by fast mouse movement, stays on its starting pitch or drum lane, preserves
+  existing notes, and is undone or redone as one gesture.
+- **Improved Arrange track headers:** left-clicking a non-control area selects its track, while
+  right-clicking opens the existing track menu for that track. Dedicated Mute and Solo controls
+  retain their normal behavior regardless of the active editing tool.
+- **Shared Rack and Arrange Mute/Solo:** each instrument now has one explicit Mute state and one
+  Solo state shared by both views and by audio playback. Rack mixer strips include a new **S**
+  button directly below **MUTE**. Changes update both views immediately, multiple tracks may be
+  soloed together, explicit Mute takes precedence without clearing Solo, and the states survive
+  project saving and loading with backward-compatible handling for older projects.
 
 See [Custom keyboard shortcuts](#custom-keyboard-shortcuts) and
 [Automation](#automation) for full instructions.

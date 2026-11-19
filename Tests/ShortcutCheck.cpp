@@ -123,6 +123,25 @@ int main()
 
     auto processor = std::make_unique<DebirthProcessor>();
     processor->startAfresh(DebirthProcessor::Fresh::AcidDemo);
+    processor->setTrackMuted(debirth::Rack::M808, true);
+    check(processor->trackMuted(debirth::Rack::M808)
+          && processor->rack.channel[debirth::Rack::M808].mute.load(),
+          "Track Mute has one shared Arrange/Rack state");
+    check(processor->song.undo() && ! processor->trackMuted(debirth::Rack::M808)
+          && ! processor->rack.channel[debirth::Rack::M808].mute.load()
+          && processor->song.redo() && processor->trackMuted(debirth::Rack::M808)
+          && processor->rack.channel[debirth::Rack::M808].mute.load(),
+          "Shared Track Mute follows the Song undo and redo history");
+    processor->setTrackMuted(debirth::Rack::M808, false);
+    processor->setTrackSoloed(debirth::Rack::M808, true);
+    processor->setTrackSoloed(debirth::Rack::M303, true);
+    check(processor->trackSoloed(debirth::Rack::M808) && processor->trackSoloed(debirth::Rack::M303)
+          && processor->rack.channel[debirth::Rack::M808].solo.load()
+          && processor->rack.channel[debirth::Rack::M303].solo.load()
+          && ! processor->trackMuted(debirth::Rack::M808),
+          "Shared Solo supports several tracks without altering explicit Mute");
+    processor->setTrackSoloed(debirth::Rack::M808, false);
+    processor->setTrackSoloed(debirth::Rack::M303, false);
     {
         arrange::State layout(*processor);
         check(layout.arrangeTool == arrange::Tool::Arrow && layout.editorTool == arrange::Tool::Arrow,
@@ -153,6 +172,59 @@ int main()
             arrange::PartEditor editor(layout, { 0, 0 });
             check(layout.editorQuantum == 4, "Reopening Editor restores its Pencil quantum");
         }
+
+        arrange::TrackList trackHeaders(layout);
+        trackHeaders.setBounds(0, 0, 250, 500);
+        int requestedMenu = -1, menuRequests = 0;
+        trackHeaders.onTrackMenu = [&] (int row) { requestedMenu = row; ++menuRequests; };
+        auto headerPoint = [&] (int row, int x, int down)
+        {
+            return juce::Point<float>((float) x, (float) (arrange::rulerHeight + layout.rowTop(row) + down));
+        };
+        auto clickHeader = [&] (juce::Point<float> point, int modifiers)
+        {
+            const auto now = juce::Time::getCurrentTime();
+            trackHeaders.mouseDown(juce::MouseEvent(juce::Desktop::getInstance().getMainMouseSource(), point,
+                                   juce::ModifierKeys(modifiers), juce::MouseInputSource::defaultPressure,
+                                   juce::MouseInputSource::defaultOrientation, juce::MouseInputSource::defaultRotation,
+                                   juce::MouseInputSource::defaultTiltX, juce::MouseInputSource::defaultTiltY,
+                                   &trackHeaders, &trackHeaders, now, point, now, 1, false));
+        };
+
+        layout.track = 0;
+        clickHeader(headerPoint(1, 50, 10), juce::ModifierKeys::leftButtonModifier);
+        check(layout.track == 1 && menuRequests == 0,
+              "Left-clicking a track name selects it without opening its menu");
+        clickHeader(headerPoint(1, 50, 40), juce::ModifierKeys::leftButtonModifier);
+        clickHeader(headerPoint(1, 5, 10), juce::ModifierKeys::leftButtonModifier);
+        check(layout.track == 1 && menuRequests == 0,
+              "Instrument label, empty header, and colour strip are selection-only on left-click");
+        clickHeader(headerPoint(1, 50, 10), juce::ModifierKeys::leftButtonModifier);
+        check(layout.track == 1 && menuRequests == 0,
+              "Left-clicking the selected track leaves it selected without a menu");
+
+        clickHeader(headerPoint(2, 50, 40), juce::ModifierKeys::popupMenuClickModifier);
+        check(layout.track == 2 && requestedMenu == 2 && menuRequests == 1,
+              "Right-clicking an unselected header selects it and requests that track's menu");
+
+        const bool muteBefore = layout.song().tracks[0].mute;
+        clickHeader(headerPoint(0, 180, 10), juce::ModifierKeys::leftButtonModifier);
+        const bool soloBefore = layout.song().tracks[0].solo;
+        clickHeader(headerPoint(0, 204, 10), juce::ModifierKeys::leftButtonModifier);
+        check(layout.song().tracks[0].mute != muteBefore && layout.song().tracks[0].solo != soloBefore,
+              "Left-clicking Mute and Solo keeps their dedicated behavior");
+        const bool muteAfter = layout.song().tracks[0].mute;
+        clickHeader(headerPoint(0, 180, 10), juce::ModifierKeys::popupMenuClickModifier);
+        check(layout.song().tracks[0].mute == muteAfter && requestedMenu == 0 && menuRequests == 2,
+              "Right-clicking a header control opens its track menu without triggering the control");
+
+        for (int tool = arrange::Tool::Arrow; tool < arrange::Tool::count; ++tool)
+        {
+            layout.arrangeTool = tool;
+            clickHeader(headerPoint(1, 50, 10), juce::ModifierKeys::leftButtonModifier);
+        }
+        check(layout.track == 1 && menuRequests == 2,
+              "Track-header selection is independent of the active Arrange tool");
     }
     {
         arrange::ArrangeView view(*processor);
@@ -227,9 +299,31 @@ int main()
         debirth::replaceAutomation(song.fx, "reverbDecay",
                                    { { debirth::ticksPerStep, 0.2f }, { 2 * debirth::ticksPerStep, 0.6f } });
     });
+    processor->setTrackMuted(debirth::Rack::M808, true);
+    processor->setTrackSoloed(debirth::Rack::M303, true);
     const auto savedRack = processor->save();
     auto loaded = std::make_unique<DebirthProcessor>();
     loaded->load(savedRack);
+    check(loaded->trackMuted(debirth::Rack::M808)
+          && loaded->rack.channel[debirth::Rack::M808].mute.load()
+          && loaded->trackSoloed(debirth::Rack::M303)
+          && loaded->rack.channel[debirth::Rack::M303].solo.load(),
+          "Shared Mute and Solo survive project save and load in both views");
+
+    auto legacyConflict = savedRack.createCopy();
+    auto legacySong = legacyConflict.getChildWithName("Song");
+    for (auto trackNode : legacySong)
+        if (trackNode.hasType("Track") && trackNode.getProperty("machine").toString() == debirth::machineName(debirth::Rack::M808))
+            trackNode.setProperty("mute", false, nullptr);
+    auto legacyMixer = legacyConflict.getChildWithName("Mixer");
+    for (auto channelNode : legacyMixer)
+        if (channelNode.getProperty("machine").toString() == debirth::machineName(debirth::Rack::M808))
+            channelNode.setProperty("mute", true, nullptr);
+    auto migrated = std::make_unique<DebirthProcessor>();
+    migrated->load(legacyConflict);
+    check(migrated->trackMuted(debirth::Rack::M808)
+          && migrated->rack.channel[debirth::Rack::M808].mute.load(),
+          "Legacy conflicting Rack/Song mute loads conservatively as one shared mute");
     const auto& loadedTrackLanes = loaded->song.song().tracks[debirth::Rack::M808].automation;
     const auto& loadedFxLanes = loaded->song.song().fx;
     const auto trackLane = std::find_if(loadedTrackLanes.begin(), loadedTrackLanes.end(), [] (const debirth::AutoLane& lane)

@@ -51,6 +51,7 @@ DebirthProcessor::DebirthProcessor()
     // Every change to the song is compiled and handed to the audio thread.
     song.onChange = [this] (const Song& s)
     {
+        syncTrackSwitches(s);
         rack.publish(std::make_unique<Playback>(compile(s, &rack)));
         prepareSongPatches();
     };
@@ -58,6 +59,50 @@ DebirthProcessor::DebirthProcessor()
     // Something to play the first time it is opened. A saved state replaces it.
     startAfresh(Fresh::AcidDemo);
     startTimerHz(20);
+}
+
+bool DebirthProcessor::trackMuted(int machine) const
+{
+    for (const auto& track : song.song().tracks)
+        if (track.machine == machine) return track.mute;
+    return false;
+}
+
+bool DebirthProcessor::trackSoloed(int machine) const
+{
+    for (const auto& track : song.song().tracks)
+        if (track.machine == machine) return track.solo;
+    return false;
+}
+
+void DebirthProcessor::setTrackMuted(int machine, bool muted)
+{
+    if (machine < 0 || machine >= Rack::channels || trackMuted(machine) == muted) return;
+    song.edit([machine, muted] (Song& s)
+    {
+        for (auto& track : s.tracks) if (track.machine == machine) track.mute = muted;
+    });
+}
+
+void DebirthProcessor::setTrackSoloed(int machine, bool soloed)
+{
+    if (machine < 0 || machine >= Rack::channels || trackSoloed(machine) == soloed) return;
+    song.edit([machine, soloed] (Song& s)
+    {
+        for (auto& track : s.tracks) if (track.machine == machine) track.solo = soloed;
+    });
+}
+
+void DebirthProcessor::syncTrackSwitches(const Song& s)
+{
+    for (int machine = 0; machine < Rack::channels; ++machine)
+    {
+        bool muted = false, soloed = false;
+        for (const auto& track : s.tracks)
+            if (track.machine == machine) { muted = track.mute; soloed = track.solo; break; }
+        rack.channel[machine].mute = muted;
+        rack.channel[machine].solo = soloed;
+    }
 }
 
 //
@@ -816,7 +861,9 @@ juce::ValueTree DebirthProcessor::save() const
         ch.setProperty("machine", machineNames[c], nullptr);
         ch.setProperty("level", rack.channel[c].level.load(), nullptr);
         ch.setProperty("pan", rack.channel[c].pan.load(), nullptr);
-        ch.setProperty("mute", rack.channel[c].mute.load(), nullptr);
+        // Kept in the legacy Mixer location as well as the Song track so older versions and
+        // older projects remain predictable. The Song track is the authority now.
+        ch.setProperty("mute", trackMuted(c), nullptr);
         ch.setProperty("dist", rack.channel[c].dist.load(), nullptr);
         ch.setProperty("pcf", rack.channel[c].pcf.load(), nullptr);
         ch.setProperty("comp", rack.channel[c].comp.load(), nullptr);
@@ -897,11 +944,25 @@ void DebirthProcessor::load(const juce::ValueTree& root)
     }
 
     // The song, from version 3 on; a rack from before has none, and gets a track a machine.
+    // Old builds could save a different mute in Mixer and Song. Treat either as an explicit
+    // mute so loading never unexpectedly makes a previously silent machine audible.
     if (const auto s = root.getChildWithName("Song"); s.isValid())
     {
-        song.replace(loadSong(s));
+        auto loaded = loadSong(s);
+        for (auto& track : loaded.tracks)
+            if (track.machine >= 0 && track.machine < Rack::channels)
+                track.mute = track.mute || rack.channel[track.machine].mute.load();
+        song.replace(std::move(loaded));
         rack.mode = s.getProperty("mode").toString() == "song" ? Mode::Song : Mode::Pattern;
         view = s.getProperty("view").toString() == "arrange" ? View::Arrange : View::Rack;
+    }
+    else
+    {
+        auto loaded = song.song();
+        for (auto& track : loaded.tracks)
+            if (track.machine >= 0 && track.machine < Rack::channels)
+                track.mute = rack.channel[track.machine].mute.load();
+        song.replace(std::move(loaded));
     }
 
     markSaved();   // as it was saved
@@ -930,6 +991,7 @@ void DebirthProcessor::startAfresh(Fresh fresh)
         rack.channel[m].level = 0.7f;
         rack.channel[m].pan = 0.0f;
         rack.channel[m].mute = false;
+        rack.channel[m].solo = false;
         rack.channel[m].dist = false;
         rack.channel[m].pcf = false;
         rack.channel[m].comp = false;

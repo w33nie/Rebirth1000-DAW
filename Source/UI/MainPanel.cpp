@@ -450,6 +450,10 @@ RackView::RackView(DebirthProcessor& p)
         auto& midi = processor.rack.midiMachine;
         midi = midi.load() == machineOf(c) ? -1 : machineOf(c);
     };
+    MixerStrip::isMuted = [this, machineOf] (const Channel& c) { return processor.trackMuted(machineOf(c)); };
+    MixerStrip::isSoloed = [this, machineOf] (const Channel& c) { return processor.trackSoloed(machineOf(c)); };
+    MixerStrip::setMuted = [this, machineOf] (const Channel& c, bool on) { processor.setTrackMuted(machineOf(c), on); };
+    MixerStrip::setSoloed = [this, machineOf] (const Channel& c, bool on) { processor.setTrackSoloed(machineOf(c), on); };
 }
 
 void RemoveButton::paint(juce::Graphics& g)
@@ -723,6 +727,10 @@ MainPanel::~MainPanel()
     processor.onCloseRequested = nullptr;
     MixerStrip::isMidi = nullptr;
     MixerStrip::pickMidi = nullptr;
+    MixerStrip::isMuted = nullptr;
+    MixerStrip::isSoloed = nullptr;
+    MixerStrip::setMuted = nullptr;
+    MixerStrip::setSoloed = nullptr;
     PatternPanel::songPlaying = nullptr;
     ControlHooks::moved = nullptr;
     ControlHooks::held = nullptr;

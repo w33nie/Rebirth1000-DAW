@@ -22,6 +22,10 @@ class TrackList final : public juce::Component, public juce::SettableTooltipClie
 public:
     explicit TrackList(State&);
 
+    // Normally absent, so a right-click opens the real menu. Tests may intercept the
+    // request to verify which row it belongs to without displaying a modal popup.
+    std::function<void(int)> onTrackMenu;
+
     // which machines are sounding, for the activity lights
     void setActivity(const std::array<bool, debirth::Rack::channels>&);
 
@@ -39,6 +43,7 @@ private:
     juce::Rectangle<int> rowBounds(int row) const;
     juce::Rectangle<int> switchBounds(int row, int which) const;   // 0 M, 1 S, 2 SH, 3 RACK
     Hit hitAt(juce::Point<int>, int& row) const;
+    void openTrackMenu(int row);
     void menu(int row);
     void fxMenu();
     void paintBadge(juce::Graphics&, juce::Rectangle<int> row) const;

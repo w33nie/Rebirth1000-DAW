@@ -86,6 +86,13 @@ public:
     // rack as a new Playback.
     debirth::SongDocument song;
 
+    // The song track owns these explicit switches. Rack channels mirror them for the audio
+    // thread, and both Rack and Arrange edit them through the same SongDocument history.
+    bool trackMuted(int machine) const;
+    bool trackSoloed(int machine) const;
+    void setTrackMuted(int machine, bool);
+    void setTrackSoloed(int machine, bool);
+
     //
     // RECORDING from the rack into the song - see Recorder. REC in the transport makes the
     // next PLAY, from either transport, a take: the machines play their patterns from the top,
@@ -128,6 +135,7 @@ public:
     int windowWidth = 0, windowHeight = 0;
 
 private:
+    void syncTrackSwitches(const debirth::Song&);
     void timerCallback() override;   // the sampler's patch, handed over and collected
     void writeFactoryGrooves();
     void drainTake();   // the steps logged so far, into the take and the song

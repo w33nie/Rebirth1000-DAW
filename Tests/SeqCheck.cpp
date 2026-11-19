@@ -422,6 +422,32 @@ void output()
           fmt("L %.2f R %.2e, the mix %.2f", drumL, drumR, outL));
     check(bassL == 0.0f, "the muted 303's reads nothing", fmt("%.2e", bassL));
     check(r.channel[Rack::M808].peakL.load() == 0.0f, "and a reading taken leaves the next to start from nothing");
+
+    // Solo is a mixer decision too, so it works in Pattern mode as well as in a compiled Song.
+    r.channel[Rack::M303].mute = false;
+    r.channel[Rack::M808].pan = 0.0f;
+    r.channel[Rack::M808].solo = true;
+    for (auto& c : r.channel) { c.peakL = 0.0f; c.peakR = 0.0f; }
+    play(r, 400, 256, [] (int, auto&, auto&) {});
+    const float silencedBass = r.channel[Rack::M303].peakL.exchange(0.0f);
+    const float soloDrums = r.channel[Rack::M808].peakL.exchange(0.0f);
+    check(silencedBass == 0.0f && soloDrums > 0.0f,
+          "solo immediately silences non-soloed channels in Pattern playback");
+
+    r.channel[Rack::M303].solo = true;
+    play(r, 400, 256, [] (int, auto&, auto&) {});
+    check(r.channel[Rack::M303].peakL.exchange(0.0f) > 0.0f
+          && r.channel[Rack::M808].peakL.exchange(0.0f) > 0.0f,
+          "several soloed channels remain audible together");
+
+    r.channel[Rack::M808].mute = true;
+    play(r, 2, 256, [] (int, auto&, auto&) {});   // the click-free gain ramp reaches silence
+    r.channel[Rack::M808].peakL = 0.0f;
+    r.channel[Rack::M808].peakR = 0.0f;
+    play(r, 398, 256, [] (int, auto&, auto&) {});
+    check(r.channel[Rack::M808].peakL.exchange(0.0f) == 0.0f
+          && r.channel[Rack::M808].solo.load(),
+          "explicit Mute wins without erasing the stored Solo state");
 }
 
 } // namespace

@@ -43,6 +43,7 @@ struct Channel
     std::atomic<float> level { 0.7f };
     std::atomic<float> pan   { 0.0f };
     std::atomic<bool>  mute  { false };
+    std::atomic<bool>  solo  { false };   // the song track's explicit Solo, mirrored for audio
 
     std::atomic<bool>  dist  { false };
     std::atomic<bool>  pcf   { false };

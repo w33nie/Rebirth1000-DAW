@@ -931,6 +931,8 @@ void Rack::renderBlock(float* left, float* right, int n)
     // nothing. After it, red means this machine alone would take the output over.
     //
     const float meterGain = master.load() * master.load();
+    bool anySolo = false;
+    for (const auto& ch : channel) anySolo |= ch.inRack.load() && ch.solo.load();
 
     for (int c = 0; c < channels; ++c)
     {
@@ -949,7 +951,8 @@ void Rack::renderBlock(float* left, float* right, int n)
         else                in.pcf.reset();   // switched back in, it starts from rest
         if (ch.comp.load()) in.comp.process(srcL, srcR, n, settings.compThreshold, settings.compRatio);
 
-        const float level = ch.mute.load() ? 0.0f : ch.level.load() * ch.level.load();
+        const bool silent = ch.mute.load() || (anySolo && ! ch.solo.load());
+        const float level = silent ? 0.0f : ch.level.load() * ch.level.load();
         const float angle = (ch.pan.load() + 1.0f) * 0.25f * 3.14159265f;
         const float toL = level * std::cos(angle) * 1.41421356f;
         const float toR = level * std::sin(angle) * 1.41421356f;

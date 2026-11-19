@@ -304,7 +304,7 @@ void TrackList::mouseDown(const juce::MouseEvent& e)
     if (e.mods.isPopupMenu())
     {
         state.repaintAll();
-        menu(row);
+        openTrackMenu(row);
         return;
     }
 
@@ -322,10 +322,17 @@ void TrackList::mouseDown(const juce::MouseEvent& e)
             if (state.showMachine) state.showMachine(state.song().tracks[(size_t) row].machine);
             return;
         case Hit::Colour:
-        case Hit::Machine: menu(row); break;
+        case Hit::Machine:
+        case Hit::Name:    break;   // the non-interactive header selects the track only
         default: break;
     }
     state.repaintAll();
+}
+
+void TrackList::openTrackMenu(int row)
+{
+    if (onTrackMenu) onTrackMenu(row);
+    else             menu(row);
 }
 
 void TrackList::mouseDoubleClick(const juce::MouseEvent& e)

@@ -903,11 +903,22 @@ MixerStrip::MixerStrip(debirth::Channel& c, const juce::String& n)
     mute.setLedColour(colours::stepYellow);
     mute.onPress = [this]
     {
-        channel.mute = ! channel.mute.load();
-        mute.setLit(channel.mute.load());
-        ControlHooks::move(&channel, 4, channel.mute.load() ? 1.0f : 0.0f);
+        const bool next = ! (isMuted ? isMuted(channel) : channel.mute.load());
+        if (setMuted) setMuted(channel, next); else channel.mute = next;
+        mute.setLit(next);
+        ControlHooks::move(&channel, 4, next ? 1.0f : 0.0f);
     };
     addAndMakeVisible(mute);
+
+    solo.setLedColour(colours::stepYellow);
+    solo.setTooltip("Solo this machine. Several machines may be soloed together.");
+    solo.onPress = [this]
+    {
+        const bool next = ! (isSoloed ? isSoloed(channel) : channel.solo.load());
+        if (setSoloed) setSoloed(channel, next); else channel.solo = next;
+        solo.setLit(next);
+    };
+    addAndMakeVisible(solo);
 
     setTooltip("Click the name to play this machine from a MIDI keyboard - picked under Options, "
                "Audio/MIDI Settings. One machine at a time; click again for none.");
@@ -920,7 +931,8 @@ void MixerStrip::refresh()
     delay.refresh();
     reverb.refresh();
     fader.setValue(channel.level.load(), juce::dontSendNotification);
-    mute.setLit(channel.mute.load());
+    mute.setLit(isMuted ? isMuted(channel) : channel.mute.load());
+    solo.setLit(isSoloed ? isSoloed(channel) : channel.solo.load());
     dist.setLit(channel.dist.load());
     pcf.setLit(channel.pcf.load());
     comp.setLit(channel.comp.load());
@@ -932,7 +944,8 @@ void MixerStrip::setCompact(bool c)
     compact = c;
 
     // too narrow for the words and an LED: a letter each, and the face glows when on
-    const std::pair<Pad*, const char*> pads[] = { { &dist, "DIST" }, { &pcf, "PCF" }, { &comp, "COMP" }, { &mute, "MUTE" } };
+    const std::pair<Pad*, const char*> pads[] = { { &dist, "DIST" }, { &pcf, "PCF" }, { &comp, "COMP" },
+                                                  { &mute, "MUTE" }, { &solo, "SOLO" } };
     for (auto [pad, word] : pads)
     {
         pad->setText(c ? juce::String::charToString(word[0]) : juce::String(word));
@@ -968,6 +981,10 @@ void MixerStrip::resized()
             p->setBounds(keys.removeFromLeft(w));
         mute.setBounds(keys);
 
+        r.removeFromTop(2);
+        auto soloRow = r.removeFromTop(16);
+        solo.setBounds(soloRow.removeFromRight(w));
+
         // under the keys, wherever the strip ends - beside a tall folded machine, a fader
         // floating in the middle of nothing reads as something else - and the meter under it
         r.removeFromTop(3);
@@ -992,6 +1009,8 @@ void MixerStrip::resized()
         r.removeFromTop(2);
     }
 
+    solo.setBounds(r.removeFromBottom(24));
+    r.removeFromBottom(4);
     mute.setBounds(r.removeFromBottom(24));
     r.removeFromBottom(4);
 
@@ -1004,11 +1023,17 @@ void MixerStrip::resized()
 void MixerStrip::tick()
 {
     meter.push(channel.peakL.exchange(0.0f), channel.peakR.exchange(0.0f));
+    mute.setLit(isMuted ? isMuted(channel) : channel.mute.load());
+    solo.setLit(isSoloed ? isSoloed(channel) : channel.solo.load());
     if ((isMidi && isMidi(channel)) != midiLit) repaint();   // the MIDI light moved, or a rack loaded
 }
 
 std::function<bool(const debirth::Channel&)> MixerStrip::isMidi;
 std::function<void(const debirth::Channel&)> MixerStrip::pickMidi;
+std::function<bool(const debirth::Channel&)> MixerStrip::isMuted;
+std::function<bool(const debirth::Channel&)> MixerStrip::isSoloed;
+std::function<void(const debirth::Channel&, bool)> MixerStrip::setMuted;
+std::function<void(const debirth::Channel&, bool)> MixerStrip::setSoloed;
 
 void MixerStrip::paint(juce::Graphics& g)
 {

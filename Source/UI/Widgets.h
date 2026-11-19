@@ -262,7 +262,7 @@ private:
 };
 
 //
-// A channel of the mixer, beside the machine it carries: pan, fader and mute.
+// A channel of the mixer, beside the machine it carries: pan, fader, mute and solo.
 //
 class MixerStrip final : public juce::Component, public juce::SettableTooltipClient
 {
@@ -274,9 +274,9 @@ public:
 
     //
     // Folded down beside a folded machine: PAN and DELAY side by side, the inserts and MUTE
-    // as a row of lettered keys that glow when on, and the fader and meter on their sides.
+    // as a row of lettered keys, SOLO below MUTE, and the fader and meter on their sides.
     //
-    static constexpr int compactHeight = 116;
+    static constexpr int compactHeight = 137;
     void setCompact(bool);
 
     //
@@ -286,6 +286,10 @@ public:
     //
     static std::function<bool(const debirth::Channel&)> isMidi;
     static std::function<void(const debirth::Channel&)> pickMidi;
+    static std::function<bool(const debirth::Channel&)> isMuted;
+    static std::function<bool(const debirth::Channel&)> isSoloed;
+    static std::function<void(const debirth::Channel&, bool)> setMuted;
+    static std::function<void(const debirth::Channel&, bool)> setSoloed;
 
     void paint(juce::Graphics&) override;
     void resized() override;
@@ -302,7 +306,7 @@ private:
     Pad dist { "DIST" }, pcf { "PCF" }, comp { "COMP" };
     juce::Slider fader;
     LevelMeter meter;
-    Pad mute { "MUTE" };
+    Pad mute { "MUTE" }, solo { "S" };
 };
 
 // The least a machine stands folded: its pattern section and mixer strip, both compact.
