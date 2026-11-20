@@ -10,6 +10,11 @@
 namespace arrange
 {
 
+// True only when this stable parameter id has actual stored automation points.
+// Kept separate from the menu drawing so loaded, recorded and hand-drawn data all
+// use the same test.
+bool hasAutomation(const std::vector<debirth::AutoLane>&, const std::string& param);
+
 //
 // The tracks down the left of the Arrange window, as Cubase listed them - one for each
 // machine in the rack, in its order: a colour, an activity light, the name, the machine it

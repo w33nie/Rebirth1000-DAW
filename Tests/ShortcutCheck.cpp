@@ -235,6 +235,21 @@ int main()
               "Each visible track reserves a separate automation lane below its clips");
         check(layout.inAutomation(first, layout.rowTop(first) + arrange::trackHeight + 1),
               "Automation lane hit testing is separate from the clip row");
+        const std::vector<debirth::AutoLane> indicatorLanes {
+            { "volume", { { 0, 0.25f } } },
+            { "empty", {} },
+            { "cutoff", { { debirth::ticksPerBar, 0.75f } } }
+        };
+        check(arrange::hasAutomation(indicatorLanes, "volume")
+              && arrange::hasAutomation(indicatorLanes, "cutoff")
+              && ! arrange::hasAutomation(indicatorLanes, "empty")
+              && ! arrange::hasAutomation(indicatorLanes, "pan"),
+              "Automation menu indicators follow actual points by stable parameter id");
+        auto independentLanes = indicatorLanes;
+        debirth::deleteAutomationPoint(independentLanes, "volume", 0);
+        check(! arrange::hasAutomation(independentLanes, "volume")
+              && arrange::hasAutomation(indicatorLanes, "volume"),
+              "Removing a last point clears only that track's automation indicator");
         layout.snap = arrange::Snap::Step;
         check(layout.snapped(70.0) == debirth::ticksPerStep, "Automation point timing follows the Arrange snap grid");
         layout.automationVisible = false;

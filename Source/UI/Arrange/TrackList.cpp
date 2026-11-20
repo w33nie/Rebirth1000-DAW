@@ -3,10 +3,48 @@
 
 #include "TrackList.h"
 
+#include <algorithm>
+
 using namespace debirth;
 
 namespace arrange
 {
+
+namespace
+{
+    std::unique_ptr<juce::Drawable> automationMenuIcon(bool automated, bool selected)
+    {
+        juce::Image image(juce::Image::ARGB, 18, 14, true);
+        juce::Graphics g(image);
+        if (selected)
+        {
+            juce::Path tick;
+            tick.startNewSubPath(1.0f, 7.0f);
+            tick.lineTo(4.0f, 10.0f);
+            tick.lineTo(8.0f, 3.0f);
+            g.setColour(colours::light);
+            g.strokePath(tick, juce::PathStrokeType(1.7f, juce::PathStrokeType::curved,
+                                                    juce::PathStrokeType::rounded));
+        }
+        if (automated)
+        {
+            g.setColour(juce::Colour(0xffe04444));
+            g.fillEllipse(10.0f, 3.5f, 7.0f, 7.0f);
+        }
+
+        auto drawable = std::make_unique<juce::DrawableImage>();
+        drawable->setImage(image);
+        return drawable;
+    }
+}
+
+bool hasAutomation(const std::vector<AutoLane>& lanes, const std::string& param)
+{
+    return std::any_of(lanes.begin(), lanes.end(), [&param] (const AutoLane& lane)
+    {
+        return lane.param == param && ! lane.points.empty();
+    });
+}
 
 TrackList::TrackList(State& s) : state(s)
 {
@@ -257,7 +295,10 @@ void TrackList::automationMenu(int row)
     for (int i = 0; i < state.processor.rack.paramCount(owner); ++i)
     {
         params.push_back(state.processor.rack.paramId(owner, i));
-        m.addItem(100 + i, controlName(owner, params.back()), true, params.back() == shown);
+        juce::PopupMenu::Item item(controlName(owner, params.back()));
+        item.itemID = 100 + i;
+        item.image = automationMenuIcon(hasAutomation(lanes, params.back()), params.back() == shown);
+        m.addItem(std::move(item));
     }
 
     juce::Component::SafePointer<TrackList> self(this);
