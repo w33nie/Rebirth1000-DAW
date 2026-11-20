@@ -48,6 +48,7 @@ public:
 
     // a track's RACK: the window shows the rack, at that machine
     std::function<void(int machine)> onShowMachine;
+    std::function<void(int machine)> onRemoveMachine;
     std::function<void()> onExport;   // EXPORT: the song to an audio file
 
 private:

@@ -51,6 +51,7 @@ namespace
     {
         for (int i = 0; i < (int) parts.size(); ++i)
             if (parts[(size_t) i].start == p.start && parts[(size_t) i].length == p.length
+                && parts[(size_t) i].sourceOffset == p.sourceOffset
                 && parts[(size_t) i].name == p.name && parts[(size_t) i].notes.size() == p.notes.size())
                 return i;
         return -1;
@@ -200,7 +201,14 @@ bool PartLane::onRightEdge(juce::Point<float> pos, PartRef ref) const
 {
     if (! valid(state.song(), ref)) return false;
     const auto b = partBounds(ref.first, partOf(state.song(), ref));
-    return pos.x >= b.getRight() - 6.0f && b.getWidth() > 12.0f;
+    return pos.x >= b.getRight() - 6.0f && (b.getWidth() > 12.0f || pos.x >= b.getCentreX());
+}
+
+bool PartLane::onLeftEdge(juce::Point<float> pos, PartRef ref) const
+{
+    if (! valid(state.song(), ref)) return false;
+    const auto b = partBounds(ref.first, partOf(state.song(), ref));
+    return pos.x <= b.getX() + 6.0f && (b.getWidth() > 12.0f || pos.x < b.getCentreX());
 }
 
 int PartLane::dragTicks(const juce::MouseEvent& e) const
@@ -247,18 +255,25 @@ void PartLane::paintPart(juce::Graphics& g, juce::Rectangle<float> r, const Part
     if (! p.notes.empty() && r.getWidth() > 6.0f)
     {
         int lo = 127, hi = 0;
-        for (const auto& n : p.notes) { lo = juce::jmin(lo, n.pitch); hi = juce::jmax(hi, n.pitch); }
+        for (const auto& n : p.notes)
+            if (n.tick >= p.sourceOffset && n.tick < p.sourceOffset + p.length)
+            {
+                lo = juce::jmin(lo, n.pitch);
+                hi = juce::jmax(hi, n.pitch);
+            }
+        if (lo > hi) lo = hi = 60;
         const auto body = r.reduced(2.0f, 3.0f).withTrimmedTop(11.0f);
         const bool drums = machineKind(machine) == MachineKind::Drums;
 
         g.setColour(juce::Colours::black.withAlpha(p.muted ? 0.3f : 0.65f));
         for (const auto& n : p.notes)
         {
-            if (n.tick >= p.length) continue;
+            if (n.tick < p.sourceOffset || n.tick >= p.sourceOffset + p.length) continue;
             const float y = hi == lo ? body.getCentreY()
                                      : body.getBottom() - (float) (n.pitch - lo) / (float) (hi - lo) * (body.getHeight() - 2.0f) - 1.0f;
-            const float x0 = r.getX() + (float) (n.tick * state.pxPerTick);
-            const float x1 = drums ? x0 + 1.5f : juce::jmin(r.getRight(), r.getX() + (float) ((n.tick + n.length) * state.pxPerTick));
+            const float local = (float) (n.tick - p.sourceOffset);
+            const float x0 = r.getX() + local * (float) state.pxPerTick;
+            const float x1 = drums ? x0 + 1.5f : juce::jmin(r.getRight(), x0 + (float) (n.length * state.pxPerTick));
             g.fillRect(x0, y - 1.0f, juce::jmax(1.5f, x1 - x0), 2.0f);
         }
     }
@@ -399,7 +414,8 @@ void PartLane::paint(juce::Graphics& g)
             const auto r = partBounds(t, parts[(size_t) i]);
             if (r.getRight() < 0.0f || r.getX() > (float) getWidth()) continue;
             const bool picked = state.selection.count({ t, i }) > 0;
-            const bool moving = (picked && drag == Drag::Move) || (drag == Drag::Resize && anchor == PartRef { t, i });
+            const bool resizing = drag == Drag::ResizeLeft || drag == Drag::ResizeRight;
+            const bool moving = (picked && drag == Drag::Move) || (resizing && anchor == PartRef { t, i });
             paintPart(g, r, parts[(size_t) i], colour.withAlpha(moving ? 0.4f : 1.0f), picked, tracks[(size_t) t].machine);
         }
     }
@@ -427,11 +443,12 @@ void PartLane::paint(juce::Graphics& g)
                       tracks[(size_t) r.first].machine);
         }
     }
-    else if (drag == Drag::Resize && valid(song, anchor))
+    else if ((drag == Drag::ResizeLeft || drag == Drag::ResizeRight) && valid(song, anchor))
     {
-        // the part as it will be, its loop filling out the length dragged to
+        // the part as it will be; a left trim changes only its exposed source window
         Part ghost = partOf(song, anchor);
-        resizePart(ghost, resizeTo - ghost.start);
+        if (drag == Drag::ResizeLeft) resizePartLeft(ghost, resizeTo);
+        else resizePart(ghost, resizeTo - ghost.start);
         paintPart(g, partBounds(anchor.first, ghost), ghost, trackColour(tracks[(size_t) anchor.first].colour).withAlpha(0.75f),
                   true, tracks[(size_t) anchor.first].machine);
         g.setColour(colours::light);
@@ -487,7 +504,7 @@ void PartLane::mouseMove(const juce::MouseEvent& e)
         case Tool::Mute:     setMouseCursor(over ? juce::MouseCursor::PointingHandCursor : juce::MouseCursor::NormalCursor); break;
         case Tool::Scissors: setMouseCursor(over ? juce::MouseCursor::IBeamCursor : juce::MouseCursor::NormalCursor); break;
         default:
-            setMouseCursor(over && onRightEdge(e.position, ref) ? juce::MouseCursor::LeftRightResizeCursor
+            setMouseCursor(over && (onLeftEdge(e.position, ref) || onRightEdge(e.position, ref)) ? juce::MouseCursor::LeftRightResizeCursor
                          : over ? juce::MouseCursor::DraggingHandCursor : juce::MouseCursor::NormalCursor);
     }
 }
@@ -537,7 +554,7 @@ void PartLane::mouseDown(const juce::MouseEvent& e)
     }
 
     const int row = rowAt(e.position.y);
-    if (row >= 0) state.track = row;
+    if (row >= 0) { state.track = row; state.trackSelected = true; }
 
     PartRef ref;
     const bool over = partAt(e.position, ref);
@@ -560,9 +577,14 @@ void PartLane::mouseDown(const juce::MouseEvent& e)
             }
             if (state.selection.count(ref) == 0) state.selection = { ref };
             anchor = ref;
-            if (onRightEdge(e.position, ref))
+            if (onLeftEdge(e.position, ref))
             {
-                drag = Drag::Resize;
+                drag = Drag::ResizeLeft;
+                resizeTo = partOf(song, ref).start;
+            }
+            else if (onRightEdge(e.position, ref))
+            {
+                drag = Drag::ResizeRight;
                 resizeTo = partOf(song, ref).end();
             }
             else
@@ -605,14 +627,9 @@ void PartLane::mouseDown(const juce::MouseEvent& e)
                         const int offset = cut - left.start;
 
                         left.length = offset;
-                        left.notes.erase(std::remove_if(left.notes.begin(), left.notes.end(),
-                                                        [offset] (const Note& n) { return n.tick >= offset; }), left.notes.end());
-
                         right.start = cut;
                         right.length -= offset;
-                        right.notes.clear();
-                        for (auto n : parts[(size_t) ref.second].notes)
-                            if (n.tick >= offset) { n.tick -= offset; right.notes.push_back(n); }
+                        right.sourceOffset += offset;
 
                         parts.erase(parts.begin() + ref.second);
                         place(parts, left);
@@ -634,9 +651,15 @@ void PartLane::mouseDown(const juce::MouseEvent& e)
                         auto& ps = s.tracks[(size_t) ref.first].parts;
                         Part& a = ps[(size_t) ref.second];
                         const Part b = ps[(size_t) ref.second + 1];
-                        const int offset = b.start - a.start;
-                        for (auto n : b.notes) { n.tick += offset; a.notes.push_back(n); }
-                        a.length = juce::jmax(a.length, offset + b.length);
+                        const int newLength = juce::jmax(a.length, b.end() - a.start);
+                        resizePart(a, newLength);
+                        for (auto n : b.notes)
+                            if (n.tick >= b.sourceOffset && n.tick < b.sourceOffset + b.length)
+                            {
+                                const int timelineTick = b.start + n.tick - b.sourceOffset;
+                                n.tick = a.sourceOffset + timelineTick - a.start;
+                                a.notes.push_back(n);
+                            }
                         a.sortNotes();
                         ps.erase(ps.begin() + ref.second + 1);
                     });
@@ -655,12 +678,23 @@ void PartLane::mouseDrag(const juce::MouseEvent& e)
 {
     switch (drag)
     {
-        case Drag::Resize:
+        case Drag::ResizeRight:
             if (valid(state.song(), anchor))
             {
                 const Part& p = partOf(state.song(), anchor);
                 resizeTo = juce::jmax(p.start + juce::jmin(state.grid(), ticksPerBar),
                                       state.snapped(p.end() + (e.position.x - downAt.x) / state.pxPerTick));
+            }
+            break;
+
+        case Drag::ResizeLeft:
+            if (valid(state.song(), anchor))
+            {
+                const Part& p = partOf(state.song(), anchor);
+                const int minimum = juce::jmin(state.grid(), ticksPerBar);
+                const int earliest = juce::jmax(0, p.start - p.sourceOffset);
+                resizeTo = juce::jlimit(earliest, p.end() - minimum,
+                                       state.snapped(p.start + (e.position.x - downAt.x) / state.pxPerTick));
             }
             break;
 
@@ -726,12 +760,20 @@ void PartLane::mouseUp(const juce::MouseEvent& e)
                 if (const int i = find(state.song().tracks[(size_t) t].parts, p); i >= 0) state.selection.insert({ t, i });
         }
     }
-    else if (drag == Drag::Resize && valid(song, anchor))
+    else if ((drag == Drag::ResizeLeft || drag == Drag::ResizeRight) && valid(song, anchor))
     {
         const PartRef r = anchor;
-        const int length = juce::jmax(1, resizeTo - partOf(song, r).start);
-        if (length != partOf(song, r).length)
-            state.doc().edit([r, length] (Song& s) { resizePart(s.tracks[(size_t) r.first].parts[(size_t) r.second], length); });
+        if (drag == Drag::ResizeLeft)
+        {
+            if (resizeTo != partOf(song, r).start)
+                state.doc().edit([r, start = resizeTo] (Song& s) { resizePartLeft(s.tracks[(size_t) r.first].parts[(size_t) r.second], start); });
+        }
+        else
+        {
+            const int length = juce::jmax(1, resizeTo - partOf(song, r).start);
+            if (length != partOf(song, r).length)
+                state.doc().edit([r, length] (Song& s) { resizePart(s.tracks[(size_t) r.first].parts[(size_t) r.second], length); });
+        }
     }
     else if (drag == Drag::Draw && drawTrack >= 0 && drawTo > drawFrom)
     {

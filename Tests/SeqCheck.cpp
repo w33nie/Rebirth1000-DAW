@@ -845,14 +845,16 @@ void effects()
         check(untouched < 1.0e-4, "enabling FL on another voice leaves an unrouted kick unchanged", fmt("off by %.2e", untouched));
     }
 
-    // SPRING REVERB: separate, wide, resonant and bounded, with tension changing its response.
+    // SPRING REVERB: a wet-only, saturated and dispersive dub tank. The tests deliberately
+    // use drum-like impulses and silence after them so direct leakage, splash and tail level
+    // are measured separately rather than rewarding an ordinary loud room reverb.
     {
-        const int n = (int) rate * 2;
-        auto tail = [&] (float tension)
+        const int n = (int) rate * 4;
+        auto tail = [&] (float tension, float decay = 0.8f, float amplitude = 1.0f, float pre = 0.0f)
         {
             SpringReverb spring; spring.prepare(rate);
             std::vector<float> in((size_t) n, 0.0f), l((size_t) n, 0.0f), r((size_t) n, 0.0f);
-            in[0] = 1.0f; spring.process(in.data(), l.data(), r.data(), n, 0.8f, tension, 0.0f);
+            in[0] = amplitude; spring.process(in.data(), l.data(), r.data(), n, decay, tension, pre);
             return std::pair<std::vector<float>, std::vector<float>>(std::move(l), std::move(r));
         };
         auto loose = tail(0.1f), tight = tail(0.9f);
@@ -866,6 +868,77 @@ void effects()
         check(finite && peakOf(loose.first) < 4.0f && rmsOf(loose.first, (size_t) rate / 2) > 1.0e-5f,
               "SPRING REVERB remains bounded and produces a resonant tail");
         check(stereo > 0.01 && character > 0.01, "spring output is stereo and TENSION changes its dispersion");
+
+        const auto delayed = tail(0.5f, 0.55f, 1.0f, 8.0f / (float) (1000.0 * SpringReverb::maxPreDelay));
+        const size_t sevenMs = (size_t) (rate * 0.007);
+        check(peakOf(std::vector<float>(delayed.first.begin(), delayed.first.begin() + sevenMs)) < 1.0e-7f,
+              "the spring return is 100% wet, with no dry transient before its 8 ms pre-delay");
+
+        const float splashPeak = peakOf(loose.first);
+        const float presentTail = rmsOf(loose.first, (size_t) (rate * 0.08));
+        check(splashPeak > 0.08f && presentTail > 2.0e-4f,
+              "a drum transient excites a loud, present spring splash and tail",
+              fmt("peak %.3f, tail rms %.5f", splashPeak, presentTail));
+        constexpr float oldCascadedGain = 0.18f * 0.45f;
+        check(splashPeak > oldCascadedGain * 2.5f,
+              "the wet return is present without the old engine's double attenuation",
+              fmt("new peak %.3f; old input x return gain %.3f", splashPeak, oldCascadedGain));
+
+        // Uneven 20 ms energy slices are the bouncing mechanical response; a heavily diffused
+        // room converges toward a much smoother envelope over the same interval.
+        std::vector<double> sliceEnergy;
+        for (size_t from = (size_t) (rate * 0.03); from < (size_t) (rate * 0.35); from += (size_t) (rate * 0.02))
+        {
+            double e = 0.0;
+            const size_t to = std::min(loose.first.size(), from + (size_t) (rate * 0.02));
+            for (size_t i = from; i < to; ++i) e += loose.first[i] * loose.first[i];
+            sliceEnergy.push_back(std::sqrt(e / (double) std::max<size_t>(1, to - from)));
+        }
+        double mean = 0.0, variation = 0.0;
+        for (double e : sliceEnergy) mean += e;
+        mean /= (double) sliceEnergy.size();
+        for (double e : sliceEnergy) variation += std::fabs(e - mean);
+        variation /= (double) sliceEnergy.size();
+        check(mean > 0.0 && variation / mean > 0.04,
+              "the spring tail has uneven, bouncing dispersive reflections",
+              fmt("slice variation %.0f%%", 100.0 * variation / mean));
+
+        const auto shortTail = tail(0.5f, 0.15f), longTail = tail(0.5f, 0.95f);
+        check(rmsOf(longTail.first, (size_t) (rate * 2.0)) > rmsOf(shortTail.first, (size_t) (rate * 2.0)) * 2.0f,
+              "long DECAY keeps the metallic spring character alive naturally");
+
+        const auto lowDrive = tail(0.5f, 0.55f, 0.1f), highDrive = tail(0.5f, 0.55f, 1.0f);
+        const float lowLevel = rmsOf(lowDrive.first), highLevel = rmsOf(highDrive.first);
+        check(highLevel > lowLevel * 2.0f && highLevel < lowLevel * 9.0f,
+              "the vintage preamp grows progressively richer instead of clipping linearly",
+              fmt("ten times input gives %.1f times return", highLevel / std::max(1.0e-9f, lowLevel)));
+
+        const auto stacked = tail(0.5f, 1.0f, 2.5f);
+        bool stackedFinite = true;
+        for (float x : stacked.first) stackedFinite &= std::isfinite(x);
+        check(stackedFinite && peakOf(stacked.first) < 1.13f && peakOf(stacked.first) > splashPeak,
+              "stacked sends stay controlled by soft saturation without quieting the return",
+              fmt("single %.3f, stacked %.3f", splashPeak, peakOf(stacked.first)));
+
+        SpringReverb sustainedSpring; sustainedSpring.prepare(rate);
+        std::vector<float> sustainedIn((size_t) rate * 2, 0.0f), sustainedL((size_t) rate * 2), sustainedR((size_t) rate * 2);
+        for (size_t i = 0; i < (size_t) (rate * 0.25); ++i)
+            sustainedIn[i] = 0.35f * (float) std::sin(2.0 * 3.14159265358979 * 330.0 * (double) i / rate);
+        sustainedSpring.process(sustainedIn.data(), sustainedL.data(), sustainedR.data(), (int) sustainedIn.size(), 0.7f, 0.45f, 0.0533333f);
+        check(rmsOf(sustainedL, (size_t) (rate * 0.3)) > 1.0e-3f && rmsOf(sustainedL, (size_t) rate) > 1.0e-4f,
+              "a sustained synth note excites the tank and leaves a continuous natural tail");
+
+        bool ratesStable = true;
+        for (double sr : { 44100.0, 96000.0, 192000.0 })
+        {
+            const int samples = (int) (sr * 0.75);
+            SpringReverb spring; spring.prepare(sr);
+            std::vector<float> in((size_t) samples, 0.0f), l((size_t) samples), r((size_t) samples);
+            in[0] = 1.0f;
+            spring.process(in.data(), l.data(), r.data(), samples, 1.0f, 0.5f, 0.0533333f);
+            for (float x : l) ratesStable &= std::isfinite(x) && std::fabs(x) < 1.13f;
+        }
+        check(ratesStable, "the spring tank stays finite and bounded at 44.1, 96 and 192 kHz");
     }
 
     // In the rack: the 808 sent to the REVERB rings on after STOP; with no send, nothing does
@@ -1553,7 +1626,7 @@ void looping()
     auto heard = [] (const Part& q)
     {
         int n = 0;
-        for (const auto& x : q.notes) n += x.tick < q.length ? 1 : 0;
+        for (const auto& x : q.notes) n += x.tick >= q.sourceOffset && x.tick < q.sourceOffset + q.length ? 1 : 0;
         return n;
     };
 
@@ -1574,6 +1647,63 @@ void looping()
 
     Playback pb = compile([&] { Song s = defaultSong(); s.tracks[Rack::M808].parts.push_back(p); return s; }());
     check(pb.events.size() == 20, "and plays every note it shows", fmt("%zu events", pb.events.size()));
+}
+
+void leftTrimming()
+{
+    std::printf("\na part trimmed from the left\n");
+
+    Part p;
+    p.start = ticksPerBar;
+    p.length = 4 * ticksPerBar;
+    for (int bar = 0; bar < 4; ++bar) p.notes.push_back(note(bar * ticksPerBar, ticksPerQuarter, 60 + bar));
+    const auto originalNotes = p.notes;
+
+    auto events = [] (const Part& part)
+    {
+        Song s = defaultSong();
+        s.tracks[Rack::M303].parts.push_back(part);
+        return compile(s).events;
+    };
+    const auto before = events(p);
+    resizePartLeft(p, p.start + ticksPerBar);
+    const auto trimmed = events(p);
+    check(p.start == 2 * ticksPerBar && p.length == 3 * ticksPerBar && p.sourceOffset == ticksPerBar
+          && p.end() == 5 * ticksPerBar && p.notes == originalNotes,
+          "left trim changes only start, length, and source offset; source notes remain untouched");
+    bool invariant = trimmed.size() == 3;
+    for (size_t i = 0; i < trimmed.size() && i + 1 < before.size(); ++i)
+        invariant &= trimmed[i].tick == before[i + 1].tick && trimmed[i].key == before[i + 1].key;
+    check(invariant, "retained notes keep their exact musical timeline positions after a left trim");
+
+    resizePartLeft(p, ticksPerBar);
+    const auto restored = events(p);
+    bool exact = restored.size() == before.size();
+    for (size_t i = 0; i < restored.size() && i < before.size(); ++i)
+        exact &= restored[i].tick == before[i].tick && restored[i].key == before[i].key;
+    check(exact && p.sourceOffset == 0 && p.notes == originalNotes,
+          "extending left reveals every hidden note at its original position");
+
+    Part looped = part(2 * ticksPerBar, ticksPerBar, { note(0, ticksPerStep, bd808), note(2 * ticksPerStep, ticksPerStep, ch808) });
+    resizePart(looped, 4 * ticksPerBar);
+    const auto loopBefore = events(looped);
+    resizePartLeft(looped, looped.start + ticksPerBar);
+    const auto loopTrimmed = events(looped);
+    bool loopPhase = loopTrimmed.size() + 2 == loopBefore.size();
+    for (size_t i = 0; i < loopTrimmed.size() && i + 2 < loopBefore.size(); ++i)
+        loopPhase &= loopTrimmed[i].tick == loopBefore[i + 2].tick && loopTrimmed[i].key == loopBefore[i + 2].key;
+    check(loopPhase && looped.sourceOffset == ticksPerBar && looped.loop == ticksPerBar,
+          "a looped clip keeps its phase when its left edge moves");
+
+    SongDocument document;
+    auto song = defaultSong();
+    song.tracks[Rack::M303].parts = { p };
+    document.replace(std::move(song));
+    document.edit([] (Song& s) { resizePartLeft(s.tracks[Rack::M303].parts[0], 2 * ticksPerBar); });
+    check(document.song().tracks[Rack::M303].parts[0].sourceOffset == ticksPerBar
+          && document.undo() && document.song().tracks[Rack::M303].parts[0].sourceOffset == 0
+          && document.redo() && document.song().tracks[Rack::M303].parts[0].sourceOffset == ticksPerBar,
+          "one left-resize edit restores and reapplies start, length, and source offset through undo/redo");
 }
 
 void song()
@@ -2508,6 +2638,7 @@ int main()
     stops();
     recording();
     looping();
+    leftTrimming();
     livePatterns();
     overdub();
     automation();

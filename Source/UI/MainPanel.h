@@ -89,6 +89,7 @@ public:
     int unitTop(int machine);
     void flash(int machine);
     int selectedMachine() const { return selected; }
+    void remove(int machine);
     void mouseDown(const juce::MouseEvent&) override;
 
     // a step roll folded or unfolded: the rack is a different height
@@ -108,7 +109,6 @@ private:
     int flashing = -1, flashTicks = 0;
     int selected = -1;
     RemoveButton removers[debirth::Rack::channels];
-    void remove(int machine);
 
     // a panel for every slot: the first of each machine, then the second
     MonoRack mz303, mz101;

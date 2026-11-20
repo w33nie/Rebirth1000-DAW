@@ -12,7 +12,7 @@ namespace arrange
 // The parts, along each track's lane, played with Cubase's tools:
 //
 //   ARROW     click to pick (shift for more), drag to move - to another track of the same
-//             kind, too - Alt-drag to copy, drag the right edge to resize, drag across empty
+//             kind, too - Alt-drag to copy, drag either edge to resize, drag across empty
 //             lane to pick by a box; double-click to edit the part
 //   PENCIL    drag out a new, empty part - or click for a bar's
 //   ERASER    click a part away
@@ -45,7 +45,7 @@ public:
     void repeatSelection(int times);
 
 private:
-    enum class Drag { None, Move, Copy, Resize, Draw, Box, AutomationDraw, AutomationMove };
+    enum class Drag { None, Move, Copy, ResizeLeft, ResizeRight, Draw, Box, AutomationDraw, AutomationMove };
 
     int rowAt(float y) const;
     int automationRowAt(float y) const;
@@ -61,6 +61,7 @@ private:
     void commitAutomationDraft();
     juce::Rectangle<float> partBounds(int track, const debirth::Part&) const;
     bool partAt(juce::Point<float>, PartRef&) const;
+    bool onLeftEdge(juce::Point<float>, PartRef) const;
     bool onRightEdge(juce::Point<float>, PartRef) const;
 
     void paintPart(juce::Graphics&, juce::Rectangle<float>, const debirth::Part&, juce::Colour, bool selected, int machine) const;

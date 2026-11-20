@@ -269,6 +269,16 @@ int main()
                                    juce::MouseInputSource::defaultTiltX, juce::MouseInputSource::defaultTiltY,
                                    &trackHeaders, &trackHeaders, now, point, now, 1, false));
         };
+        auto doubleClickHeader = [&] (juce::Point<float> point)
+        {
+            const auto now = juce::Time::getCurrentTime();
+            trackHeaders.mouseDoubleClick(juce::MouseEvent(juce::Desktop::getInstance().getMainMouseSource(), point,
+                                          juce::ModifierKeys(juce::ModifierKeys::leftButtonModifier),
+                                          juce::MouseInputSource::defaultPressure, juce::MouseInputSource::defaultOrientation,
+                                          juce::MouseInputSource::defaultRotation, juce::MouseInputSource::defaultTiltX,
+                                          juce::MouseInputSource::defaultTiltY, &trackHeaders, &trackHeaders,
+                                          now, point, now, 2, false));
+        };
 
         layout.track = 0;
         clickHeader(headerPoint(1, 50, 10), juce::ModifierKeys::leftButtonModifier);
@@ -281,6 +291,11 @@ int main()
         clickHeader(headerPoint(1, 50, 10), juce::ModifierKeys::leftButtonModifier);
         check(layout.track == 1 && menuRequests == 0,
               "Left-clicking the selected track leaves it selected without a menu");
+        int shownMachine = -1;
+        layout.showMachine = [&] (int machine) { shownMachine = machine; };
+        doubleClickHeader(headerPoint(1, 50, 10));
+        check(shownMachine == layout.song().tracks[1].machine,
+              "Double-clicking a track name reuses Show in Rack for the correct instrument");
 
         clickHeader(headerPoint(2, 50, 40), juce::ModifierKeys::popupMenuClickModifier);
         check(layout.track == 2 && requestedMenu == 2 && menuRequests == 1,
@@ -377,6 +392,15 @@ int main()
                                    { { 0, 0.25f }, { debirth::ticksPerBar, 0.75f } });
         debirth::replaceAutomation(song.fx, "reverbDecay",
                                    { { debirth::ticksPerStep, 0.2f }, { 2 * debirth::ticksPerStep, 0.6f } });
+        debirth::Part trimmed;
+        trimmed.name = "Source offset test";
+        trimmed.start = 4 * debirth::ticksPerBar;
+        trimmed.length = 2 * debirth::ticksPerBar;
+        trimmed.sourceOffset = debirth::ticksPerBar;
+        trimmed.notes = { { 0, debirth::ticksPerStep, 60, 100 },
+                          { debirth::ticksPerBar, debirth::ticksPerStep, 62, 100 },
+                          { 2 * debirth::ticksPerBar, debirth::ticksPerStep, 64, 100 } };
+        song.tracks[debirth::Rack::M101].parts.push_back(std::move(trimmed));
     });
     processor->setTrackMuted(debirth::Rack::M808, true);
     processor->setTrackSoloed(debirth::Rack::M303, true);
@@ -425,6 +449,15 @@ int main()
           && std::abs(loaded->rack.fx.get(loaded->rack.fx.indexOf("springPre")) - 0.12f) < 1.0e-6f
           && loaded->rack.fx.get(loaded->rack.fx.indexOf("compMaster")) > 0.5f,
           "Spring Reverb settings, selected type, and COMP switch survive save/load");
+    const auto& loadedParts = loaded->song.song().tracks[debirth::Rack::M101].parts;
+    const auto loadedTrim = std::find_if(loadedParts.begin(), loadedParts.end(), [] (const debirth::Part& part)
+    {
+        return part.name == "Source offset test";
+    });
+    check(loadedTrim != loadedParts.end() && loadedTrim->start == 4 * debirth::ticksPerBar
+          && loadedTrim->length == 2 * debirth::ticksPerBar && loadedTrim->sourceOffset == debirth::ticksPerBar
+          && loadedTrim->notes.size() == 3,
+          "A left-trimmed clip preserves its source offset and hidden notes through save/load");
     check(loaded->masterRoot() == 6 && loaded->masterScale() == debirth::ScaleType::Dorian
           && loaded->trackScaleLocked(debirth::Rack::M303)
           && ! loaded->trackScaleLocked(debirth::Rack::M101),
@@ -444,6 +477,18 @@ int main()
     check(legacyScaleLoaded->masterRoot() == 0
           && legacyScaleLoaded->masterScale() == debirth::ScaleType::Major && legacyLocksOff,
           "Older projects default safely to C Major with every Scale Lock disabled");
+
+    auto legacyOffsets = savedRack.createCopy();
+    if (auto songNode = legacyOffsets.getChildWithName("Song"); songNode.isValid())
+        for (auto trackNode : songNode)
+            for (auto partNode : trackNode)
+                if (partNode.hasType("Part")) partNode.removeProperty("sourceOffset", nullptr);
+    auto legacyOffsetsLoaded = std::make_unique<DebirthProcessor>();
+    legacyOffsetsLoaded->load(legacyOffsets);
+    bool offsetsZero = true;
+    for (const auto& track : legacyOffsetsLoaded->song.song().tracks)
+        for (const auto& part : track.parts) offsetsZero &= part.sourceOffset == 0;
+    check(offsetsZero, "Older projects without source offsets load every clip from source tick zero");
 
     auto legacyChains = savedRack.createCopy();
     for (auto machine : legacyChains)

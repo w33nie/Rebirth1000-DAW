@@ -37,6 +37,7 @@ ArrangeView::ArrangeView(DebirthProcessor& p)
 {
     state.changed = [this] { update(); };
     state.showMachine = [this] (int machine) { if (onShowMachine) onShowMachine(machine); };
+    state.removeMachine = [this] (int machine) { if (onRemoveMachine) onRemoveMachine(machine); };
 
     for (int t = Tool::Pencil; t < Tool::count; ++t)
     {
@@ -305,7 +306,15 @@ bool ArrangeView::perform(shortcuts::Action action)
     {
         case A::Copy: lane.copySelection(); return true;
         case A::Paste: lane.paste(); return true;
-        case A::Delete: lane.deleteSelection(); return true;
+        case A::Delete:
+            if (! state.selection.empty()) lane.deleteSelection();
+            else if (state.trackSelected && selectedMachine() >= 0 && state.removeMachine)
+            {
+                state.removeMachine(selectedMachine());
+                state.trackSelected = false;
+                update();
+            }
+            return true;
         case A::SelectAll:
             state.selection.clear();
             for (int t = 0; t < (int) state.song().tracks.size(); ++t)

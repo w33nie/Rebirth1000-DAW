@@ -369,23 +369,32 @@ void Flanger::process(float* dry, float* routed, int n, float depth, float speed
 void SpringReverb::prepare(double sampleRate)
 {
     rate = sampleRate;
-    const int resonantMs[2][3] = { { 31, 43, 59 }, { 37, 47, 67 } };
-    const int allpassMs[2][3] = { { 3, 5, 8 }, { 4, 6, 9 } };
+    const float tankMs[2][4] = { { 29.7f, 41.3f, 55.9f, 71.1f }, { 33.1f, 46.7f, 61.7f, 76.3f } };
+    const float allpassMs[2][6] = { { 0.43f, 0.79f, 1.31f, 2.03f, 3.17f, 4.61f },
+                                    { 0.53f, 0.97f, 1.49f, 2.29f, 3.53f, 5.03f } };
     for (int s = 0; s < 2; ++s)
-        for (int i = 0; i < 3; ++i)
+    {
+        for (int i = 0; i < 4; ++i)
+            tank[s][i].data.assign((size_t) std::max(2.0, rate * tankMs[s][i] / 1000.0), 0.0f);
+        for (int i = 0; i < 6; ++i)
         {
-            resonators[s][i].data.assign((size_t) std::max(2.0, rate * resonantMs[s][i] / 1000.0), 0.0f);
             dispersion[s][i].data.assign((size_t) std::max(2.0, rate * allpassMs[s][i] / 1000.0), 0.0f);
         }
+    }
     pre.assign((size_t) (rate * maxPreDelay) + 2, 0.0f);
     clear();
 }
 
 void SpringReverb::clear()
 {
-    for (auto& side : resonators) for (auto& d : side) { std::fill(d.data.begin(), d.data.end(), 0.0f); d.at = 0; d.damp = 0.0f; }
+    for (auto& side : tank) for (auto& d : side) { std::fill(d.data.begin(), d.data.end(), 0.0f); d.at = 0; d.damp = 0.0f; }
     for (auto& side : dispersion) for (auto& a : side) { std::fill(a.data.begin(), a.data.end(), 0.0f); a.at = 0; }
+    for (auto& side : modes) for (auto& m : side) m = {};
     std::fill(pre.begin(), pre.end(), 0.0f); preAt = 0;
+    previousInput = inputLow = inputHigh = transientEnvelope = 0.0f;
+    outputLow[0] = outputLow[1] = outputDc[0] = outputDc[1] = 0.0f;
+    crossFeedback[0] = crossFeedback[1] = wanderPhase = 0.0f;
+    coefficientCountdown = 0;
 }
 
 void SpringReverb::process(const float* input, float* left, float* right, int n,
@@ -394,20 +403,67 @@ void SpringReverb::process(const float* input, float* left, float* right, int n,
     if (pre.size() < 2) return;
     const int preSize = (int) pre.size();
     const int delay = std::clamp((int) (std::clamp(preDelay, 0.0f, 1.0f) * maxPreDelay * rate), 0, preSize - 1);
+    const float hpCoef = onePole(150.0f, (float) rate);
+    const float lpCoef = onePole(7000.0f, (float) rate);
+    const float outHpCoef = onePole(105.0f, (float) rate);
+    const float outLpCoef = onePole(7600.0f, (float) rate);
+    constexpr float modeHz[2][5] = { { 397.0f, 641.0f, 1031.0f, 1693.0f, 2731.0f },
+                                     { 421.0f, 709.0f, 1129.0f, 1811.0f, 2593.0f } };
     for (int sample = 0; sample < n; ++sample)
     {
         smoothDecay += (std::clamp(decay, 0.0f, 1.0f) - smoothDecay) * 0.001f;
         smoothTension += (std::clamp(tension, 0.0f, 1.0f) - smoothTension) * 0.001f;
-        pre[(size_t) preAt] = input[sample];
+
+        // Two evaluations per sample tame aliasing in the asymmetric germanium-like drive.
+        // It is deliberately before the tank: hard drum transients excite the spring rather
+        // than merely distorting the finished return.
+        auto saturate = [] (float x)
+        {
+            constexpr float bias = 0.075f, drive = 1.85f;
+            return (std::tanh(drive * (x + bias)) - std::tanh(drive * bias)) * 0.72f;
+        };
+        const float current = input[sample];
+        float driven = 0.5f * (saturate(0.5f * (previousInput + current)) + saturate(current));
+        previousInput = current;
+        inputLow += (driven - inputLow) * hpCoef;
+        driven -= inputLow;
+        inputHigh += (driven - inputHigh) * lpCoef;
+
+        pre[(size_t) preAt] = inputHigh;
         int read = preAt - delay; if (read < 0) read += preSize;
-        const float excitation = pre[(size_t) read] * 0.18f;
+        const float excitation = pre[(size_t) read];
         if (++preAt == preSize) preAt = 0;
+
+        const float magnitude = std::fabs(excitation);
+        const float splash = std::max(0.0f, magnitude - transientEnvelope);
+        transientEnvelope += (magnitude - transientEnvelope) * (magnitude > transientEnvelope ? 0.025f : 0.00035f);
+
+        // Retune the damped mechanical modes slowly. Tiny sub-cent wander avoids a static,
+        // comb-like note without turning the tank into a chorus.
+        if (--coefficientCountdown <= 0)
+        {
+            coefficientCountdown = 32;
+            wanderPhase += (float) (32.0 * 2.0 * pi * 0.17 / rate);
+            if (wanderPhase > 2.0f * pi) wanderPhase -= 2.0f * pi;
+            const float tailSeconds = 0.55f + 6.0f * smoothDecay * smoothDecay;
+            for (int side = 0; side < 2; ++side)
+                for (int i = 0; i < 5; ++i)
+                {
+                    const float instability = 1.0f + 0.0007f * std::sin(wanderPhase + side * 1.7f + i * 0.83f);
+                    const float hz = modeHz[side][i] * (0.83f + 0.34f * smoothTension) * instability;
+                    const float modeTail = tailSeconds * (1.0f - 0.09f * i);
+                    const float radius = std::exp(-3.0f / std::max(0.08f, modeTail * (float) rate));
+                    modes[side][i].a1 = 2.0f * radius * std::cos(2.0f * pi * hz / (float) rate);
+                    modes[side][i].a2 = -radius * radius;
+                }
+        }
 
         float output[2] {};
         for (int side = 0; side < 2; ++side)
         {
-            float x = excitation;
-            const float apGain = 0.35f + 0.45f * smoothTension;
+            float x = excitation + splash * (0.75f + 0.35f * smoothTension)
+                    + crossFeedback[1 - side] * 0.10f;
+            const float apGain = 0.56f + 0.24f * smoothTension;
             for (auto& a : dispersion[side])
             {
                 const float delayed = a.data[(size_t) a.at];
@@ -417,20 +473,38 @@ void SpringReverb::process(const float* input, float* left, float* right, int n,
                 x = y;
             }
 
-            float sum = 0.0f;
-            const float feedback = 0.64f + 0.32f * smoothDecay;
-            const float damping = 0.08f + 0.48f * (1.0f - smoothTension);
-            for (int i = 0; i < 3; ++i)
+            float paths = 0.0f;
+            const float feedback = 0.72f + 0.245f * smoothDecay;
+            const float damping = 0.10f + 0.34f * (1.0f - smoothTension);
+            for (int i = 0; i < 4; ++i)
             {
-                auto& d = resonators[side][i];
+                auto& d = tank[side][i];
                 const float y = d.data[(size_t) d.at];
                 d.damp += (y - d.damp) * (1.0f - damping);
-                const float coupled = i == 0 ? 0.0f : resonators[side][i - 1].damp * 0.07f;
-                d.data[(size_t) d.at] = flush(x * (0.55f - i * 0.08f) + coupled + d.damp * feedback);
+                const float neighbour = i == 0 ? crossFeedback[1 - side] : tank[side][i - 1].damp;
+                d.data[(size_t) d.at] = flush(x * (0.42f - i * 0.045f) + neighbour * 0.055f + d.damp * feedback);
                 if (++d.at == (int) d.data.size()) d.at = 0;
-                sum += y;
+                paths += y * (i & 1 ? -0.72f : 1.0f);
             }
-            output[side] = sum * 0.45f;
+            crossFeedback[side] = flush(paths * 0.23f);
+
+            float ringing = 0.0f;
+            for (int i = 0; i < 5; ++i)
+            {
+                auto& m = modes[side][i];
+                const float drive = x * (0.012f - i * 0.0013f) + splash * (0.022f - i * 0.002f);
+                const float y = flush(drive + m.a1 * m.y1 + m.a2 * m.y2);
+                m.y2 = m.y1; m.y1 = y;
+                ringing += y * (i & 1 ? -0.14f : 0.18f);
+            }
+
+            float wet = paths * 0.62f + ringing;
+            outputLow[side] += (wet - outputLow[side]) * outLpCoef;
+            outputDc[side] += (outputLow[side] - outputDc[side]) * outHpCoef;
+            wet = outputLow[side] - outputDc[side];
+            // Calibrated wet-return make-up. Soft saturation controls stacked sends without
+            // pumping or normalising the decaying tail.
+            output[side] = std::tanh(wet * 1.55f) * 1.12f;
         }
         left[sample] += output[0];
         right[sample] += output[1];

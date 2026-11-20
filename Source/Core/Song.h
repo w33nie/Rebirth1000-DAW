@@ -66,6 +66,10 @@ struct Part
     // the part starts. The other machines have no patches, and take no notice.
     int program = -1;
 
+    // The first source tick exposed at `start`. Notes stay in source coordinates, so moving
+    // a part's left edge can hide/reveal them without moving or destroying them.
+    int sourceOffset = 0;
+
     int end() const { return start + length; }
     void sortNotes();
 };
@@ -78,6 +82,10 @@ struct Part
 // it stands becomes the loop.
 //
 void resizePart(Part&, int length);
+
+// Move only the visible left edge, keeping the right edge and every retained note's absolute
+// song time fixed. The requested start is clamped to the song and available source material.
+void resizePartLeft(Part&, int start);
 
 
 //

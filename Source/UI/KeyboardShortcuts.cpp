@@ -35,7 +35,7 @@ std::vector<Binding> Map::defaults()
         { Action::Copy, "copy", "Arrange: Copy parts", Arrange, { key('C', ctrl) } },
         { Action::Paste, "paste", "Arrange: Paste parts", Arrange, { key('V', ctrl) } },
         { Action::SelectAll, "selectAll", "Edit: Select all parts / notes", Song, { key('A', ctrl) } },
-        { Action::Delete, "delete", "Edit: Delete selected parts / notes", Song, { key(K::deleteKey), key(K::backspaceKey) } },
+        { Action::Delete, "delete", "Edit: Delete selected clips, track, or notes", Song, { key(K::deleteKey), key(K::backspaceKey) } },
         { Action::CloseEditor, "closeEditor", "Editor: Return to Arrange", Editor, { key(K::escapeKey) } },
         { Action::Quantize, "quantize", "Editor: Quantize notes", Editor, { key('Q') } },
         { Action::Arrow, "arrow", "Tool: Return to Arrow", Song, {} },

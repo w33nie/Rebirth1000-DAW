@@ -49,7 +49,7 @@ struct EffectSettings
     int   reverbType  = 0;       // 0 room, 1 spring
     float springDecay   = 0.55f;
     float springTension = 0.5f;
-    float springPre     = 0.08f;
+    float springPre     = 0.0533333f; // 8 ms on the shared 150 ms PRE range
 
     // LIMIT - the master's limiter, last of all
     int   limiter = 1;
@@ -201,8 +201,8 @@ private:
     float smoothDepth = 0.4f, smoothSpeed = 0.25f, feedbackSample = 0.0f;
 };
 
-// A compact spring-inspired network: pre-delay, dispersive all-passes and coupled,
-// damped resonant delay paths. It is deliberately separate from the room reverb.
+// A wet-only, dub spring tank: saturated/band-limited drive electronics, dispersive
+// propagation, irregular mechanical modes and cross-coupled damped spring paths.
 class SpringReverb
 {
 public:
@@ -215,12 +215,18 @@ public:
 private:
     struct Delay { std::vector<float> data; int at = 0; float damp = 0.0f; };
     struct AllPass { std::vector<float> data; int at = 0; };
-    Delay resonators[2][3];
-    AllPass dispersion[2][3];
+    struct Mode { float y1 = 0.0f, y2 = 0.0f, a1 = 0.0f, a2 = 0.0f; };
+    Delay tank[2][4];
+    AllPass dispersion[2][6];
+    Mode modes[2][5];
     std::vector<float> pre;
     int preAt = 0;
     double rate = 48000.0;
     float smoothDecay = 0.55f, smoothTension = 0.5f;
+    float previousInput = 0.0f, inputLow = 0.0f, inputHigh = 0.0f;
+    float transientEnvelope = 0.0f, outputLow[2] {}, outputDc[2] {};
+    float crossFeedback[2] {}, wanderPhase = 0.0f;
+    int coefficientCountdown = 0;
 };
 
 } // namespace debirth

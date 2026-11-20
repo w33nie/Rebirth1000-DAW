@@ -303,7 +303,13 @@ void PartEditor::load()
     std::vector<Note> wasPicked;
     for (int i : picked) if (i < (int) notes.size()) wasPicked.push_back(notes[(size_t) i]);
 
-    notes = part.notes;
+    notes.clear();
+    for (auto note : part.notes)
+        if (note.tick >= part.sourceOffset && note.tick < part.sourceOffset + part.length)
+        {
+            note.tick -= part.sourceOffset;
+            notes.push_back(note);
+        }
     partLength = part.length;
     colour = trackColour(state.song().tracks[(size_t) ref.first].colour);
     seenVersion = state.doc().version();
@@ -324,7 +330,16 @@ void PartEditor::commit()
     state.doc().edit([r, edited] (Song& s)
     {
         auto& part = s.tracks[(size_t) r.first].parts[(size_t) r.second];
-        part.notes = edited;
+        std::vector<Note> merged;
+        for (const auto& note : part.notes)
+            if (note.tick < part.sourceOffset || note.tick >= part.sourceOffset + part.length)
+                merged.push_back(note);   // hidden source material is not touched by the editor
+        for (auto note : edited)
+        {
+            note.tick += part.sourceOffset;
+            merged.push_back(note);
+        }
+        part.notes = std::move(merged);
         part.sortNotes();
     });
     load();

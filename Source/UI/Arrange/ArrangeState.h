@@ -68,6 +68,7 @@ struct State
     int editorQuantum = 2;           // the editor's Q index: 1/16
     int snap = Snap::Bar;
     int track = 0;                 // the track picked
+    bool trackSelected = false;    // Delete acts on it only after an explicit track/lane click
     std::set<PartRef> selection;   // the parts picked
     bool follow = true;            // keep the playing position in view
     bool automationVisible = true;
@@ -140,6 +141,7 @@ struct State
 
     // Over to the rack, at a machine, to turn its knobs - track n's is machine n.
     std::function<void(int machine)> showMachine;
+    std::function<void(int machine)> removeMachine;
 };
 
 //

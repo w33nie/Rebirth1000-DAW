@@ -11,7 +11,7 @@ namespace arrange
 TrackList::TrackList(State& s) : state(s)
 {
     setTooltip("The tracks, one for each machine in the rack. Click to pick one; double-click its name "
-               "to rename it; right-click for its colour. RACK goes to its machine, to turn the knobs. "
+               "to show its instrument in Rack; right-click to rename it or choose its colour. RACK does the same. "
                "M mutes, S solos, SH swings it with the SHUFFLE knob. A: it has automation - right-click "
                "to clear it. FX, under them, holds the effects units' automation.");
 }
@@ -300,6 +300,7 @@ void TrackList::mouseDown(const juce::MouseEvent& e)
     }
 
     state.track = row;
+    state.trackSelected = true;
 
     if (e.mods.isPopupMenu())
     {
@@ -307,6 +308,10 @@ void TrackList::mouseDown(const juce::MouseEvent& e)
         openTrackMenu(row);
         return;
     }
+
+    // A header click explicitly selects the track. Dedicated controls keep their action, but
+    // a stale clip selection must never make Delete remove clips the user can no longer see as selected.
+    state.selection.clear();
 
     auto toggle = [&] (bool SongTrack::* field)
     {
@@ -338,7 +343,8 @@ void TrackList::openTrackMenu(int row)
 void TrackList::mouseDoubleClick(const juce::MouseEvent& e)
 {
     int row = -1;
-    if (hitAt(e.getPosition(), row) == Hit::Name && row >= 0) rename(row);
+    if (hitAt(e.getPosition(), row) == Hit::Name && row >= 0 && state.showMachine)
+        state.showMachine(state.song().tracks[(size_t) row].machine);
 }
 
 void TrackList::mouseWheelMove(const juce::MouseEvent&, const juce::MouseWheelDetails& w)

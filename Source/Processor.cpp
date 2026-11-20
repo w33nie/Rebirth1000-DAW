@@ -853,6 +853,7 @@ namespace
                 pt.setProperty("name", juce::String(part.name), nullptr);
                 pt.setProperty("start", part.start, nullptr);
                 pt.setProperty("length", part.length, nullptr);
+                if (part.sourceOffset > 0) pt.setProperty("sourceOffset", part.sourceOffset, nullptr);
                 pt.setProperty("muted", part.muted, nullptr);
                 if (part.loop > 0) pt.setProperty("loop", part.loop, nullptr);
                 if (part.program >= 0) pt.setProperty("program", part.program, nullptr);
@@ -903,6 +904,7 @@ namespace
                 part.name = pt.getProperty("name").toString().toStdString();
                 part.start = juce::jmax(0, (int) pt.getProperty("start", 0));
                 part.length = juce::jmax(1, (int) pt.getProperty("length", ticksPerBar));
+                part.sourceOffset = juce::jmax(0, (int) pt.getProperty("sourceOffset", 0));
                 part.muted = (bool) pt.getProperty("muted", false);
                 part.loop = juce::jmax(0, (int) pt.getProperty("loop", 0));
                 part.program = juce::jmax(-1, (int) pt.getProperty("program", -1));

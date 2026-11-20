@@ -14,8 +14,8 @@ namespace arrange
 // The tracks down the left of the Arrange window, as Cubase listed them - one for each
 // machine in the rack, in its order: a colour, an activity light, the name, the machine it
 // plays, RACK to go and turn that machine's knobs, and its M (mute), S (solo) and SH
-// (shuffle) switches. Click to pick a track; double-click the name to rename it; right-click
-// for the rest.
+// (shuffle) switches. Click to pick a track; double-click the name to show its rack unit;
+// right-click to rename it or use the rest.
 //
 class TrackList final : public juce::Component, public juce::SettableTooltipClient
 {

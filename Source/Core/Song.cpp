@@ -350,11 +350,11 @@ namespace
         return out;
     }
 
-    std::vector<Note> heard(const std::vector<Note>& notes, int length)
+    std::vector<Note> heard(const std::vector<Note>& notes, int from, int length)
     {
         std::vector<Note> out;
         for (const auto& n : notes)
-            if (n.tick < length) out.push_back(n);
+            if (n.tick >= from && n.tick < from + length) out.push_back(n);
         return out;
     }
 }
@@ -364,21 +364,32 @@ void resizePart(Part& p, int length)
     length = std::max(1, length);
 
     // the loop, if the notes heard are still it repeated; if not, the part as it stands
-    int period = p.loop > 0 ? p.loop : p.length;
-    if (period != p.length)
+    const int oldSourceEnd = p.sourceOffset + p.length;
+    int period = p.loop > 0 ? p.loop : oldSourceEnd;
+    if (period != oldSourceEnd)
     {
         Part a = p, b = p;
-        a.notes = heard(p.notes, p.length);
-        b.notes = heard(looped(p.notes, period, p.length), p.length);
+        a.notes = heard(p.notes, p.sourceOffset, p.length);
+        b.notes = heard(looped(p.notes, period, oldSourceEnd), p.sourceOffset, p.length);
         a.sortNotes();
         b.sortNotes();
-        if (a.notes != b.notes) period = p.length;
+        if (a.notes != b.notes) period = oldSourceEnd;
     }
 
-    p.notes = looped(p.notes, period, std::max(length, period));
+    p.notes = looped(p.notes, period, std::max(p.sourceOffset + length, period));
     p.length = length;
     p.loop = period;
     p.sortNotes();
+}
+
+void resizePartLeft(Part& p, int start)
+{
+    const int right = p.end();
+    start = std::clamp(start, std::max(0, p.start - p.sourceOffset), right - 1);
+    const int delta = start - p.start;
+    p.start = start;
+    p.length = right - start;
+    p.sourceOffset += delta;
 }
 
 void clearRange(SongTrack& track, int from, int to)
@@ -391,14 +402,15 @@ void clearRange(SongTrack& track, int from, int to)
         Part out = p;
         out.start = p.start + a;
         out.length = b - a;
+        out.sourceOffset = p.sourceOffset + a;
         out.notes.clear();
-        for (Note n : p.notes)
-        {
-            if (n.tick < a || n.tick >= b) continue;
-            n.tick -= a;
-            n.length = std::min(n.length, out.length - n.tick);
-            out.notes.push_back(n);
-        }
+        const int sourceEnd = out.sourceOffset + out.length;
+        for (auto note : p.notes)
+            if (note.tick >= out.sourceOffset && note.tick < sourceEnd)
+            {
+                note.length = std::min(note.length, sourceEnd - note.tick);
+                out.notes.push_back(note);
+            }
         return out;
     };
 
@@ -455,13 +467,13 @@ Playback compile(const Song& song, const Rack* rack)
 
             for (const auto& n : part.notes)
             {
-                if (n.tick < 0 || n.tick >= part.length) continue;   // outside the part: not heard
+                if (n.tick < part.sourceOffset || n.tick >= part.sourceOffset + part.length) continue;
 
                 int key = std::clamp(n.pitch, 0, 127);
                 if (kind == MachineKind::Drums && (key = drumVoice(t.machine, n.pitch)) < 0) continue;
 
                 SongEvent e {};
-                e.tick = part.start + n.tick;
+                e.tick = part.start + n.tick - part.sourceOffset;
                 e.endTick = e.tick + std::max(1, n.length);
                 e.machine = (int16_t) t.machine;
                 e.key = (int16_t) key;

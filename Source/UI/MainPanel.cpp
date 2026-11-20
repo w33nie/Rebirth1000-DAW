@@ -504,6 +504,7 @@ int RackView::unitTop(int machine)
 
 void RackView::flash(int machine)
 {
+    selected = machine;
     flashing = machine;
     flashTicks = 30;   // a second, at the panel's 30 a second
     repaint();
@@ -668,6 +669,7 @@ MainPanel::MainPanel(DebirthProcessor& p)
 
     rack.onHeightChanged = [this] { resized(); };
     arrangeView.onShowMachine = [this] (int machine) { showMachine(machine); };
+    arrangeView.onRemoveMachine = [this] (int machine) { rack.remove(machine); };
     arrangeView.onExport = [this] { exportFile(); };
 
     rackTab.setTooltip("The rack: the machines' panels, their patterns and the mixer (Tab toggles views).");
