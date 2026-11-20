@@ -339,6 +339,24 @@ bool DebirthProcessor::controlOf(const void* table, int index, int& owner, int& 
         if (table == knobs) { owner = o; param = index; return param >= 0 && param < rack.paramCount(o); }
     }
 
+    for (int o = 0; o < Rack::channels; ++o)
+    {
+        bool found = false;
+        int panel = 0;
+        rack.visit(o, [&] (const auto& machine)
+        {
+            panel = machine.knobs.size();
+            using T = std::decay_t<decltype(machine)>;
+            if constexpr (debirth::isDrums<T>) found = table == static_cast<const void*>(&machine.effects);
+        });
+        if (found)
+        {
+            owner = o;
+            param = panel + index;
+            return index >= 0 && param < rack.knobCount(o);
+        }
+    }
+
     for (int m = 0; m < Rack::channels; ++m)
         if (table == &rack.channel[m])
         {
@@ -648,6 +666,14 @@ namespace
         juce::ValueTree t(name);
         saveKnobs(t, m.knobs);
         save(t, m.track);
+        if constexpr (isDrums<Machine>)
+        {
+            t.setProperty("flDepth", m.effects.depth.load(), nullptr);
+            t.setProperty("flSpeed", m.effects.speed.load(), nullptr);
+            juce::StringArray enabled;
+            for (int i = 0; i < Machine::voices; ++i) if (m.effects.fl[i].load()) enabled.add(juce::String(i));
+            t.setProperty("flVoices", enabled.joinIntoString(" "), nullptr);
+        }
         return t;
     }
 
@@ -658,6 +684,17 @@ namespace
         if (! t.isValid()) return;
         loadKnobs(t, m.knobs);
         load(t, m.track);
+        if constexpr (isDrums<Machine>)
+        {
+            m.effects.depth = (float) t.getProperty("flDepth", 0.45f);
+            m.effects.speed = (float) t.getProperty("flSpeed", 0.25f);
+            for (int i = 0; i < Machine::voices; ++i) m.effects.fl[i] = false;
+            for (const auto& token : juce::StringArray::fromTokens(t.getProperty("flVoices").toString(), " ", ""))
+            {
+                const int voice = token.getIntValue();
+                if (voice >= 0 && voice < Machine::voices) m.effects.fl[voice] = true;
+            }
+        }
     }
 
     //

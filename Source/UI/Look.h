@@ -21,6 +21,7 @@ namespace colours
     const juce::Colour ledRed    { 0xffff3b22 };
     const juce::Colour ledOff    { 0xff4a1712 };
     const juce::Colour ledGreen  { 0xff52e05a };
+    const juce::Colour ledBlue   { 0xff36a8ff };
 
     // the 303
     const juce::Colour silver    { 0xffc6c7c3 };

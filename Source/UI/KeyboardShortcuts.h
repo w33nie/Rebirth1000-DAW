@@ -9,7 +9,7 @@ namespace shortcuts
 enum Context { Rack = 1, Arrange = 2, Editor = 4, Song = Arrange | Editor, Everywhere = Rack | Song };
 enum class Action
 {
-    None, TogglePlay, Play, Stop, Record, ShowRack, ShowArrange, Drag, Push,
+    None, TogglePlay, Play, Stop, Record, ToggleRackArrange, Drag, Push,
     PlayCursor, ToStart, Cycle, Undo, Redo, Copy, Paste, SelectAll, Delete,
     CloseEditor, Quantize, Arrow, Pencil, Eraser, Scissors, Glue, MuteTool,
     SoloTrack, MuteTrack, ToggleAutomation, Pattern1, Pattern2, Pattern3, Pattern4,

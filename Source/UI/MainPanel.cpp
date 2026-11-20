@@ -283,7 +283,7 @@ namespace
 
     Theme theme808()
     {
-        return { "Mz808", "RHYTHM COMPOSER", colours::charcoal, colours::cream, colours::cream.withAlpha(0.7f),
+        return { "Mz808", "RHYTHM COMPOSER", juce::Colour(0xff383634), colours::cream, colours::cream.withAlpha(0.7f),
                  colours::stepOrange, juce::Colour(0xff121212), colours::stepOrange };
     }
 
@@ -366,13 +366,17 @@ namespace
         };
     }
 
-    template <class Info>
-    std::vector<DrumRack::VoiceSpec> voicesOf(int count, Info info)
+    template <class Info, size_t N>
+    std::vector<DrumRack::VoiceSpec> voicesOf(int count, Info info, const std::array<int, N>& columns)
     {
         std::vector<DrumRack::VoiceSpec> v;
-        for (int i = 0; i < count; ++i) v.push_back({ info(i).code, info(i).name });
+        jassert((size_t) count == columns.size());
+        for (int i = 0; i < count; ++i) v.push_back({ info(i).code, info(i).name, columns[(size_t) i] });
         return v;
     }
+
+    const std::array<int, tr808::Voice::count> columns808 { 1, 2, 3, 3, 4, 4, 5, 5, 6, 6, 7, 7, 8, 9, 10, 11 };
+    const std::array<int, tr909::Voice::count> columns909 { 1, 2, 3, 4, 5, 6, 6, 7, 7, 8, 9 };
 
     juce::Colour face808(int step)
     {
@@ -382,9 +386,9 @@ namespace
 
     DrumRack::Palette palette808()
     {
-        return { face808, colours::ink, colours::pad, colours::cream,
+        return { face808, colours::ink, juce::Colour(0xff111113), colours::cream,
                  [] (int c, int n) { return c == 0 || c == n - 1 ? colours::metal : face808((c - 1) * 16 / (n - 2)); },
-                 colours::ink, colours::ledRed };
+                 colours::ink, colours::ledBlue, colours::ledOff, colours::light };
     }
 
     DrumRack::Palette palette909()
@@ -392,7 +396,7 @@ namespace
         return { [] (int step) { return (step / 4) % 2 == 0 ? juce::Colour(0xffeeeee9) : juce::Colour(0xffd9d9d3); },
                  colours::ink, juce::Colour(0xff2a2a2c), colours::light,
                  [] (int c, int n) { return c == 0 || c == n - 1 ? juce::Colour(0xffa3a39e) : orange909; },
-                 juce::Colours::white, colours::ledRed };
+                 juce::Colours::white, colours::ledRed, colours::ledOff, orange909 };
     }
 
     constexpr int gap = 8;
@@ -415,9 +419,9 @@ RackView::RackView(DebirthProcessor& p)
       mz101(p.rack.mz101, p.rack.channel[Rack::M101], [&p] { return p.rack.playing.load(); },
             theme101(), layout101(), false, scaleFor(p, Rack::M101)),
       mz808(p.rack.mz808, p.rack.channel[Rack::M808], [&p] { return p.rack.playing.load(); },
-            theme808(), layout808(), voicesOf(tr808::Voice::count, tr808::voiceInfo), palette808()),
+            theme808(), layout808(), voicesOf(tr808::Voice::count, tr808::voiceInfo, columns808), palette808()),
       mz909(p.rack.mz909, p.rack.channel[Rack::M909], [&p] { return p.rack.playing.load(); },
-            theme909(), layout909(), voicesOf(tr909::Voice::count, tr909::voiceInfo), palette909()),
+            theme909(), layout909(), voicesOf(tr909::Voice::count, tr909::voiceInfo, columns909), palette909()),
       mz950(p.rack.mz950, p.rack.channel[Rack::M950], [&p] { return p.rack.playing.load(); }, theme950(), scaleFor(p, Rack::M950)),
       mz7(p.rack.mz7, p.rack.channel[Rack::M7], [&p] { return p.rack.playing.load(); }, theme7(), scaleFor(p, Rack::M7)),
       mz106(p.rack.mz106, p.rack.channel[Rack::M106], [&p] { return p.rack.playing.load(); }, theme106(), scaleFor(p, Rack::M106)),
@@ -426,9 +430,9 @@ RackView::RackView(DebirthProcessor& p)
       mz101b(p.rack.mz101b, p.rack.channel[Rack::M101 + Rack::types], [&p] { return p.rack.playing.load(); },
              second(theme101()), layout101(), false, scaleFor(p, Rack::M101 + Rack::types)),
       mz808b(p.rack.mz808b, p.rack.channel[Rack::M808 + Rack::types], [&p] { return p.rack.playing.load(); },
-             second(theme808()), layout808(), voicesOf(tr808::Voice::count, tr808::voiceInfo), palette808()),
+             second(theme808()), layout808(), voicesOf(tr808::Voice::count, tr808::voiceInfo, columns808), palette808()),
       mz909b(p.rack.mz909b, p.rack.channel[Rack::M909 + Rack::types], [&p] { return p.rack.playing.load(); },
-             second(theme909()), layout909(), voicesOf(tr909::Voice::count, tr909::voiceInfo), palette909()),
+             second(theme909()), layout909(), voicesOf(tr909::Voice::count, tr909::voiceInfo, columns909), palette909()),
       mz950b(p.rack.mz950b, p.rack.channel[Rack::M950 + Rack::types], [&p] { return p.rack.playing.load(); }, second(theme950()), scaleFor(p, Rack::M950 + Rack::types)),
       mz7b(p.rack.mz7b, p.rack.channel[Rack::M7 + Rack::types], [&p] { return p.rack.playing.load(); }, second(theme7()), scaleFor(p, Rack::M7 + Rack::types)),
       mz106b(p.rack.mz106b, p.rack.channel[Rack::M106 + Rack::types], [&p] { return p.rack.playing.load(); }, second(theme106()), scaleFor(p, Rack::M106 + Rack::types))
@@ -666,8 +670,8 @@ MainPanel::MainPanel(DebirthProcessor& p)
     arrangeView.onShowMachine = [this] (int machine) { showMachine(machine); };
     arrangeView.onExport = [this] { exportFile(); };
 
-    rackTab.setTooltip("The rack: the machines' panels, their patterns and the mixer (F1).");
-    arrangeTab.setTooltip("The Arrange window: the song, its tracks and parts, as Cubase laid them out (F2).");
+    rackTab.setTooltip("The rack: the machines' panels, their patterns and the mixer (Tab toggles views).");
+    arrangeTab.setTooltip("The Arrange window: the song, its tracks and parts (Tab toggles views).");
     rackTab.onPress = [this] { showView((int) DebirthProcessor::View::Rack); };
     arrangeTab.onPress = [this] { showView((int) DebirthProcessor::View::Arrange); };
     songMode.setTooltip("SONG MODE: the arrangement plays the machines. Off, as in ReBirth's PATTERN mode, "
@@ -800,8 +804,10 @@ bool MainPanel::perform(shortcuts::Action action)
         case A::Play: transport.start(); return true;
         case A::Stop: processor.rack.playing = false; return true;
         case A::Record: processor.rec(); return true;
-        case A::ShowRack: showView((int) DebirthProcessor::View::Rack); return true;
-        case A::ShowArrange: showView((int) DebirthProcessor::View::Arrange); return true;
+        case A::ToggleRackArrange:
+            if (arrangeView.isVisible() && arrangeView.hasPartEditor()) arrangeView.closeEditor();
+            else showView((int) (arrangeView.isVisible() ? DebirthProcessor::View::Rack : DebirthProcessor::View::Arrange));
+            return true;
         case A::Drag:
         case A::Push: updateKeyNudge(); return true;
         default: break;

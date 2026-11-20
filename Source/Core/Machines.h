@@ -5,6 +5,7 @@
 
 #include "Knobs.h"
 #include "Patterns.h"
+#include "Effects.h"
 
 #include "SH101/Engine.h"
 #include "TB303/Engine.h"
@@ -172,6 +173,20 @@ private:
 
 //============================================================================== the drum machines
 
+struct DrumEffects
+{
+    static constexpr int maxVoices = 16;
+    std::atomic<float> depth { 0.45f }, speed { 0.25f };
+    std::atomic<bool> fl[maxVoices] {};
+
+    uint32_t mask(int voices) const
+    {
+        uint32_t result = 0;
+        for (int i = 0; i < voices; ++i) if (fl[i].load(std::memory_order_relaxed)) result |= 1u << i;
+        return result;
+    }
+};
+
 //
 // A drum machine played from a pattern. Every hit rings out on its own, so stopping lets
 // them; there are no gates to close.
@@ -187,11 +202,16 @@ public:
     explicit DrumMachine(const std::vector<Control<Settings>>& controls) : knobs(controls) {}
 
     Knobs<Settings> knobs;
+    DrumEffects effects;
     Track<DrumPattern> track;
 
-    void prepare(double rate)      { engine.prepare(rate); }
+    void prepare(double rate)      { engine.prepare(rate); flanger.prepare(rate); }
     void update()                  { engine.setSettings(knobs.read()); }
-    void render(float* out, int n) { engine.render(out, n); }
+    void render(float* left, float* right, int n)
+    {
+        engine.renderRouted(left, right, n, effects.mask(voices));
+        flanger.process(left, right, n, effects.depth.load(), effects.speed.load());
+    }
 
     void start() { track.rewind(); }
     void stop()  { track.position = -1; }
@@ -218,6 +238,7 @@ public:
 
 private:
     Engine engine;
+    Flanger flanger;
 };
 
 const std::vector<Control<tb303::Settings>>& controls303();

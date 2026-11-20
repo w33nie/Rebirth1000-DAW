@@ -50,12 +50,19 @@ private:
 
     juce::Component* control(const char* id);
     Pad* toggle(const char* id, const char* text, const char* tip);
+    debirth::DrumEffects* selectedDrumEffects();
+    void chooseFlangerTarget();
+    void chooseReverbType();
+    void refreshDynamicControls();
 
     debirth::Rack& rack;
     Theme theme;
 
     std::vector<std::unique_ptr<juce::Component>> owned;
     std::unique_ptr<LedNumber> pcfPattern, delaySteps;
+    Knob *flDepth = nullptr, *flSpeed = nullptr, *reverbDecay = nullptr, *reverbMiddle = nullptr, *reverbPre = nullptr;
+    Pad *flTarget = nullptr, *reverbHeader = nullptr;
+    int flangerMachine = debirth::Rack::M808;
     PcfDisplay pcfDisplay;
     std::vector<Unit> units;
     std::vector<std::pair<Pad*, int>> toggles;   // a pad, and the control it switches

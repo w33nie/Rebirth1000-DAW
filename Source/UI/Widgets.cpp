@@ -60,10 +60,11 @@ void Pad::paint(juce::Graphics& g)
         g.setColour(led.withAlpha(0.65f));
         g.fillRoundedRectangle(r, 3.0f);
     }
-    g.setColour(marked ? colours::light : juce::Colours::black.withAlpha(0.7f));
+    g.setColour(marked ? markedColour : juce::Colours::black.withAlpha(0.7f));
     g.drawRoundedRectangle(r, 3.0f, marked ? 1.8f : 1.0f);
 
     auto inside = r.reduced(2.0f);
+    const auto fullInside = inside;
     const bool tall = r.getHeight() >= 26.0f;
 
     if (showsLed)
@@ -76,7 +77,7 @@ void Pad::paint(juce::Graphics& g)
             g.setColour(led.withAlpha(0.35f));
             g.fillEllipse(ledBox.expanded(3.0f));
         }
-        g.setColour(lit ? led.brighter(0.3f) : led.darker(2.2f).withAlpha(0.9f));
+        g.setColour(lit ? led.brighter(0.3f) : (hasLedOff ? ledOff : led.darker(2.2f).withAlpha(0.9f)));
         g.fillEllipse(ledBox);
 
         if (tall) inside.removeFromTop(9.0f);
@@ -201,6 +202,7 @@ void Pad::paint(juce::Graphics& g)
     }
     else if (text.isNotEmpty())
     {
+        if (centredText) inside = fullInside;
         g.setColour(ink);
         g.setFont(fonts::bold(juce::jmin(11.0f, inside.getHeight() - 1.0f)));
         g.drawFittedText(text, inside.toNearestInt(), juce::Justification::centred, 1, 0.8f);

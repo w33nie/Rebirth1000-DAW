@@ -199,11 +199,43 @@ namespace
             return r.visit(owner, [&f] (auto& m) { return f(m.knobs); });
         return f(r.fx);
     }
+
+    int panelKnobCount(Rack& r, int owner)
+    {
+        return withKnobs(r, owner, [] (auto& k) { return k.size(); });
+    }
+
+    int drumEffectCount(int owner)
+    {
+        if (Rack::typeOf(owner) == Rack::M808) return 2 + tr808::Voice::count;
+        if (Rack::typeOf(owner) == Rack::M909) return 2 + tr909::Voice::count;
+        return 0;
+    }
+
+    std::string drumEffectId(int owner, int i)
+    {
+        if (i == 0) return "flDepth";
+        if (i == 1) return "flSpeed";
+        const int voice = i - 2;
+        if (Rack::typeOf(owner) == Rack::M808 && voice < tr808::Voice::count) return "fl" + std::string(tr808::voiceInfo(voice).code);
+        if (Rack::typeOf(owner) == Rack::M909 && voice < tr909::Voice::count) return "fl" + std::string(tr909::voiceInfo(voice).code);
+        return {};
+    }
+
+    std::string drumEffectName(int owner, int i)
+    {
+        if (i == 0) return "FLANGER DEPTH";
+        if (i == 1) return "FLANGER SPEED";
+        const int voice = i - 2;
+        if (Rack::typeOf(owner) == Rack::M808 && voice < tr808::Voice::count) return std::string(tr808::voiceInfo(voice).code) + " FL";
+        if (Rack::typeOf(owner) == Rack::M909 && voice < tr909::Voice::count) return std::string(tr909::voiceInfo(voice).code) + " FL";
+        return {};
+    }
 }
 
 int Rack::knobCount(int owner) const
 {
-    return withKnobs(const_cast<Rack&>(*this), owner, [] (auto& k) { return k.size(); });
+    return panelKnobCount(const_cast<Rack&>(*this), owner) + (owner < channels ? drumEffectCount(owner) : 0);
 }
 
 int Rack::paramCount(int owner) const
@@ -215,16 +247,18 @@ int Rack::paramCount(int owner) const
 std::string Rack::paramId(int owner, int i) const
 {
     if (i < 0 || i >= paramCount(owner)) return {};
-    const int knobs = knobCount(owner);
-    if (i < knobs) return withKnobs(const_cast<Rack&>(*this), owner, [i] (auto& k) { return std::string(k.control(i).id); });
-    return mixerParams[i - knobs].id;
+    const int panel = panelKnobCount(const_cast<Rack&>(*this), owner);
+    if (i < panel) return withKnobs(const_cast<Rack&>(*this), owner, [i] (auto& k) { return std::string(k.control(i).id); });
+    const int fxCount = owner < channels ? drumEffectCount(owner) : 0;
+    if (i < panel + fxCount) return drumEffectId(owner, i - panel);
+    return mixerParams[i - panel - fxCount].id;
 }
 
 std::string Rack::paramName(int owner, int i) const
 {
     if (i < 0 || i >= paramCount(owner)) return {};
-    const int knobs = knobCount(owner);
-    if (i < knobs)
+    const int panel = panelKnobCount(const_cast<Rack&>(*this), owner);
+    if (i < panel)
         return withKnobs(const_cast<Rack&>(*this), owner, [i] (auto& k)
         {
             // a legend the panel prints more than once - each drum's LEVEL - goes by what its
@@ -238,7 +272,9 @@ std::string Rack::paramName(int owner, int i) const
                 prefix += (char) std::toupper((unsigned char) *c);
             return prefix.empty() ? legend : prefix + " " + legend;
         });
-    return mixerParams[i - knobs].name;
+    const int fxCount = owner < channels ? drumEffectCount(owner) : 0;
+    if (i < panel + fxCount) return drumEffectName(owner, i - panel);
+    return mixerParams[i - panel - fxCount].name;
 }
 
 int Rack::paramIndex(int owner, const std::string& id) const
@@ -251,35 +287,55 @@ int Rack::paramIndex(int owner, const std::string& id) const
 float Rack::paramLo(int owner, int i) const
 {
     if (i < 0 || i >= paramCount(owner)) return {};
-    const int knobs = knobCount(owner);
-    if (i < knobs) return withKnobs(const_cast<Rack&>(*this), owner, [i] (auto& k) { return k.control(i).lo; });
-    return mixerParams[i - knobs].lo;
+    const int panel = panelKnobCount(const_cast<Rack&>(*this), owner);
+    if (i < panel) return withKnobs(const_cast<Rack&>(*this), owner, [i] (auto& k) { return k.control(i).lo; });
+    const int fxCount = owner < channels ? drumEffectCount(owner) : 0;
+    if (i < panel + fxCount) return 0.0f;
+    return mixerParams[i - panel - fxCount].lo;
 }
 
 float Rack::paramHi(int owner, int i) const
 {
     if (i < 0 || i >= paramCount(owner)) return {};
-    const int knobs = knobCount(owner);
-    if (i < knobs) return withKnobs(const_cast<Rack&>(*this), owner, [i] (auto& k) { return k.control(i).hi; });
-    return mixerParams[i - knobs].hi;
+    const int panel = panelKnobCount(const_cast<Rack&>(*this), owner);
+    if (i < panel) return withKnobs(const_cast<Rack&>(*this), owner, [i] (auto& k) { return k.control(i).hi; });
+    const int fxCount = owner < channels ? drumEffectCount(owner) : 0;
+    if (i < panel + fxCount) return 1.0f;
+    return mixerParams[i - panel - fxCount].hi;
 }
 
 bool Rack::paramStepped(int owner, int i) const
 {
     if (i < 0 || i >= paramCount(owner)) return {};
-    const int knobs = knobCount(owner);
-    if (i < knobs) return withKnobs(const_cast<Rack&>(*this), owner, [i] (auto& k) { return k.control(i).sw != nullptr; });
-    return mixerParams[i - knobs].stepped;
+    const int panel = panelKnobCount(const_cast<Rack&>(*this), owner);
+    if (i < panel) return withKnobs(const_cast<Rack&>(*this), owner, [i] (auto& k) { return k.control(i).sw != nullptr; });
+    const int fxCount = owner < channels ? drumEffectCount(owner) : 0;
+    if (i < panel + fxCount) return i - panel >= 2;
+    return mixerParams[i - panel - fxCount].stepped;
 }
 
 float Rack::paramGet(int owner, int i) const
 {
     if (i < 0 || i >= paramCount(owner)) return {};
-    const int knobs = knobCount(owner);
-    if (i < knobs) return withKnobs(const_cast<Rack&>(*this), owner, [i] (auto& k) { return k.get(i); });
+    const int panel = panelKnobCount(const_cast<Rack&>(*this), owner);
+    if (i < panel) return withKnobs(const_cast<Rack&>(*this), owner, [i] (auto& k) { return k.get(i); });
+    const int fxCount = owner < channels ? drumEffectCount(owner) : 0;
+    if (i < panel + fxCount)
+        return visit(owner, [i, panel] (const auto& machine)
+        {
+            using T = std::decay_t<decltype(machine)>;
+            if constexpr (isDrums<T>)
+            {
+                const int f = i - panel;
+                if (f == 0) return machine.effects.depth.load();
+                if (f == 1) return machine.effects.speed.load();
+                return machine.effects.fl[f - 2].load() ? 1.0f : 0.0f;
+            }
+            return 0.0f;
+        });
 
     const Channel& c = channel[owner];
-    switch (i - knobs)
+    switch (i - panel - fxCount)
     {
         case 0: return c.level.load();
         case 1: return c.pan.load();
@@ -295,16 +351,33 @@ float Rack::paramGet(int owner, int i) const
 void Rack::paramSet(int owner, int i, float v)
 {
     if (i < 0 || i >= paramCount(owner)) return;
-    const int knobs = knobCount(owner);
-    if (i < knobs)
+    const int panel = panelKnobCount(*this, owner);
+    if (i < panel)
     {
         withKnobs(*this, owner, [i, v] (auto& k) { k.set(i, v); return 0; });
         return;
     }
 
+    const int fxCount = owner < channels ? drumEffectCount(owner) : 0;
+    if (i < panel + fxCount)
+    {
+        visit(owner, [i, panel, v] (auto& machine)
+        {
+            using T = std::decay_t<decltype(machine)>;
+            if constexpr (isDrums<T>)
+            {
+                const int f = i - panel;
+                if (f == 0) machine.effects.depth = std::clamp(v, 0.0f, 1.0f);
+                else if (f == 1) machine.effects.speed = std::clamp(v, 0.0f, 1.0f);
+                else machine.effects.fl[f - 2] = v > 0.5f;
+            }
+        });
+        return;
+    }
+
     Channel& c = channel[owner];
-    const float clamped = std::clamp(v, mixerParams[i - knobs].lo, mixerParams[i - knobs].hi);
-    switch (i - knobs)
+    const float clamped = std::clamp(v, mixerParams[i - panel - fxCount].lo, mixerParams[i - panel - fxCount].hi);
+    switch (i - panel - fxCount)
     {
         case 0: c.level = clamped; break;
         case 1: c.pan = clamped; break;
@@ -356,12 +429,16 @@ void Rack::prepare(double sampleRate, int maxBlock)
     envelope.assign((size_t) blockSize, 0.0f);
     sends.assign((size_t) blockSize, 0.0f);
     reverbSends.assign((size_t) blockSize, 0.0f);
+    roomL.assign((size_t) blockSize, 0.0f); roomR.assign((size_t) blockSize, 0.0f);
+    springL.assign((size_t) blockSize, 0.0f); springR.assign((size_t) blockSize, 0.0f);
+    compL.assign((size_t) blockSize, 0.0f); compR.assign((size_t) blockSize, 0.0f);
     pcfEnv.prepare(sampleRate);
     pcfPosition = -1;
 
     // sixteen steps at the slowest tempo, and some over
     delay.prepare(sampleRate, 16.0 * 15.0 / Clock::minTempo + 0.5);
     reverb.prepare(sampleRate);
+    spring.prepare(sampleRate);
     masterComp.prepare(sampleRate);
     limiter.prepare(sampleRate);
 }
@@ -995,10 +1072,30 @@ void Rack::renderBlock(float* left, float* right, int n)
     // on into the room - the whole of which can go through the COMP too.
     const double stepLength = clock.samplesPerStep() * (settings.delayTriplet != 0 ? 2.0 / 3.0 : 1.0);
     delay.process(send, left, right, n, stepLength * settings.delaySteps, settings.delayFeedback, settings.delayPan);
-    reverb.process(reverbSend, left, right, n, settings.reverbDecay, settings.reverbTone, settings.reverbPre);
+    std::fill_n(roomL.data(), n, 0.0f); std::fill_n(roomR.data(), n, 0.0f);
+    std::fill_n(springL.data(), n, 0.0f); std::fill_n(springR.data(), n, 0.0f);
+    reverb.process(reverbSend, roomL.data(), roomR.data(), n,
+                   settings.reverbDecay, settings.reverbTone, settings.reverbPre);
+    spring.process(reverbSend, springL.data(), springR.data(), n,
+                   settings.springDecay, settings.springTension, settings.springPre);
+    const float reverbTarget = settings.reverbType != 0 ? 1.0f : 0.0f;
+    for (int i = 0; i < n; ++i)
+    {
+        reverbTypeMix += (reverbTarget - reverbTypeMix) * 0.0015f;
+        left[i] += roomL[(size_t) i] * (1.0f - reverbTypeMix) + springL[(size_t) i] * reverbTypeMix;
+        right[i] += roomR[(size_t) i] * (1.0f - reverbTypeMix) + springR[(size_t) i] * reverbTypeMix;
+    }
 
-    if (settings.compMaster != 0)
-        masterComp.process(left, right, n, settings.compThreshold, settings.compRatio);
+    std::copy_n(left, n, compL.data());
+    std::copy_n(right, n, compR.data());
+    masterComp.process(compL.data(), compR.data(), n, settings.compThreshold, settings.compRatio);
+    const float compTarget = settings.compMaster != 0 ? 1.0f : 0.0f;
+    for (int i = 0; i < n; ++i)
+    {
+        compMasterMix += (compTarget - compMasterMix) * 0.003f;
+        left[i] += (compL[(size_t) i] - left[i]) * compMasterMix;
+        right[i] += (compR[(size_t) i] - right[i]) * compMasterMix;
+    }
 
     const float masterTo = master.load() * master.load();
     const float dm = (masterTo - masterGain) * inv;

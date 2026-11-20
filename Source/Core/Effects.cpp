@@ -39,6 +39,10 @@ const std::vector<Control<EffectSettings>>& controlsFx()
         { "reverbDecay",   "DECAY",    0,   1, &S::reverbDecay },
         { "reverbTone",    "TONE",     0,   1, &S::reverbTone },
         { "reverbPre",     "PRE",      0,   1, &S::reverbPre },
+        { "reverbType",    "TYPE",     0,   1, nullptr, &S::reverbType, "REVERB|SPRING REVERB" },
+        { "springDecay",   "DECAY",    0,   1, &S::springDecay },
+        { "springTension", "TENSION",  0,   1, &S::springTension },
+        { "springPre",     "PRE",      0,   1, &S::springPre },
         { "limiter",       "LIMIT",    0,   1, nullptr, &S::limiter, "OFF|ON" },
     };
     return table;
@@ -304,6 +308,132 @@ void Reverb::process(const float* in, float* left, float* right, int n,
 
         left[i] += out[0] * wetGain;
         right[i] += out[1] * wetGain;
+    }
+}
+
+//============================================================================== FLANGER
+
+void Flanger::prepare(double sampleRate)
+{
+    rate = sampleRate;
+    line.assign((size_t) std::max(32.0, rate * 0.025), 0.0f);
+    clear();
+}
+
+void Flanger::clear()
+{
+    std::fill(line.begin(), line.end(), 0.0f);
+    write = 0; phase = 0.0; feedbackSample = 0.0f;
+}
+
+void Flanger::process(float* dry, float* routed, int n, float depth, float speed)
+{
+    if (line.size() < 8) return;
+    const int size = (int) line.size();
+    constexpr double twoPi = 6.283185307179586;
+    for (int i = 0; i < n; ++i)
+    {
+        smoothDepth += (std::clamp(depth, 0.0f, 1.0f) - smoothDepth) * 0.0015f;
+        smoothSpeed += (std::clamp(speed, 0.0f, 1.0f) - smoothSpeed) * 0.0015f;
+        const double hz = 0.05 * std::pow(200.0, (double) smoothSpeed); // 0.05 to 10 Hz
+        phase += twoPi * hz / rate;
+        if (phase >= twoPi) phase -= twoPi;
+
+        auto tap = [&] (double p)
+        {
+            const double lfo = 0.5 + 0.5 * std::sin(p);
+            const double delay = rate * (0.0007 + (0.0003 + 0.0055 * smoothDepth) * lfo);
+            double read = (double) write - delay;
+            while (read < 0.0) read += size;
+            const int a = (int) read, b = a + 1 < size ? a + 1 : 0;
+            const float f = (float) (read - a);
+            return line[(size_t) a] + (line[(size_t) b] - line[(size_t) a]) * f;
+        };
+
+        const float wetL = tap(phase), wetR = tap(phase + 1.5707963267948966);
+        const float feedback = 0.18f + 0.42f * smoothDepth;
+        const float input = routed[i];
+        const float bypass = dry[i];
+        line[(size_t) write] = std::tanh(input + feedbackSample * feedback);
+        if (++write == size) write = 0;
+        feedbackSample = 0.5f * (wetL + wetR);
+
+        const float mix = 0.08f + 0.62f * smoothDepth;
+        dry[i] = bypass + input * (1.0f - mix) + wetL * mix;
+        routed[i] = bypass + input * (1.0f - mix) + wetR * mix;
+    }
+}
+
+//============================================================================== SPRING REVERB
+
+void SpringReverb::prepare(double sampleRate)
+{
+    rate = sampleRate;
+    const int resonantMs[2][3] = { { 31, 43, 59 }, { 37, 47, 67 } };
+    const int allpassMs[2][3] = { { 3, 5, 8 }, { 4, 6, 9 } };
+    for (int s = 0; s < 2; ++s)
+        for (int i = 0; i < 3; ++i)
+        {
+            resonators[s][i].data.assign((size_t) std::max(2.0, rate * resonantMs[s][i] / 1000.0), 0.0f);
+            dispersion[s][i].data.assign((size_t) std::max(2.0, rate * allpassMs[s][i] / 1000.0), 0.0f);
+        }
+    pre.assign((size_t) (rate * maxPreDelay) + 2, 0.0f);
+    clear();
+}
+
+void SpringReverb::clear()
+{
+    for (auto& side : resonators) for (auto& d : side) { std::fill(d.data.begin(), d.data.end(), 0.0f); d.at = 0; d.damp = 0.0f; }
+    for (auto& side : dispersion) for (auto& a : side) { std::fill(a.data.begin(), a.data.end(), 0.0f); a.at = 0; }
+    std::fill(pre.begin(), pre.end(), 0.0f); preAt = 0;
+}
+
+void SpringReverb::process(const float* input, float* left, float* right, int n,
+                           float decay, float tension, float preDelay)
+{
+    if (pre.size() < 2) return;
+    const int preSize = (int) pre.size();
+    const int delay = std::clamp((int) (std::clamp(preDelay, 0.0f, 1.0f) * maxPreDelay * rate), 0, preSize - 1);
+    for (int sample = 0; sample < n; ++sample)
+    {
+        smoothDecay += (std::clamp(decay, 0.0f, 1.0f) - smoothDecay) * 0.001f;
+        smoothTension += (std::clamp(tension, 0.0f, 1.0f) - smoothTension) * 0.001f;
+        pre[(size_t) preAt] = input[sample];
+        int read = preAt - delay; if (read < 0) read += preSize;
+        const float excitation = pre[(size_t) read] * 0.18f;
+        if (++preAt == preSize) preAt = 0;
+
+        float output[2] {};
+        for (int side = 0; side < 2; ++side)
+        {
+            float x = excitation;
+            const float apGain = 0.35f + 0.45f * smoothTension;
+            for (auto& a : dispersion[side])
+            {
+                const float delayed = a.data[(size_t) a.at];
+                const float y = delayed - apGain * x;
+                a.data[(size_t) a.at] = x + apGain * y;
+                if (++a.at == (int) a.data.size()) a.at = 0;
+                x = y;
+            }
+
+            float sum = 0.0f;
+            const float feedback = 0.64f + 0.32f * smoothDecay;
+            const float damping = 0.08f + 0.48f * (1.0f - smoothTension);
+            for (int i = 0; i < 3; ++i)
+            {
+                auto& d = resonators[side][i];
+                const float y = d.data[(size_t) d.at];
+                d.damp += (y - d.damp) * (1.0f - damping);
+                const float coupled = i == 0 ? 0.0f : resonators[side][i - 1].damp * 0.07f;
+                d.data[(size_t) d.at] = flush(x * (0.55f - i * 0.08f) + coupled + d.damp * feedback);
+                if (++d.at == (int) d.data.size()) d.at = 0;
+                sum += y;
+            }
+            output[side] = sum * 0.45f;
+        }
+        left[sample] += output[0];
+        right[sample] += output[1];
     }
 }
 

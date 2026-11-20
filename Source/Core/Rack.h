@@ -78,7 +78,7 @@ struct Channel
 // what a machine is, by its type: each kind is played its own way
 template <class T> constexpr bool isMono   = std::is_same_v<T, Mz303> || std::is_same_v<T, Mz101>;
 template <class T> constexpr bool isDrums  = std::is_same_v<T, Mz808> || std::is_same_v<T, Mz909>;
-template <class T> constexpr bool isStereo = std::is_same_v<T, Mz950> || std::is_same_v<T, Mz106>;
+template <class T> constexpr bool isStereo = std::is_same_v<T, Mz950> || std::is_same_v<T, Mz106> || isDrums<T>;
 
 //
 // The whole rack: the clock, the machines on it, top to bottom, and the mixer they go
@@ -326,7 +326,10 @@ private:
 
     StepDelay delay;
     Reverb reverb;
+    SpringReverb spring;
     std::vector<float> sends, reverbSends;
+    std::vector<float> roomL, roomR, springL, springR, compL, compR;
+    float reverbTypeMix = 0.0f, compMasterMix = 0.0f;
     Compressor masterComp;
     Limiter limiter;
 

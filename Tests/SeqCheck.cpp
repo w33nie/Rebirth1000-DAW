@@ -821,6 +821,53 @@ void effects()
               fmt("peak %.2f from a sine at 1.00", peakOf(ol)));
     }
 
+    // FLANGER: routed sound becomes a stable stereo sweep; an unrouted voice remains dry.
+    {
+        Mz808 dry(controls808()), flanged(controls808()), unrelated(controls808());
+        for (auto* machine : { &dry, &flanged, &unrelated }) { machine->prepare(rate); machine->update(); }
+        flanged.effects.fl[tr808::Voice::BD] = true;
+        flanged.effects.depth = 0.9f; flanged.effects.speed = 0.7f;
+        unrelated.effects.fl[tr808::Voice::SD] = true;
+        for (auto* machine : { &dry, &flanged, &unrelated }) machine->hit(tr808::Voice::BD, 100);
+        std::vector<float> dryL(24000), dryR(24000), wetL(24000), wetR(24000), otherL(24000), otherR(24000);
+        dry.render(dryL.data(), dryR.data(), (int) dryL.size());
+        flanged.render(wetL.data(), wetR.data(), (int) wetL.size());
+        unrelated.render(otherL.data(), otherR.data(), (int) otherL.size());
+        bool finite = true; double stereo = 0.0, changed = 0.0, untouched = 0.0;
+        for (size_t i = 0; i < wetL.size(); ++i)
+        {
+            finite &= std::isfinite(wetL[i]) && std::isfinite(wetR[i]);
+            stereo += std::abs(wetL[i] - wetR[i]);
+            changed += std::abs(wetL[i] - dryL[i]);
+            untouched += std::abs(otherL[i] - dryL[i]) + std::abs(otherR[i] - dryR[i]);
+        }
+        check(finite && stereo > 0.01 && changed > 0.01, "the shared drum FLANGER makes only its routed voice a stable stereo sweep");
+        check(untouched < 1.0e-4, "enabling FL on another voice leaves an unrouted kick unchanged", fmt("off by %.2e", untouched));
+    }
+
+    // SPRING REVERB: separate, wide, resonant and bounded, with tension changing its response.
+    {
+        const int n = (int) rate * 2;
+        auto tail = [&] (float tension)
+        {
+            SpringReverb spring; spring.prepare(rate);
+            std::vector<float> in((size_t) n, 0.0f), l((size_t) n, 0.0f), r((size_t) n, 0.0f);
+            in[0] = 1.0f; spring.process(in.data(), l.data(), r.data(), n, 0.8f, tension, 0.0f);
+            return std::pair<std::vector<float>, std::vector<float>>(std::move(l), std::move(r));
+        };
+        auto loose = tail(0.1f), tight = tail(0.9f);
+        bool finite = true; double stereo = 0.0, character = 0.0;
+        for (size_t i = 0; i < loose.first.size(); ++i)
+        {
+            finite &= std::isfinite(loose.first[i]) && std::isfinite(tight.first[i]);
+            stereo += std::abs(loose.first[i] - loose.second[i]);
+            character += std::abs(loose.first[i] - tight.first[i]);
+        }
+        check(finite && peakOf(loose.first) < 4.0f && rmsOf(loose.first, (size_t) rate / 2) > 1.0e-5f,
+              "SPRING REVERB remains bounded and produces a resonant tail");
+        check(stereo > 0.01 && character > 0.01, "spring output is stereo and TENSION changes its dispersion");
+    }
+
     // In the rack: the 808 sent to the REVERB rings on after STOP; with no send, nothing does
     {
         auto ring = [] (float send)

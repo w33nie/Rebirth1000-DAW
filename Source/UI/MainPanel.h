@@ -166,7 +166,7 @@ private:
 
 //
 // The whole window, at one design size: the transport, the effects units, and under them
-// either the rack, scrolling, or the Arrange window - RACK and ARRANGE, or F1 and F2.
+// either the rack, scrolling, or the Arrange window - RACK and ARRANGE, toggled by Tab.
 //
 class MainPanel final : public juce::Component, private juce::Timer
 {

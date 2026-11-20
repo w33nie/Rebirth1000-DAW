@@ -35,6 +35,9 @@ public:
     void setMarked(bool);
     void setFace(juce::Colour face, juce::Colour text);
     void setLedColour(juce::Colour c) { led = c; repaint(); }
+    void setLedOffColour(juce::Colour c) { ledOff = c; hasLedOff = true; repaint(); }
+    void setMarkedColour(juce::Colour c) { markedColour = c; repaint(); }
+    void setCentredText(bool b) { centredText = b; repaint(); }
     void setShowsLed(bool b)          { showsLed = b; repaint(); }
     void setArrow(int dir)            { arrow = dir; repaint(); }   // a triangle for the text: -1 left, +1 right
     void setIcon(Icon i)              { icon = i; repaint(); }
@@ -50,7 +53,9 @@ public:
 private:
     juce::String text;
     juce::Colour face { colours::pad }, ink { colours::light }, led { colours::ledRed };
+    juce::Colour ledOff, markedColour { colours::light };
     bool lit = false, marked = false, pressed = false, showsLed = true, litFace = false;
+    bool hasLedOff = false, centredText = false;
     int arrow = 0;
     Icon icon = Icon::None;
 };

@@ -22,9 +22,9 @@ can seem to do nothing at first.
 
 1. Press **PLAY** (or the space bar). The demo song plays: two minutes of acid rave, with an
    intro, builds, drops and a breakdown.
-2. Click **ARRANGE** (or press F2) to watch it go by, a track for each machine. The lines over
+2. Click **ARRANGE** (or press Tab) to watch it go by, a track for each machine. The lines over
    the parts are knobs turning: the filters opening, a snare roll getting louder.
-3. Click **RACK** (or F1) to see the machines. The knobs the song moves turn by themselves.
+3. Click **RACK** (or Tab) to see the machines. The knobs the song moves turn by themselves.
 4. Press **STOP**.
 
 ## 2. Play the rack live

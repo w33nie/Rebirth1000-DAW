@@ -26,7 +26,10 @@ int main()
     Map map(file);
     check(map.find(K(K::spaceKey), Rack) == A::TogglePlay, "Space toggles transport in Rack");
     check(map.find(K(K::spaceKey), Editor) == A::TogglePlay, "Space toggles transport in editor");
-    check(map.find(K(K::F1Key), Editor) == A::ShowRack && map.find(K(K::F2Key), Rack) == A::ShowArrange, "View defaults preserved");
+    check(map.find(K(K::tabKey), Rack) == A::ToggleRackArrange
+          && map.find(K(K::tabKey), Arrange) == A::ToggleRackArrange
+          && map.find(K(K::tabKey), Editor) == A::ToggleRackArrange,
+          "Tab toggles views in Rack, Arrange, and Editor");
     check(map.find(K(K::leftKey), Rack) == A::Drag && map.find(K(K::rightKey), Arrange) == A::Push, "Held nudge defaults preserved");
     check(map.find(K(K::numberPad0), Arrange) == A::Stop && map.find(K(K::numberPad0), Rack) == A::Stop, "Keypad stop works in both song and Rack");
     check(map.find(K(K::returnKey), Editor) == A::PlayCursor, "Enter plays from cursor in editor");
@@ -61,12 +64,30 @@ int main()
     Map defaults(file);
     check(defaults.find(K(K::spaceKey), Rack) == A::TogglePlay && defaults.find(K('Q'), Arrange) == A::None, "Restore Defaults removes custom bindings");
     check(defaults.find(K(K::backspaceKey), Editor) == A::Delete, "Restore Defaults restores aliases");
-    file.replaceWithText("<KeyboardShortcuts version=\"1\"><Action id=\"togglePlay\"><Key value=\"Q\"/></Action></KeyboardShortcuts>");
+    file.replaceWithText("<KeyboardShortcuts version=\"2\"><Action id=\"togglePlay\"><Key value=\"Q\"/></Action></KeyboardShortcuts>");
     Map invalid(file);
     check(invalid.find(K(K::spaceKey), Rack) == A::TogglePlay, "Conflicting persisted data is rejected as a whole");
     file.replaceWithText("not XML");
     Map corrupt(file);
-    check(corrupt.find(K(K::F1Key), Rack) == A::ShowRack, "Corrupt settings fall back to defaults");
+    check(corrupt.find(K(K::tabKey), Rack) == A::ToggleRackArrange, "Corrupt settings fall back to defaults");
+
+    file.replaceWithText("<KeyboardShortcuts version=\"1\">"
+                         "<Action id=\"rack\"><Key value=\"F1\"/></Action>"
+                         "<Action id=\"arrange\"><Key value=\"F2\"/></Action>"
+                         "</KeyboardShortcuts>");
+    Map legacyDefaults(file);
+    check(legacyDefaults.find(K(K::tabKey), Rack) == A::ToggleRackArrange
+          && legacyDefaults.find(K(K::F1Key), Rack) == A::None,
+          "Legacy default view keys migrate to the new Tab command");
+    file.replaceWithText("<KeyboardShortcuts version=\"1\">"
+                         "<Action id=\"rack\"><Key value=\"F6\"/></Action>"
+                         "<Action id=\"arrange\"><Key value=\"F7\"/></Action>"
+                         "</KeyboardShortcuts>");
+    Map legacyCustom(file);
+    check(legacyCustom.find(K(K::F6Key), Rack) == A::ToggleRackArrange
+          && legacyCustom.find(K(K::F7Key), Editor) == A::ToggleRackArrange
+          && legacyCustom.find(K(K::tabKey), Rack) == A::None,
+          "Customized legacy view keys migrate to the unified command");
 
     juce::Component root, outside, normal;
     juce::TextEditor text;
@@ -365,6 +386,15 @@ int main()
     acid.seed = 987654321; acid.type = 73; acid.density = 81; acid.melody = 14; acid.rhythm = 9;
     acid.rate = 1; acid.gate = 66; acid.accent = 77; acid.slide = 48; acid.octaves = 3; acid.transpose = -7;
     acid.pitchLock = true; acid.gateLock = true;
+    processor->rack.mz808.effects.depth = 0.73f;
+    processor->rack.mz808.effects.speed = 0.31f;
+    processor->rack.mz808.effects.fl[tr808::Voice::SD] = true;
+    processor->rack.mz808.effects.fl[tr808::Voice::CH] = true;
+    processor->rack.fx.set(processor->rack.fx.indexOf("reverbType"), 1.0f);
+    processor->rack.fx.set(processor->rack.fx.indexOf("springDecay"), 0.81f);
+    processor->rack.fx.set(processor->rack.fx.indexOf("springTension"), 0.29f);
+    processor->rack.fx.set(processor->rack.fx.indexOf("springPre"), 0.12f);
+    processor->rack.fx.set(processor->rack.fx.indexOf("compMaster"), 1.0f);
     const auto savedRack = processor->save();
     auto loaded = std::make_unique<DebirthProcessor>();
     loaded->load(savedRack);
@@ -383,6 +413,18 @@ int main()
           && loadedAcid.octaves == 3 && loadedAcid.transpose == -7
           && loadedAcid.pitchLock && loadedAcid.gateLock && ! loadedAcid.rhythmLock,
           "Acid generator settings persist independently with the track");
+    check(std::abs(loaded->rack.mz808.effects.depth.load() - 0.73f) < 1.0e-6f
+          && std::abs(loaded->rack.mz808.effects.speed.load() - 0.31f) < 1.0e-6f
+          && loaded->rack.mz808.effects.fl[tr808::Voice::SD].load()
+          && loaded->rack.mz808.effects.fl[tr808::Voice::CH].load()
+          && ! loaded->rack.mz808.effects.fl[tr808::Voice::BD].load(),
+          "Per-drum-machine Flanger settings and independent voice routes survive save/load");
+    check((int) loaded->rack.fx.get(loaded->rack.fx.indexOf("reverbType")) == 1
+          && std::abs(loaded->rack.fx.get(loaded->rack.fx.indexOf("springDecay")) - 0.81f) < 1.0e-6f
+          && std::abs(loaded->rack.fx.get(loaded->rack.fx.indexOf("springTension")) - 0.29f) < 1.0e-6f
+          && std::abs(loaded->rack.fx.get(loaded->rack.fx.indexOf("springPre")) - 0.12f) < 1.0e-6f
+          && loaded->rack.fx.get(loaded->rack.fx.indexOf("compMaster")) > 0.5f,
+          "Spring Reverb settings, selected type, and COMP switch survive save/load");
     check(loaded->masterRoot() == 6 && loaded->masterScale() == debirth::ScaleType::Dorian
           && loaded->trackScaleLocked(debirth::Rack::M303)
           && ! loaded->trackScaleLocked(debirth::Rack::M101),
@@ -414,6 +456,24 @@ int main()
     check(! legacyChainsLoaded->rack.track(debirth::Rack::M808).chainEnabled.load()
           && legacyChainsLoaded->rack.track(debirth::Rack::M808).chain().empty(),
           "Older projects load with pattern chaining disabled");
+
+    auto legacyEffects = savedRack.createCopy();
+    for (auto machine : legacyEffects)
+    {
+        machine.removeProperty("flDepth", nullptr); machine.removeProperty("flSpeed", nullptr);
+        machine.removeProperty("flVoices", nullptr);
+    }
+    if (auto effects = legacyEffects.getChildWithName("Effects"); effects.isValid())
+    {
+        effects.removeProperty("reverbType", nullptr); effects.removeProperty("springDecay", nullptr);
+        effects.removeProperty("springTension", nullptr); effects.removeProperty("springPre", nullptr);
+    }
+    auto legacyEffectsLoaded = std::make_unique<DebirthProcessor>();
+    legacyEffectsLoaded->load(legacyEffects);
+    bool allFlOff = true;
+    for (int voice = 0; voice < tr808::Voice::count; ++voice) allFlOff &= ! legacyEffectsLoaded->rack.mz808.effects.fl[voice].load();
+    check(allFlOff && legacyEffectsLoaded->rack.fx.get(legacyEffectsLoaded->rack.fx.indexOf("reverbType")) == 0.0f,
+          "Older projects default every FL route off and retain standard Reverb");
 
     const debirth::Song notesBeforeScale = loaded->song.song();
     const auto playbackBeforeScale = debirth::compile(notesBeforeScale, &loaded->rack);

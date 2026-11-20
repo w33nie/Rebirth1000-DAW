@@ -160,7 +160,7 @@ to a song of your own. If a button seems to do nothing, see
   them first. **Save** writes them to the rack's file, or asks where the first time; **Don't
   save** throws them away; **Cancel** keeps the app open. Next time it opens with the rack as
   it was last saved.
-- **RACK** and **ARRANGE** (or F1 and F2), under the effects, switch between the rack and
+- **RACK** and **ARRANGE** (or Tab), under the effects, switch between the rack and
   the Arrange window, where the patterns become a song - see below.
 - In the rack, the display beside **SONG MODE** shows where the song is, in bars, beats and
   ticks: where it's playing, how far a recording has got, or the cursor.
@@ -178,7 +178,7 @@ apply and keep changes, or **Cancel** to discard them. Conflicts name the other 
 clear its assignment first if you want to reuse that key. Keys may be shared by actions
 that run in separate contexts, such as Arrange and the part editor.
 
-The original Space, F1/F2, held arrow keys, numeric-keypad transport, editing shortcuts,
+The original Space, held arrow keys, numeric-keypad transport, editing shortcuts,
 and editor Q/Escape keys remain the defaults. **A** shows or hides the Arrange automation
 lanes. Other additional actions (recording, editing tools, solo/mute selected track, and
 pattern/bank selection) start unassigned.

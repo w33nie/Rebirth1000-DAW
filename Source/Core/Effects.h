@@ -46,6 +46,10 @@ struct EffectSettings
     float reverbDecay = 0.5f;    // 0 to 1: a small room to a long hall
     float reverbTone  = 0.5f;    // 0 to 1: dark, the highs dying first, to bright
     float reverbPre   = 0.15f;   // 0 to 1: the pre-delay, 0 to 150 ms
+    int   reverbType  = 0;       // 0 room, 1 spring
+    float springDecay   = 0.55f;
+    float springTension = 0.5f;
+    float springPre     = 0.08f;
 
     // LIMIT - the master's limiter, last of all
     int   limiter = 1;
@@ -178,6 +182,45 @@ private:
     std::vector<float> pre;
     int prePos = 0;
     double rate = 48000;
+};
+
+// A short, feedback delay swept by two phase-offset LFOs. The input replaces its dry path:
+// process() writes a calibrated dry/wet stereo result, ready to add to an unaffected bus.
+class Flanger
+{
+public:
+    void prepare(double sampleRate);
+    void clear();
+    // dry contains the bypass bus and routed the effect bus. They become stereo L/R.
+    void process(float* dry, float* routed, int n, float depth, float speed);
+
+private:
+    std::vector<float> line;
+    int write = 0;
+    double rate = 48000.0, phase = 0.0;
+    float smoothDepth = 0.4f, smoothSpeed = 0.25f, feedbackSample = 0.0f;
+};
+
+// A compact spring-inspired network: pre-delay, dispersive all-passes and coupled,
+// damped resonant delay paths. It is deliberately separate from the room reverb.
+class SpringReverb
+{
+public:
+    static constexpr double maxPreDelay = Reverb::maxPreDelay;
+    void prepare(double sampleRate);
+    void clear();
+    void process(const float* input, float* left, float* right, int n,
+                 float decay, float tension, float preDelay);
+
+private:
+    struct Delay { std::vector<float> data; int at = 0; float damp = 0.0f; };
+    struct AllPass { std::vector<float> data; int at = 0; };
+    Delay resonators[2][3];
+    AllPass dispersion[2][3];
+    std::vector<float> pre;
+    int preAt = 0;
+    double rate = 48000.0;
+    float smoothDecay = 0.55f, smoothTension = 0.5f;
 };
 
 } // namespace debirth

@@ -24,8 +24,7 @@ std::vector<Binding> Map::defaults()
         { Action::Play, "play", "Transport: Play", Everywhere, {} },
         { Action::Stop, "stop", "Transport: Stop", Everywhere, { key(K::numberPad0) } },
         { Action::Record, "record", "Transport: Toggle recording", Everywhere, {} },
-        { Action::ShowRack, "rack", "View: Rack", Everywhere, { key(K::F1Key) } },
-        { Action::ShowArrange, "arrange", "View: Arrange", Everywhere, { key(K::F2Key) } },
+        { Action::ToggleRackArrange, "toggleRackArrange", "View: Toggle Rack / Arrange", Everywhere, { key(K::tabKey) } },
         { Action::Drag, "drag", "Transport: Drag (hold)", Everywhere, { key(K::leftKey) } },
         { Action::Push, "push", "Transport: Push (hold)", Everywhere, { key(K::rightKey) } },
         { Action::PlayCursor, "playCursor", "Song: Play from cursor", Song, { key(K::returnKey) } },
@@ -106,7 +105,7 @@ void Map::clear(Action action) { for (auto& b : entries) if (b.action == action)
 bool Map::save() const
 {
     juce::XmlElement xml("KeyboardShortcuts");
-    xml.setAttribute("version", 1);
+    xml.setAttribute("version", 2);
     for (const auto& b : entries)
     {
         auto* node = xml.createNewChildElement("Action");
@@ -121,11 +120,37 @@ bool Map::save() const
 bool Map::load()
 {
     auto xml = juce::XmlDocument::parse(settingsFile);
-    if (xml == nullptr || ! xml->hasTagName("KeyboardShortcuts") || xml->getIntAttribute("version") != 1) return false;
+    if (xml == nullptr || ! xml->hasTagName("KeyboardShortcuts")) return false;
+    const int version = xml->getIntAttribute("version");
+    if (version != 1 && version != 2) return false;
     auto candidate = defaults();
     std::vector<juce::String> seen;
+    std::vector<juce::KeyPress> legacyViewKeys;
+    bool legacyViewWasCustomized = false;
     for (auto* node : xml->getChildIterator())
     {
+        const auto id = node->getStringAttribute("id");
+        if (version == 1 && (id == "rack" || id == "arrange"))
+        {
+            std::vector<juce::KeyPress> keys;
+            for (auto* k : node->getChildIterator())
+            {
+                if (! k->hasTagName("Key")) continue;
+                auto parsed = juce::KeyPress::createFromDescription(k->getStringAttribute("value"));
+                if (! parsed.isValid()) return false;
+                keys.push_back(keyCombination(parsed));
+            }
+            const int oldDefault = id == "rack" ? juce::KeyPress::F1Key : juce::KeyPress::F2Key;
+            const bool isDefault = keys.size() == 1 && keys.front() == keyCombination({ oldDefault, 0, 0 });
+            if (! isDefault)
+            {
+                legacyViewWasCustomized = true;
+                for (const auto& key : keys)
+                    if (std::find(legacyViewKeys.begin(), legacyViewKeys.end(), key) == legacyViewKeys.end())
+                        legacyViewKeys.push_back(key);
+            }
+            continue;
+        }
         auto found = std::find_if(candidate.begin(), candidate.end(), [&] (const auto& b) { return b.id == node->getStringAttribute("id"); });
         if (! node->hasTagName("Action") || found == candidate.end()) continue;
         if (std::find(seen.begin(), seen.end(), found->id) != seen.end()) return false;
@@ -139,6 +164,9 @@ bool Map::load()
             found->keys.push_back(keyCombination(key));
         }
     }
+    if (version == 1 && legacyViewWasCustomized)
+        for (auto& binding : candidate)
+            if (binding.action == Action::ToggleRackArrange) binding.keys = std::move(legacyViewKeys);
     for (size_t i = 0; i < candidate.size(); ++i)
         for (size_t j = i + 1; j < candidate.size(); ++j)
             if ((candidate[i].contexts & candidate[j].contexts) != 0)

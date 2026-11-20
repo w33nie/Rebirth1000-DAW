@@ -22,9 +22,9 @@ int paintDrumStepRange(DrumPattern& pattern, int row, int firstStep, int lastSte
     return changed;
 }
 
-DrumRack::DrumRack(Track<DrumPattern>& t, Channel& c, std::function<bool()> p,
+DrumRack::DrumRack(Track<DrumPattern>& t, DrumEffects& effects, Channel& c, std::function<bool()> p,
                    const Theme& th, std::vector<VoiceSpec> list, Palette pal)
-    : track(t), playing(p), theme(th), palette(std::move(pal)),
+    : track(t), drumEffects(effects), playing(p), theme(th), palette(std::move(pal)),
       patterns(t, c, p), voiceList(std::move(list)), strip(c, th.name.toUpperCase())
 {
     patterns.setTrackName(th.name);
@@ -35,8 +35,9 @@ DrumRack::DrumRack(Track<DrumPattern>& t, Channel& c, std::function<bool()> p,
         v->setTooltip(pad == 0 ? juce::String("Accent: every instrument struck on these steps is accented.")
                                : juce::String(voiceList[(size_t) pad - 1].name));
         v->setFace(palette.selectFace, palette.selectInk);
-        const int r = rowOfPad(pad);
-        v->onPress = [this, r] { row = r; showRow(); };
+        v->setCentredText(true);
+        v->setMarkedColour(palette.markedColour);
+        v->onPress = [this, pad] { selectVoice(pad); };
         addAndMakeVisible(*v);
         voices.push_back(std::move(v));
     }
@@ -45,7 +46,8 @@ DrumRack::DrumRack(Track<DrumPattern>& t, Channel& c, std::function<bool()> p,
     {
         steps[s].setFace(palette.stepFace(s), palette.stepInk);
         steps[s].setLedColour(palette.ledColour);
-        steps[s].setText(juce::String(s + 1));
+        steps[s].setLedOffColour(palette.ledOffColour);
+        steps[s].setTooltip("Step " + juce::String(s + 1));
         steps[s].addMouseListener(this, false);
         addAndMakeVisible(steps[s]);
     }
@@ -62,6 +64,54 @@ DrumRack::DrumRack(Track<DrumPattern>& t, Channel& c, std::function<bool()> p,
     addAndMakeVisible(patterns);
     addAndMakeVisible(strip);
     showRow();
+}
+
+void DrumRack::configureFlSwitches()
+{
+    for (size_t voice = 0; voice < voiceList.size(); ++voice)
+    {
+        const int column = voiceList[voice].column;
+        if (! juce::isPositiveAndBelow(column, (int) columns.size() - 1)) continue;
+        auto& col = columns[(size_t) column];
+        if (col.activeVoice < 0) col.activeVoice = (int) voice;
+        if (col.fl == nullptr)
+        {
+            col.fl = std::make_unique<Pad>("FL");
+            col.fl->setLedColour(colours::ledGreen);
+            col.fl->setTooltip("Route the selected drum instrument through this machine's shared FLANGER.");
+            auto* pad = col.fl.get();
+            pad->onPress = [this, column]
+            {
+                auto& target = columns[(size_t) column];
+                if (target.activeVoice < 0) return;
+                const bool on = ! drumEffects.fl[target.activeVoice].load();
+                drumEffects.fl[target.activeVoice] = on;
+                ControlHooks::move(&drumEffects, 2 + target.activeVoice, on ? 1.0f : 0.0f);
+                refreshFlSwitches();
+            };
+            addAndMakeVisible(*pad);
+        }
+    }
+    refreshFlSwitches();
+}
+
+void DrumRack::selectVoice(int pad)
+{
+    row = rowOfPad(pad);
+    if (pad > 0)
+    {
+        const int voice = pad - 1;
+        const int column = voiceList[(size_t) voice].column;
+        if (juce::isPositiveAndBelow(column, (int) columns.size())) columns[(size_t) column].activeVoice = voice;
+    }
+    showRow();
+}
+
+void DrumRack::refreshFlSwitches()
+{
+    for (auto& col : columns)
+        if (col.fl != nullptr && col.activeVoice >= 0)
+            col.fl->setLit(drumEffects.fl[col.activeVoice].load());
 }
 
 // which pattern row each select pad shows: AC first, then the instruments
@@ -161,6 +211,7 @@ void DrumRack::follow()
 {
     for (auto& c : controls) refreshControl(*c);
     strip.refresh();
+    refreshFlSwitches();
 }
 
 void DrumRack::refresh()
@@ -168,6 +219,7 @@ void DrumRack::refresh()
     for (auto& c : controls) refreshControl(*c);
     strip.refresh();
     showRow();
+    refreshFlSwitches();
 }
 
 void DrumRack::tick(bool blinkPhase)
@@ -226,14 +278,30 @@ void DrumRack::resized()
         auto k = col.area;
         for (auto* c : col.controls)
             c->setBounds(k.removeFromTop(knobHeight).withSizeKeepingCentre(juce::jmin(w, 56), knobHeight));
+        if (col.fl != nullptr)
+        {
+            col.fl->setVisible(! folded);
+            auto band = col.area.withTrimmedTop(col.area.getHeight() - labelHeight);
+            if (! folded) col.fl->setBounds(band.withSizeKeepingCentre(34, 18));
+        }
     }
 
     inner.removeFromTop(8);
     auto select = inner.removeFromTop(24);
-    const float sw = (float) select.getWidth() / (float) voices.size();
     for (size_t pad = 0; pad < voices.size(); ++pad)
-        voices[pad]->setBounds(select.getX() + juce::roundToInt(sw * (float) pad), select.getY(),
-                               juce::roundToInt(sw) - 2, select.getHeight());
+    {
+        const int column = pad == 0 ? 0 : voiceList[pad - 1].column;
+        if (! juce::isPositiveAndBelow(column, (int) columns.size())) continue;
+        int count = pad == 0 ? 1 : (int) std::count_if(voiceList.begin(), voiceList.end(),
+                                                       [column] (const auto& voice) { return voice.column == column; });
+        int index = 0;
+        if (pad > 0)
+            for (size_t i = 0; i + 1 < pad; ++i) if (voiceList[i].column == column) ++index;
+        auto area = columns[(size_t) column].area.withY(select.getY()).withHeight(select.getHeight()).reduced(2, 0);
+        constexpr int selectGap = 3;
+        const int width = juce::jmax(1, (area.getWidth() - selectGap * (count - 1)) / count);
+        voices[pad]->setBounds(area.getX() + index * (width + selectGap), area.getY(), width, area.getHeight());
+    }
 
     inner.removeFromTop(8);
     auto keys = inner.removeFromTop(juce::jmin(inner.getHeight(), 44));
@@ -253,12 +321,15 @@ void DrumRack::paint(juce::Graphics& g)
     for (int c = 0; c < n; ++c)
     {
         const auto& col = columns[(size_t) c];
-        auto label = col.area.withTrimmedTop(col.area.getHeight() - labelHeight).reduced(3, 0);
-        g.setColour(palette.band(c, n));
-        g.fillRoundedRectangle(label.toFloat(), 2.0f);
-        g.setColour(c == 0 || c + 1 == n ? theme.ink : palette.bandInk);
-        g.setFont(fonts::bold(8.5f));
-        g.drawFittedText(col.label, label, juce::Justification::centred, 2, 0.7f);
+        if (c == 0 || c + 1 == n)
+        {
+            auto label = col.area.withTrimmedTop(col.area.getHeight() - labelHeight).reduced(3, 0);
+            g.setColour(palette.band(c, n));
+            g.fillRoundedRectangle(label.toFloat(), 2.0f);
+            g.setColour(theme.ink);
+            g.setFont(fonts::bold(8.5f));
+            g.drawFittedText(col.label, label, juce::Justification::centred, 2, 0.7f);
+        }
 
         if (c > 0)
         {

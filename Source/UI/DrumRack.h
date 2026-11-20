@@ -24,7 +24,7 @@ public:
     struct ColumnSpec { const char* label; std::vector<const char*> ids; };
 
     // an instrument on the select row
-    struct VoiceSpec { const char* code; const char* name; };
+    struct VoiceSpec { const char* code; const char* name; int column; };
 
     // the colours along the step keys, and under each column - the 808's red to white
     struct Palette
@@ -32,13 +32,13 @@ public:
         std::function<juce::Colour(int step)> stepFace;
         juce::Colour stepInk, selectFace, selectInk;
         std::function<juce::Colour(int column, int columns)> band;
-        juce::Colour bandInk, ledColour;
+        juce::Colour bandInk, ledColour, ledOffColour, markedColour;
     };
 
     template <class Machine>
     DrumRack(Machine& m, debirth::Channel& channel, std::function<bool()> playing, const Theme& t,
              std::vector<ColumnSpec> layout, std::vector<VoiceSpec> voiceList, Palette palette)
-        : DrumRack(m.track, channel, std::move(playing), t, std::move(voiceList), std::move(palette))
+        : DrumRack(m.track, m.effects, channel, std::move(playing), t, std::move(voiceList), std::move(palette))
     {
         for (const auto& spec : layout)
         {
@@ -54,6 +54,7 @@ public:
             maxKnobs = juce::jmax(maxKnobs, (int) col.controls.size());
             columns.push_back(std::move(col));
         }
+        configureFlSwitches();
     }
 
     void tick(bool blinkPhase);
@@ -72,7 +73,7 @@ public:
     void mouseUp(const juce::MouseEvent&) override;
 
 private:
-    DrumRack(debirth::Track<debirth::DrumPattern>&, debirth::Channel&, std::function<bool()> playing,
+    DrumRack(debirth::Track<debirth::DrumPattern>&, debirth::DrumEffects&, debirth::Channel&, std::function<bool()> playing,
              const Theme&, std::vector<VoiceSpec>, Palette);
 
     struct Column
@@ -80,17 +81,23 @@ private:
         const char* label;
         std::vector<juce::Component*> controls;
         juce::Rectangle<int> area;
+        std::unique_ptr<Pad> fl;
+        int activeVoice = -1;
     };
 
     static constexpr int knobHeight = 50, labelHeight = 24;
 
     void showRow();
+    void selectVoice(int pad);
+    void configureFlSwitches();
+    void refreshFlSwitches();
     int rowOfPad(int pad) const;
     int stepOf(const juce::Component*) const;
     void applyPaintedSteps(float fromX, float toX);
     void finishPainting();
 
     debirth::Track<debirth::DrumPattern>& track;
+    debirth::DrumEffects& drumEffects;
     std::function<bool()> playing;
     Theme theme;
     Palette palette;
