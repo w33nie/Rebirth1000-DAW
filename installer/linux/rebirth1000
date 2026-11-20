@@ -1,0 +1,4 @@
+#!/bin/sh
+# Rebirth1000, as the .deb installs it: the app and its disks live together in /opt/Rebirth1000,
+# where the app looks for disks/ beside itself. This puts a `rebirth1000` command on the path.
+exec /opt/Rebirth1000/Rebirth1000 "$@"

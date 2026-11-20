@@ -165,8 +165,6 @@ void TransportBar::refresh()
 void TransportBar::resized()
 {
     auto r = getLocalBounds().reduced(10, 8);
-    r.removeFromLeft(190);   // the name
-
     play.setBounds(r.removeFromLeft(50));
     r.removeFromLeft(6);
     stop.setBounds(r.removeFromLeft(50));
@@ -198,16 +196,6 @@ void TransportBar::resized()
 void TransportBar::paint(juce::Graphics& g)
 {
     drawFace(g, getLocalBounds().toFloat(), colours::metal);
-
-    auto r = getLocalBounds().reduced(14, 8);
-    g.setColour(colours::light);
-    g.setFont(fonts::bold(30.0f));
-    auto name = r.removeFromLeft(200);
-    g.drawText("MzDebirth", name.withTrimmedBottom(10), juce::Justification::centredLeft);
-    g.setColour(colours::light.withAlpha(0.55f));
-    g.setFont(fonts::bold(9.0f));
-    g.drawText(juce::String("Created by Simon Moscrop"), name.removeFromBottom(11),
-               juce::Justification::bottomLeft);
 
     g.setColour(colours::light.withAlpha(0.75f));
     g.setFont(fonts::bold(9.5f));
@@ -700,20 +688,6 @@ MainPanel::MainPanel(DebirthProcessor& p)
     addChildComponent(songPosition);
     addAndMakeVisible(masterSection);
 
-    //
-    // Where to come back to: the version this is, and the page the next one will be on.
-    // Nothing here checks for updates by itself - the app never goes online unasked.
-    //
-    projectLink.setButtonText("MzDebirth " JucePlugin_VersionString "  -  github.com/simozzer/MzDebirth");
-    projectLink.setURL(juce::URL("https://github.com/simozzer/MzDebirth"));
-    projectLink.setFont(fonts::bold(11.5f).withStyle(juce::Font::bold | juce::Font::underlined), false,
-                        juce::Justification::centred);
-    projectLink.setColour(juce::HyperlinkButton::textColourId, juce::Colour(0xff6ab0ff));   // a link's blue, and underlined
-    projectLink.setTooltip("The project's page: the latest version and what's new in it, the source, "
-                           "and where to report a problem. Opens in your browser.");
-    projectLink.setWantsKeyboardFocus(false);   // or the space bar would open it rather than play
-    addAndMakeVisible(projectLink);
-
     showView((int) processor.view);
 
     startTimerHz(30);
@@ -1027,7 +1001,7 @@ void MainPanel::loadFile()
             if (! tree.hasType("MzDebirth"))
             {
                 juce::AlertWindow::showMessageBoxAsync(juce::MessageBoxIconType::WarningIcon, "Not loaded",
-                                                       file.getFileName() + " is not a MzDebirth rack.");
+                                                       file.getFileName() + " is not a Rebirth1000 rack.");
                 return;
             }
             processor.load(tree);
@@ -1055,7 +1029,6 @@ void MainPanel::resized()
     songPosition.setBounds(tabs.removeFromRight(130));
     tabs.removeFromRight(12);
     masterSection.setBounds(tabs.removeFromRight(250));
-    projectLink.setBounds(tabs.reduced(16, 0));
     r.removeFromTop(gap);
 
     viewport.setBounds(r);

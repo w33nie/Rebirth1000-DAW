@@ -1,4 +1,4 @@
-MzDebirth for macOS - BETA
+Rebirth1000 for macOS - BETA
 ==========================
 
 A rack of the Mz synths - Mz303, Mz101, Mz808, Mz909 and Mz950 - played from a
@@ -11,7 +11,7 @@ Runs on Apple Silicon and Intel Macs, macOS 11 or later.
 
 This is a beta. It's built on GitHub's Macs and passes the same checks as the
 Windows version, but nobody working on it has a Mac to try it on. If something
-doesn't work, please say so on https://github.com/simozzer/MzDebirth/issues
+doesn't work, please say so on https://github.com/w33nie/Rebirth1000/issues
 
 
 INSTALLING - one command
@@ -29,18 +29,18 @@ this project doesn't. So it's installed from Terminal instead:
 
 It copies everything into place, with no password needed, and clears the
 "downloaded from the internet" flag that would otherwise stop the app
-opening. Then open MzDebirth from Applications.
+opening. Then open Rebirth1000 from Applications.
 
 
 INSTALLING BY HAND, if you'd rather
 -----------------------------------
 
-  MzDebirth.app   ->  /Applications
-  Disks           ->  ~/Library/Application Support/MzDebirth/Disks
+  Rebirth1000.app ->  /Applications
+  Disks           ->  ~/Library/Application Support/Rebirth1000/Disks
 
 then, in Terminal:
 
-  xattr -dr com.apple.quarantine /Applications/MzDebirth.app
+  xattr -dr com.apple.quarantine /Applications/Rebirth1000.app
 
 The other way, without Terminal: try to open the app once, then go to System
 Settings > Privacy & Security, scroll down, and click "Open Anyway".
@@ -53,11 +53,11 @@ REMOVING IT
 -----------
 
 Delete the two things above. Nothing else is installed anywhere. Racks you
-save go in ~/Documents/MzDebirth; delete that too if you want them gone.
+save remain in ~/Documents/MzDebirth for compatibility; delete that too if you want them gone.
 
 
 MORE
 ----
 
 README.md is the manual. The source, the Windows version and every release:
-https://github.com/simozzer/MzDebirth
+https://github.com/w33nie/Rebirth1000

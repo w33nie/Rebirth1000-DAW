@@ -1,6 +1,6 @@
 cmake_minimum_required(VERSION 3.22)
 
-project(MzDebirth VERSION 0.18.0 LANGUAGES C CXX)
+project(Rebirth1000 VERSION 0.18.0 LANGUAGES C CXX)
 
 set(CMAKE_CXX_STANDARD 17)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -113,10 +113,10 @@ set(CORE_DEFINITIONS "MZ950_DISKS=\"${MZ950_PATH}/disks\"")
 # The two codes are the plugin's IDENTITY and must never change once anyone has saved a
 # project with it.
 #
-juce_add_plugin(MzDebirth
+juce_add_plugin(Rebirth1000
     COMPANY_NAME                "simozzer"
     COMPANY_COPYRIGHT           "Created by Simon Moscrop"
-    PRODUCT_NAME                "MzDebirth"
+    PRODUCT_NAME                "Rebirth1000"
     PLUGIN_MANUFACTURER_CODE    Smoz          # never change - see above
     PLUGIN_CODE                 Dbr1          # never change - see above
 
@@ -134,7 +134,7 @@ juce_add_plugin(MzDebirth
 
     FORMATS                     Standalone)
 
-target_sources(MzDebirth PRIVATE
+target_sources(Rebirth1000 PRIVATE
     Source/Processor.cpp
     Source/App.cpp
     Source/UI/Look.cpp
@@ -158,17 +158,17 @@ target_sources(MzDebirth PRIVATE
     Source/UI/Arrange/TrackList.cpp
     ${CORE_SOURCES})
 
-target_include_directories(MzDebirth PRIVATE ${CORE_INCLUDES})
-target_compile_definitions(MzDebirth PRIVATE ${CORE_DEFINITIONS})
+target_include_directories(Rebirth1000 PRIVATE ${CORE_INCLUDES})
+target_compile_definitions(Rebirth1000 PRIVATE ${CORE_DEFINITIONS})
 
-target_compile_definitions(MzDebirth PUBLIC
+target_compile_definitions(Rebirth1000 PUBLIC
     JUCE_WEB_BROWSER=0
     JUCE_USE_CURL=0
     JUCE_DISPLAY_SPLASH_SCREEN=0
     JUCE_USE_CUSTOM_PLUGIN_STANDALONE_APP=1    # App.cpp: closing asks to save
     JUCE_ASIO=1)   # Windows: an audio interface's own driver, for a keyboard's few milliseconds (the SDK's GPLv3 terms)
 
-target_link_libraries(MzDebirth
+target_link_libraries(Rebirth1000
     PRIVATE
         juce::juce_audio_utils
     PUBLIC
@@ -204,5 +204,5 @@ add_test(NAME sequencer COMMAND SeqCheck)
 juce_add_console_app(ShortcutCheck PRODUCT_NAME "ShortcutCheck")
 target_sources(ShortcutCheck PRIVATE Tests/ShortcutCheck.cpp)
 target_include_directories(ShortcutCheck PRIVATE ${CORE_INCLUDES})
-target_link_libraries(ShortcutCheck PRIVATE MzDebirth juce::juce_audio_utils)
+target_link_libraries(ShortcutCheck PRIVATE Rebirth1000 juce::juce_audio_utils)
 add_test(NAME shortcuts COMMAND ShortcutCheck)

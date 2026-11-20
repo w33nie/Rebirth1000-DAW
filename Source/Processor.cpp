@@ -26,13 +26,19 @@ namespace
     juce::File mz950Disk(const juce::String& file)
     {
        #if JUCE_MAC
-        const auto installed = juce::File::getSpecialLocation(juce::File::userApplicationDataDirectory)
-                                   .getChildFile("Application Support/MzDebirth/Disks").getChildFile(file);
+        const auto support = juce::File::getSpecialLocation(juce::File::userApplicationDataDirectory)
+                                 .getChildFile("Application Support");
+        const auto installed = support.getChildFile("Rebirth1000/Disks").getChildFile(file);
+        const auto legacy = support.getChildFile("MzDebirth/Disks").getChildFile(file);
+        if (installed.existsAsFile()) return installed;
+        if (legacy.existsAsFile()) return legacy;
        #else
         const auto installed = juce::File::getSpecialLocation(juce::File::currentExecutableFile)
                                    .getParentDirectory().getChildFile("disks").getChildFile(file);
        #endif
+       #if ! JUCE_MAC
         if (installed.existsAsFile()) return installed;
+       #endif
 
        #ifdef MZ950_DISKS
         const auto built = juce::File(juce::String(MZ950_DISKS)).getChildFile(file);

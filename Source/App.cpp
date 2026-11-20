@@ -81,7 +81,9 @@ namespace
         App()
         {
             juce::PropertiesFile::Options options;
-            options.applicationName     = JucePlugin_Name;
+            // Keep the legacy settings filename so upgrades retain audio/MIDI devices,
+            // window state and the last rack without copying or deleting user data.
+            options.applicationName     = "MzDebirth";
             options.filenameSuffix      = ".settings";
             options.osxLibrarySubFolder = "Application Support";
            #if JUCE_LINUX || JUCE_BSD

@@ -1,4 +1,4 @@
-# MzDebirth: your first half hour
+# Rebirth1000: your first half hour
 
 A hands-on tour, from the demo song to a song of your own, about ten minutes a part. The
 [README](../README.md) is the full manual; this is the order to meet things in. If something
@@ -6,7 +6,7 @@ doesn't do what you expect, see [Troubleshooting](../README.md#troubleshooting).
 
 ## The one thing to know first: SONG MODE
 
-MzDebirth plays the machines in one of two ways, and the green **SONG MODE** light, at the
+Rebirth1000 plays the machines in one of two ways, and the green **SONG MODE** light, at the
 right of the row with the RACK and ARRANGE tabs, says which:
 
 - **SONG MODE on** - the *song* in the Arrange window plays the machines, bar by bar, the

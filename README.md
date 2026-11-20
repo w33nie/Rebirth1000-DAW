@@ -1,4 +1,4 @@
-# MzDebirth
+# Rebirth1000
 
 A rack of the Mz synths, played from a step sequencer, in the spirit of the old ReBirth
 RB-338: seven machines, each with its own panel, its own patterns and a channel on the mixer,
@@ -43,9 +43,9 @@ See [Custom keyboard shortcuts](#custom-keyboard-shortcuts) and
 
 **[Tutorial](docs/tutorial.md)** - your first half hour, step by step &nbsp;·&nbsp;
 **[Troubleshooting](#troubleshooting)** - when a button seems to do nothing &nbsp;·&nbsp;
-**[Download](https://github.com/simozzer/MzDebirth/releases/latest)**
+**[Download](https://github.com/w33nie/Rebirth1000/releases/latest)**
 
-![The rack: the transport and KEY section; the DIST, PCF, DELAY, REVERB and COMP units; the RACK and ARRANGE tabs, the link to the project page, the OUT meter and LIMIT, and the song position; the Mz303 and the Mz101, each with its pattern section and mixer strip](docs/img/rack.png)
+![The rack: the transport and KEY section; the DIST, PCF, DELAY, REVERB and COMP units; the RACK and ARRANGE tabs, the OUT meter and LIMIT, and the song position; the Mz303 and the Mz101, each with its pattern section and mixer strip](docs/img/rack.png)
 
 It plays the synths' real engines - [Mz303](https://github.com/simozzer/Mz303),
 [Mz101](https://github.com/simozzer/Mz101), [Mz808](https://github.com/simozzer/Mz808),
@@ -57,66 +57,66 @@ too.
 
 ## Getting it
 
-Download **MzDebirth-*version*-win64-Setup.exe** from the
-[releases page](https://github.com/simozzer/MzDebirth/releases) and run it. It installs the
+Download **Rebirth1000-*version*-win64-Setup.exe** from the
+[releases page](https://github.com/w33nie/Rebirth1000/releases) and run it. It installs the
 app, a Start menu entry, an uninstaller, and the Mz950's fifteen sample disks - a piano, a choir, woodwind, brass,
 strings, birdsong, the sea and whales among them; installing for just yourself needs no administrator rights. The
 **win64.zip** beside it is the same, to run without installing - keep the `disks` folder next
-to `MzDebirth.exe`.
+to `Rebirth1000.exe`.
 
 Windows 10 or 11, 64-bit. The app is not code-signed, so Windows may warn about an unknown
 publisher: choose **More info**, then **Run anyway**.
 
 ### macOS (beta)
 
-Download **MzDebirth-*version*-macOS-beta.zip** from the
-[releases page](https://github.com/simozzer/MzDebirth/releases) and unzip it. It holds the
+Download **Rebirth1000-*version*-macOS-beta.zip** from the
+[releases page](https://github.com/w33nie/Rebirth1000/releases) and unzip it. It holds the
 app and the Mz950's disks, for Apple Silicon and Intel Macs on macOS 11 or later.
 
 It isn't signed by Apple, which takes a paid developer account, so macOS won't open it with a
 double-click. Install it from Terminal instead. Type `bash ` (with the space), drag
 `install.sh` from the unzipped folder into the Terminal window, and press Return:
 
-    bash ~/Downloads/MzDebirth-<version>-macOS-beta/install.sh
+    bash ~/Downloads/Rebirth1000-<version>-macOS-beta/install.sh
 
-It puts the app in Applications and the disks in `~/Library/Application Support/MzDebirth`,
+It puts the app in Applications and the disks in `~/Library/Application Support/Rebirth1000`,
 with no password needed, and clears the "downloaded from the internet" flag that would stop
 the app opening. `READ ME FIRST.txt` in the zip explains how to install by hand instead.
 
 It's a beta: built on GitHub's Macs, where it passes the same checks as the Windows version,
 but not yet tried on a real one. If something doesn't work, please
-[open an issue](https://github.com/simozzer/MzDebirth/issues).
+[open an issue](https://github.com/w33nie/Rebirth1000/issues).
 
 ### Linux (beta)
 
 For 64-bit x86 PCs running Ubuntu 22.04 or later, or another distribution as new, and for
 the **Raspberry Pi 5** on 64-bit Raspberry Pi OS (Bookworm or later). There are two
-downloads for each on the [releases page](https://github.com/simozzer/MzDebirth/releases),
+downloads for each on the [releases page](https://github.com/w33nie/Rebirth1000/releases),
 `amd64`/`x86_64` for a PC and `arm64` for the Pi; the PC's are shown here:
 
-- **mzdebirth_*version*_amd64.deb**, for Ubuntu, Debian, Mint and the like. Install it with
+- **rebirth1000_*version*_amd64.deb**, for Ubuntu, Debian, Mint and the like. Install it with
 
-      sudo apt install ./mzdebirth_<version>_amd64.deb
+      sudo apt install ./rebirth1000_<version>_amd64.deb
 
-  It puts MzDebirth in the applications menu and a `mzdebirth` command on the path, with the
-  app and its disks in `/opt/MzDebirth`, and fetches the libraries it needs. Remove it with
-  `sudo apt remove mzdebirth`.
-- **MzDebirth-*version*-linux-x86_64-beta.tar.gz**, for any distribution, nothing installed:
+  It puts Rebirth1000 in the applications menu and a `rebirth1000` command on the path, with the
+  app and its disks in `/opt/Rebirth1000`, and fetches the libraries it needs. Remove it with
+  `sudo apt remove rebirth1000`.
+- **Rebirth1000-*version*-linux-x86_64-beta.tar.gz**, for any distribution, nothing installed:
 
-      tar -xzf MzDebirth-<version>-linux-x86_64-beta.tar.gz
-      cd MzDebirth-<version>-linux-x86_64-beta
-      ./MzDebirth
+      tar -xzf Rebirth1000-<version>-linux-x86_64-beta.tar.gz
+      cd Rebirth1000-<version>-linux-x86_64-beta
+      ./Rebirth1000
 
   Keep the `disks` folder beside it. `READ ME FIRST.txt` in it lists the few libraries it
   needs, if a minimal system lacks them.
 
-On a **Raspberry Pi 5**, install `mzdebirth_<version>_arm64.deb` the same way, and find
-MzDebirth under Sound & Video. The Pi is much slower than a desktop PC, so if the sound
+On a **Raspberry Pi 5**, install `rebirth1000_<version>_arm64.deb` the same way, and find
+Rebirth1000 under Sound & Video. The Pi is much slower than a desktop PC, so if the sound
 crackles, raise the buffer size under Options. It's built natively on GitHub's ARM machines,
 passes the same checks as the others, and has been played on a Pi 5.
 
 With no USB sound card plugged in, the Pi's **HDMI output** is the one that works: ALSA calls it
-`vc4-hdmi-1, MAI PCM i2s-hifi-0` (the number follows the HDMI port you used). MzDebirth chooses it
+`vc4-hdmi-1, MAI PCM i2s-hifi-0` (the number follows the HDMI port you used). Rebirth1000 chooses it
 the first time it runs on a Pi, so sound should come straight out of the monitor or TV. It never
 overrides a device you picked yourself — if you have already chosen one under Options, change it
 there.
@@ -168,8 +168,6 @@ to a song of your own. If a button seems to do nothing, see
   from clipping - see [Effects and the mixer](#effects-and-the-mixer). If LIMIT's light is
   orange much of the time, turn the MASTER down a little.
 - **EXPORT**, in the Arrange window, saves the song as a WAV or FLAC file.
-- The link between the tabs shows the version you have; click it for the project page,
-  where the next version, what's new in it and the issue tracker are.
 
 ## Custom keyboard shortcuts
 
@@ -565,7 +563,7 @@ of the time, the mix is running into the limiter: turn the MASTER or a fader dow
 overdubs included. Closing asks before throwing unsaved changes away, and the app reopens
 with the rack as it was last saved, but **SAVE** is the only way to keep a rack for good.
 
-Something else? Please [open an issue](https://github.com/simozzer/MzDebirth/issues).
+Something else? Please [open an issue](https://github.com/w33nie/Rebirth1000/issues).
 
 ## Building
 
@@ -581,7 +579,7 @@ On Windows, with Visual Studio's C++ tools. The repositories go side by side:
         Mz7\
         Mz106\
         MzPCF\
-        MzDebirth\
+        Rebirth1000\
 
 Mz950's sample disks are not in its repository. Make them once, with its disk generator:
 
@@ -609,11 +607,11 @@ checks and says so; `-Release` will not go on without them.
 
 Pushing a version tag (`git push origin v0.3.0`) builds the installer and zip on GitHub -
 disks and all - and attaches them to a draft release, with the notes in
-`docs/releases/<tag>.md`. A Mac job then adds `MzDebirth-<version>-macOS-beta.zip` to the
+`docs/releases/<tag>.md`. A Mac job then adds `Rebirth1000-<version>-macOS-beta.zip` to the
 same draft. It's `.github/workflows/mac.yml`, which also runs on every push to `main` as a
 check. It makes the Mz950's disks itself, with the .NET SDK
 (`installer/mac/MakeDisks.csproj`): the same disks, byte for byte. A Linux job, `.github/workflows/linux.yml`, does the same on Ubuntu 22.04 and adds
-`MzDebirth-<version>-linux-x86_64-beta.tar.gz` and `mzdebirth_<version>_amd64.deb`. It runs
+`Rebirth1000-<version>-linux-x86_64-beta.tar.gz` and `rebirth1000_<version>_amd64.deb`. It runs
 on every push to `main` too, and can be run by hand from the Actions tab with a release's tag
 to add the Linux downloads to a release made before them.
 
@@ -648,4 +646,4 @@ combined with.
 
 ReBirth and RB-338 are Propellerhead's; TB-303, SH-101, TR-808 and TR-909 are Roland's; S900
 and S950 are Akai's; Cubase is Steinberg's; Ableton Live is Ableton's; Mixed In Key is Mixed
-In Key LLC's. MzDebirth is an independent project and is not affiliated with any of them.
+In Key LLC's. Rebirth1000 is an independent project and is not affiliated with any of them.

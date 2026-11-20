@@ -1,4 +1,4 @@
-MzDebirth for Linux - BETA
+Rebirth1000 for Linux - BETA
 ==========================
 
 A rack of the Mz synths - Mz303, Mz101, Mz808, Mz909 and Mz950 - played from a
@@ -14,25 +14,25 @@ Raspberry Pi OS Bookworm or later.
 This is a beta. It's built on GitHub's Ubuntu machines and passes the same
 checks as the Windows version, but hasn't been tried much on real Linux desks.
 If something doesn't work, please say so on
-https://github.com/simozzer/MzDebirth/issues
+https://github.com/w33nie/Rebirth1000/issues
 
 
 RUNNING IT
 ----------
 
-Unpack the archive anywhere - your home folder is fine - and run MzDebirth in
+Unpack the archive anywhere - your home folder is fine - and run Rebirth1000 in
 it, from a file manager or a terminal:
 
-  tar -xzf MzDebirth-*-linux-*-beta.tar.gz
-  cd MzDebirth-*-linux-*-beta
-  ./MzDebirth
+  tar -xzf Rebirth1000-*-linux-*-beta.tar.gz
+  cd Rebirth1000-*-linux-*-beta
+  ./Rebirth1000
 
 Nothing is installed and no password is needed. Keep the disks folder beside
-MzDebirth: the Mz950 opens on disks/DRUMS.hfe. If it isn't there, the Mz950
+Rebirth1000: the Mz950 opens on disks/DRUMS.hfe. If it isn't there, the Mz950
 starts with no disk - use LOAD DISK on it to open one.
 
-The rack keeps its settings in ~/.config/MzDebirth, and saves racks in your
-Documents folder, under MzDebirth.
+For compatibility with existing installations, the rack retains settings in
+~/.config/MzDebirth and saves racks under Documents/MzDebirth.
 
 
 IF IT WON'T START
@@ -45,7 +45,7 @@ It needs a few libraries most desktops already have. On Ubuntu or Debian:
 
 (On Ubuntu 24.04 and later, libasound2 is called libasound2t64.)
 
-There's a .deb as well, for Ubuntu and Debian: it installs MzDebirth in the
+There's a .deb as well, for Ubuntu and Debian: it installs Rebirth1000 in the
 menu and fetches all of this itself - see the releases page.
 
 
@@ -55,9 +55,9 @@ ON A RASPBERRY PI 5
 Use the arm64 download, on 64-bit Raspberry Pi OS (Bookworm or later) with the
 desktop. The .deb is easiest:
 
-  sudo apt install ./mzdebirth_*_arm64.deb
+  sudo apt install ./rebirth1000_*_arm64.deb
 
-then MzDebirth is in the menu under Sound & Video. Choose the "default" or
+then Rebirth1000 is in the menu under Sound & Video. Choose the "default" or
 "pipewire" output under Options. A Pi is much slower than a desktop PC: if the
 sound crackles, raise the buffer size under Options. A Pi 4 on 64-bit
 Raspberry Pi OS may run it too, if more slowly; a 32-bit system will not.
@@ -67,7 +67,7 @@ UNDER WSL (Windows Subsystem for Linux)
 ---------------------------------------
 
 It runs under WSL on Windows 11, in a window of its own, but WSL has no sound
-card: it plays sound through a PulseAudio server, which MzDebirth reaches
+card: it plays sound through a PulseAudio server, which Rebirth1000 reaches
 through ALSA's PulseAudio plugin. Without it there's no output to pick. Once:
 
   sudo apt install libasound2-plugins

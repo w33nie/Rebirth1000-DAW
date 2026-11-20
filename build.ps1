@@ -1,5 +1,5 @@
 <#
-    MzDebirth - Created by Simon Moscrop
+    Rebirth1000 - based on MzDebirth, created by Simon Moscrop
     Free software under the GNU AGPL v3; see LICENSE.
 
     Build the rack, after holding the sequencer to its checks.
@@ -69,17 +69,17 @@ Write-Host "building the standalone"
 # JUCE writes the Windows version resource once and never again, so when CMakeLists.txt has
 # changed since, the old one is thrown away here.
 $cmakeListsPath = Join-Path $root "CMakeLists.txt"
-$rc = Join-Path $buildDir "MzDebirth_artefacts\JuceLibraryCode\MzDebirth_resources.rc"
+$rc = Join-Path $buildDir "Rebirth1000_artefacts\JuceLibraryCode\Rebirth1000_resources.rc"
 if ((Test-Path $rc) -and (Get-Item $rc).LastWriteTime -lt (Get-Item $cmakeListsPath).LastWriteTime) {
     Remove-Item $rc
 }
 
-& $cmake --build $buildDir --config Release --target MzDebirth_Standalone -- /m /v:minimal 2>&1 |
+& $cmake --build $buildDir --config Release --target Rebirth1000_Standalone -- /m /v:minimal 2>&1 |
     Where-Object { $_ -match "error|warning C" }
 if ($LASTEXITCODE -ne 0) { Write-Error "the app build failed" }
 
 # Report what is on disk, and when it was written, rather than that the build returned zero.
-$exe = Join-Path $buildDir "MzDebirth_artefacts\Release\Standalone\MzDebirth.exe"
+$exe = Join-Path $buildDir "Rebirth1000_artefacts\Release\Standalone\Rebirth1000.exe"
 if (-not (Test-Path $exe)) { Write-Error "expected $exe and it is not there" }
 
 $newest = Get-ChildItem (Join-Path $root "Source") -Recurse -Include *.cpp, *.h |
@@ -97,7 +97,7 @@ if (-not $Release) { exit 0 }
 # ---------------------------------------------------------------- the installer
 
 $cmakeLists = Get-Content $cmakeListsPath -Raw
-if ($cmakeLists -notmatch "project\(MzDebirth VERSION ([0-9.]+)") { Write-Error "no version in CMakeLists.txt" }
+if ($cmakeLists -notmatch "project\(Rebirth1000 VERSION ([0-9.]+)") { Write-Error "no version in CMakeLists.txt" }
 $version = $Matches[1]
 
 # The disks the installer ships come from wherever cmake found Mz950.
@@ -116,7 +116,7 @@ if (-not $iscc) { Write-Error "No Inno Setup 6. Install it from https://jrsoftwa
 Write-Host ""
 Write-Host "building the installer for $version"
 
-& $iscc /Q "/DAppVersion=$version" "/DDisks=$disks" (Join-Path $root "installer\MzDebirth.iss")
+& $iscc /Q "/DAppVersion=$version" "/DDisks=$disks" (Join-Path $root "installer\Rebirth1000.iss")
 if ($LASTEXITCODE -ne 0) { Write-Error "the installer build failed" }
 
 # ---------------------------------------------------------------- the zip, for running as it is
@@ -134,13 +134,13 @@ Copy-Item (Join-Path $root "LICENSE") $stage
 $readme = (Get-Content (Join-Path $root "installer\README.txt") -Raw).Replace("@VERSION@", $version)
 Set-Content (Join-Path $stage "README.txt") $readme -NoNewline
 
-$zip = Join-Path $dist "MzDebirth-$version-win64.zip"
+$zip = Join-Path $dist "Rebirth1000-$version-win64.zip"
 if (Test-Path $zip) { Remove-Item $zip }
 Compress-Archive -Path (Join-Path $stage "*") -DestinationPath $zip
 
 # Report what is on disk, as for the build.
 Write-Host ""
-foreach ($name in "MzDebirth-$version-win64-Setup.exe", "MzDebirth-$version-win64.zip") {
+foreach ($name in "Rebirth1000-$version-win64-Setup.exe", "Rebirth1000-$version-win64.zip") {
     $f = Get-Item (Join-Path $dist $name)
     Write-Host ("ok  -  {0,-34} {1,5:N1} MB   {2}" -f $f.Name, ($f.Length / 1MB), $f.LastWriteTime) -ForegroundColor Green
 }

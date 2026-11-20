@@ -1,5 +1,5 @@
 #
-# MzDebirth for Linux: 64-bit x86 and arm64 (the Raspberry Pi 5) builds for Ubuntu 22.04 and
+# Rebirth1000 for Linux: 64-bit x86 and arm64 (the Raspberry Pi 5) builds for Ubuntu 22.04 and
 # later, Raspberry Pi OS Bookworm, and other distributions
 # as new, as a beta - the app, the Mz950's disks beside it in disks/, and a read-me, in a
 # .tar.gz to unpack anywhere and run.
@@ -111,22 +111,22 @@ jobs:
 
       - name: Package, as a beta
         run: |
-          ver=$(sed -n "s/^project(MzDebirth VERSION \([0-9.]*\).*/\1/p" CMakeLists.txt)
-          pkg="MzDebirth-$ver-linux-${{ matrix.arch }}-beta"
+          ver=$(sed -n "s/^project(Rebirth1000 VERSION \([0-9.]*\).*/\1/p" CMakeLists.txt)
+          pkg="Rebirth1000-$ver-linux-${{ matrix.arch }}-beta"
           out="dist/$pkg"
           mkdir -p "$out/disks"
 
-          app=$(find build/MzDebirth_artefacts -type f -name MzDebirth -path "*Standalone*" | head -1)
-          test -n "$app" || { echo "::error::no MzDebirth binary was built"; exit 1; }
-          cp "$app" "$out/MzDebirth"
-          strip "$out/MzDebirth"
-          chmod +x "$out/MzDebirth"
+          app=$(find build/Rebirth1000_artefacts -type f -name Rebirth1000 -path "*Standalone*" | head -1)
+          test -n "$app" || { echo "::error::no Rebirth1000 binary was built"; exit 1; }
+          cp "$app" "$out/Rebirth1000"
+          strip "$out/Rebirth1000"
+          chmod +x "$out/Rebirth1000"
           cp ../Mz950/disks/*.hfe "$out/disks/"
           cp "installer/linux/READ ME FIRST.txt" LICENSE README.md "$out/"
-          cp Resources/icon-256.png "$out/MzDebirth.png"
+          cp Resources/icon-256.png "$out/Rebirth1000.png"
 
           # what it needs at run time, for the read-me's sake, and for the log
-          ldd "$out/MzDebirth" | sed 's/ (0x.*//'
+          ldd "$out/Rebirth1000" | sed 's/ (0x.*//'
 
           (cd dist && tar -czf "$pkg.tar.gz" "$pkg")
           echo "PKG=$pkg" >> "$GITHUB_ENV"
@@ -134,31 +134,31 @@ jobs:
 
       #
       # The same, as a .deb for Ubuntu, Debian and their kind: the app and its disks in
-      # /opt/MzDebirth, a `mzdebirth` command, and a menu entry. apt installs what it needs -
+      # /opt/Rebirth1000, a `rebirth1000` command, and a menu entry. apt installs what it needs -
       # libasound2 by either of its names, as Ubuntu 24.04 renamed it - and ALSA's PulseAudio
       # plugin with it, which WSL needs for sound; postinst points ALSA at it there, and only
       # there.
       #
       - name: Package as a .deb
         run: |
-          deb="mzdebirth_${VER}_${{ matrix.deb }}"
+          deb="rebirth1000_${VER}_${{ matrix.deb }}"
           root="dist/$deb"
-          mkdir -p "$root/DEBIAN" "$root/opt/MzDebirth" "$root/usr/bin" "$root/usr/share/applications" \
-                   "$root/usr/share/icons/hicolor/256x256/apps" "$root/usr/share/doc/mzdebirth"
+          mkdir -p "$root/DEBIAN" "$root/opt/Rebirth1000" "$root/usr/bin" "$root/usr/share/applications" \
+                   "$root/usr/share/icons/hicolor/256x256/apps" "$root/usr/share/doc/rebirth1000"
 
-          cp "dist/$PKG/MzDebirth" "$root/opt/MzDebirth/"
-          cp -r "dist/$PKG/disks" "$root/opt/MzDebirth/"
-          chmod 644 "$root/opt/MzDebirth/disks/"*
-          install -m 755 installer/linux/mzdebirth "$root/usr/bin/mzdebirth"
-          install -m 644 installer/linux/mzdebirth.desktop "$root/usr/share/applications/"
-          install -m 644 Resources/icon-256.png "$root/usr/share/icons/hicolor/256x256/apps/mzdebirth.png"
-          install -m 644 LICENSE "$root/usr/share/doc/mzdebirth/copyright"
-          install -m 644 README.md "$root/usr/share/doc/mzdebirth/"
+          cp "dist/$PKG/Rebirth1000" "$root/opt/Rebirth1000/"
+          cp -r "dist/$PKG/disks" "$root/opt/Rebirth1000/"
+          chmod 644 "$root/opt/Rebirth1000/disks/"*
+          install -m 755 installer/linux/rebirth1000 "$root/usr/bin/rebirth1000"
+          install -m 644 installer/linux/rebirth1000.desktop "$root/usr/share/applications/"
+          install -m 644 Resources/icon-256.png "$root/usr/share/icons/hicolor/256x256/apps/rebirth1000.png"
+          install -m 644 LICENSE "$root/usr/share/doc/rebirth1000/copyright"
+          install -m 644 README.md "$root/usr/share/doc/rebirth1000/"
           install -m 755 installer/linux/postinst installer/linux/postrm "$root/DEBIAN/"
 
           size=$(du -sk "$root" --exclude=DEBIAN | cut -f1)
           cat > "$root/DEBIAN/control" <<EOF
-          Package: mzdebirth
+          Package: rebirth1000
           Version: $VER
           Architecture: ${{ matrix.deb }}
           Maintainer: Simon Moscrop <simozzer@users.noreply.github.com>
@@ -167,7 +167,10 @@ jobs:
           Recommends: libasound2-plugins
           Section: sound
           Priority: optional
-          Homepage: https://github.com/simozzer/MzDebirth
+          Replaces: mzdebirth
+          Conflicts: mzdebirth
+          Provides: mzdebirth
+          Homepage: https://github.com/w33nie/Rebirth1000
           Description: rack of the Mz synths, in the spirit of ReBirth RB-338 (beta)
            Seven machines - Mz303, Mz101, Mz808, Mz909, Mz950, Mz7 and Mz106 - played from a step
            sequencer, with an Arrange window for whole songs, recording, automation and

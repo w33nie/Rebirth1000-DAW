@@ -215,7 +215,6 @@ private:
     MasterSection masterSection;
 
     // This version, and where to find the next: the project's page, between the tabs.
-    juce::HyperlinkButton projectLink;
 
     std::unique_ptr<juce::FileChooser> chooser;
     int seenLoads = -1;

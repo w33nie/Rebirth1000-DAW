@@ -2,7 +2,7 @@
   Mz950's disk generator (AkaiS950Synth), built with the .NET SDK so it runs on a Mac.
 
   On Windows the generator is built with the .NET Framework's csc, which a Mac does not have;
-  the Mac build of MzDebirth makes its disks with this instead. Same sources, same disks: all
+  the Mac build of Rebirth1000 makes its disks with this instead. Same sources, same disks: all
   twelve come out byte for byte the same as the Windows build's.
 
   Run as the Mac build runs it, in .github/workflows/mac.yml: SynthRoot is an Mz950 checkout,

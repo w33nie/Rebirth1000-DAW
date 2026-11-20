@@ -1,5 +1,5 @@
 #
-# MzDebirth - Created by Simon Moscrop
+# Rebirth1000 - based on MzDebirth, created by Simon Moscrop
 #
 # Build every release's downloads on GitHub and attach them to it, so a release never goes
 # out without its installer.
@@ -57,7 +57,7 @@ jobs:
 
       - name: The tag matches the version in CMakeLists.txt
         run: |
-          if ((Get-Content CMakeLists.txt -Raw) -notmatch "project\(MzDebirth VERSION ([0-9.]+)") { throw "no version in CMakeLists.txt" }
+          if ((Get-Content CMakeLists.txt -Raw) -notmatch "project\(Rebirth1000 VERSION ([0-9.]+)") { throw "no version in CMakeLists.txt" }
           if ("v$($Matches[1])" -ne $env:TAG) { throw "tag $env:TAG but CMakeLists.txt says $($Matches[1]) - bump the version before tagging" }
           "VERSION=$($Matches[1])" >> $env:GITHUB_ENV
 
@@ -79,7 +79,7 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          $files = "win64-Setup.exe", "win64.zip" | ForEach-Object { "dist/MzDebirth-$env:VERSION-$_" }
+          $files = "win64-Setup.exe", "win64.zip" | ForEach-Object { "dist/Rebirth1000-$env:VERSION-$_" }
           $headers = @{ Authorization = "Bearer $env:GH_TOKEN"; Accept = "application/vnd.github+json" }
           $api = "https://api.github.com/repos/$env:GITHUB_REPOSITORY"
 
@@ -92,7 +92,7 @@ jobs:
           if (-not $release) {
               $notes = "docs/releases/$env:TAG.md"
               if (Test-Path $notes) { $from = @("--notes-file", $notes) } else { $from = @("--generate-notes") }
-              gh release create $env:TAG @files --draft --title "MzDebirth $env:VERSION" @from
+              gh release create $env:TAG @files --draft --title "Rebirth1000 $env:VERSION" @from
               if ($LASTEXITCODE -ne 0) { throw "could not make a release for $env:TAG" }
               exit 0
           }

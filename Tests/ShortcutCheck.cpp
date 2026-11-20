@@ -21,7 +21,7 @@ int main()
     using K = juce::KeyPress;
     using A = Action;
     const auto directory = juce::File::getSpecialLocation(juce::File::tempDirectory)
-                               .getNonexistentChildFile("MzDebirth-shortcut-test", "", false);
+                               .getNonexistentChildFile("Rebirth1000-shortcut-test", "", false);
     const auto file = directory.getChildFile("keys.xml");
     Map map(file);
     check(map.find(K(K::spaceKey), Rack) == A::TogglePlay, "Space toggles transport in Rack");
@@ -484,7 +484,7 @@ int main()
     check(! channel.liveWanted, "Selecting same live pattern hands back to song");
     // Only the uniquely created test directory is removed; real settings are untouched.
     if (directory.isAChildOf(juce::File::getSpecialLocation(juce::File::tempDirectory))
-        && directory.getFileName().startsWith("MzDebirth-shortcut-test")) directory.deleteRecursively();
+        && directory.getFileName().startsWith("Rebirth1000-shortcut-test")) directory.deleteRecursively();
     std::cout << (failures == 0 ? "All shortcut checks passed\n" : "Shortcut checks failed\n");
     return failures == 0 ? 0 : 1;
 }
