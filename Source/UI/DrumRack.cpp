@@ -27,6 +27,7 @@ DrumRack::DrumRack(Track<DrumPattern>& t, Channel& c, std::function<bool()> p,
     : track(t), playing(p), theme(th), palette(std::move(pal)),
       patterns(t, c, p), voiceList(std::move(list)), strip(c, th.name.toUpperCase())
 {
+    patterns.setTrackName(th.name);
     const int pads = (int) voiceList.size() + 1;
     for (int pad = 0; pad < pads; ++pad)
     {

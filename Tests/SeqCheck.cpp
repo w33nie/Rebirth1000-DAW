@@ -142,6 +142,15 @@ void patternChains()
 {
     std::printf("\npattern chains\n");
 
+    Track<DrumPattern> clicked, otherClicked;
+    clicked.appendChainPattern(0);
+    clicked.appendChainPattern(2);
+    clicked.appendChainPattern(1);
+    clicked.appendChainPattern(2);
+    check(clicked.chain() == std::vector<int>({ 0, 2, 1, 2 }),
+          "direct pattern clicks append in order and retain repeated entries");
+    check(otherClicked.chain().empty(), "direct chain editing remains specific to its instrument");
+
     Track<DrumPattern> track;
     track.patterns[0].length = 2;
     track.patterns[1].length = 3;

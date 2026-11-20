@@ -462,25 +462,19 @@ namespace
     class ChainEditor final : public juce::Component, private juce::ListBoxModel, private juce::Timer
     {
     public:
-        ChainEditor(debirth::TrackBase& t, std::function<void()> changed) : track(t), onChange(std::move(changed))
+        ChainEditor(debirth::TrackBase& t, juce::String name, std::function<void()> changed,
+                    std::function<void()> closeEditor)
+            : track(t), trackName(std::move(name)), onChange(std::move(changed)), onClose(std::move(closeEditor))
         {
             list.setModel(this);
             list.setRowHeight(24);
             list.setColour(juce::ListBox::backgroundColourId, colours::rail.darker(0.25f));
             addAndMakeVisible(list);
 
-            add.setTooltip("Append the pattern selected on the rack to this chain. The same pattern may be added repeatedly.");
             remove.setTooltip("Remove the selected chain entry.");
             up.setTooltip("Move the selected chain entry earlier.");
             down.setTooltip("Move the selected chain entry later.");
             clear.setTooltip("Clear this pattern chain.");
-            add.onPress = [this]
-            {
-                auto entries = track.chain();
-                if ((int) entries.size() >= debirth::TrackBase::maxChain) return;
-                entries.push_back(track.selected.load());
-                change(entries, (int) entries.size() - 1);
-            };
             remove.onPress = [this]
             {
                 auto entries = track.chain();
@@ -498,13 +492,23 @@ namespace
                 refresh();
                 if (onChange) onChange();
             };
-            for (auto* button : { &add, &remove, &up, &down, &clear })
+            close.setShowsLed(false);
+            close.setTooltip("Close the pattern-chain editor. The chain is kept.");
+            close.onPress = [this] { if (onClose) onClose(); };
+            for (auto* button : { &remove, &up, &down, &clear, &close })
             {
                 button->setShowsLed(false);
                 addAndMakeVisible(*button);
             }
             refresh();
             startTimerHz(20);
+        }
+
+        void refreshFromTrack()
+        {
+            selected = (int) track.chain().size() - 1;
+            refresh();
+            if (selected >= 0) list.scrollToEnsureRowIsOnscreen(selected);
         }
 
         int getNumRows() override { return (int) track.chain().size(); }
@@ -531,12 +535,11 @@ namespace
         void resized() override
         {
             auto r = getLocalBounds().reduced(8);
-            r.removeFromTop(22);
+            auto header = r.removeFromTop(22);
+            close.setBounds(header.removeFromRight(28));
             list.setBounds(r.removeFromTop(190));
             r.removeFromTop(6);
             auto row = r.removeFromTop(24);
-            add.setBounds(row.removeFromLeft(86));
-            row.removeFromLeft(4);
             remove.setBounds(row.removeFromLeft(68));
             row.removeFromLeft(4);
             up.setBounds(row.removeFromLeft(34));
@@ -551,7 +554,7 @@ namespace
             g.fillAll(colours::mixer);
             g.setColour(colours::light);
             g.setFont(fonts::bold(12.0f));
-            g.drawText("PATTERN CHAIN", getLocalBounds().reduced(8).removeFromTop(20), juce::Justification::centredLeft);
+            g.drawText("EDIT CHAIN — " + trackName, getLocalBounds().reduced(8).removeFromTop(20), juce::Justification::centredLeft);
         }
 
     private:
@@ -582,9 +585,11 @@ namespace
         }
 
         debirth::TrackBase& track;
+        juce::String trackName;
         std::function<void()> onChange;
+        std::function<void()> onClose;
         juce::ListBox list;
-        Pad add { "+ SELECTED" }, remove { "REMOVE" }, up { "UP" }, down { "DOWN" }, clear { "CLEAR" };
+        Pad remove { "REMOVE" }, up { "UP" }, down { "DOWN" }, clear { "CLEAR" }, close { "X" };
         int selected = -1;
     };
 
@@ -733,6 +738,8 @@ namespace
     };
 }
 
+PatternPanel* PatternPanel::activeChainEditor = nullptr;
+
 PatternPanel::PatternPanel(debirth::TrackBase& t, debirth::Channel& c, std::function<bool()> p)
     : track(t), channel(c), playing(std::move(p))
 {
@@ -744,6 +751,7 @@ PatternPanel::PatternPanel(debirth::TrackBase& t, debirth::Channel& c, std::func
         numbers[i].onPress = [this, i]
         {
             chooseNumber(track, channel, playing(), songPlaying && songPlaying(), i);
+            if (activeChainEditor == this) appendSelectedToChain();
             if (onChange) onChange();
         };
         addAndMakeVisible(numbers[i]);
@@ -808,11 +816,16 @@ PatternPanel::PatternPanel(debirth::TrackBase& t, debirth::Channel& c, std::func
     addAndMakeVisible(*steps);
 }
 
-void PatternPanel::enableAcidGenerator(ScaleBinding scale, int rootPitch, juce::String trackName)
+PatternPanel::~PatternPanel()
+{
+    closeChainEditor();
+}
+
+void PatternPanel::enableAcidGenerator(ScaleBinding scale, int rootPitch, juce::String generatorName)
 {
     acidScale = std::make_unique<ScaleBinding>(std::move(scale));
     acidRootPitch = rootPitch;
-    acidTrackName = std::move(trackName);
+    acidTrackName = std::move(generatorName);
     acidGen.setVisible(true);
     resized();
 }
@@ -828,9 +841,56 @@ void PatternPanel::openAcidGenerator()
 
 void PatternPanel::openChainEditor()
 {
-    auto editor = std::make_unique<ChainEditor>(track, [this] { if (onChange) onChange(); });
+    if (activeChainEditor == this)
+    {
+        closeChainEditor();
+        return;
+    }
+    closeOpenChainEditor();
+
+    auto* top = getTopLevelComponent();
+    if (top == nullptr) return;
+    juce::Component::SafePointer<PatternPanel> safe(this);
+    auto editor = std::make_unique<ChainEditor>(track, trackName,
+                                                [safe] { if (safe != nullptr && safe->onChange) safe->onChange(); },
+                                                [safe]
+                                                {
+                                                    juce::MessageManager::callAsync([safe]
+                                                    {
+                                                        if (safe != nullptr) safe->closeChainEditor();
+                                                    });
+                                                });
     editor->setSize(270, 290);
-    juce::CallOutBox::launchAsynchronously(std::move(editor), editChain.getScreenBounds(), nullptr);
+    const auto anchor = top->getLocalArea(nullptr, editChain.getScreenBounds());
+    int x = juce::jlimit(4, juce::jmax(4, top->getWidth() - editor->getWidth() - 4), anchor.getRight() + 6);
+    int y = juce::jlimit(4, juce::jmax(4, top->getHeight() - editor->getHeight() - 4), anchor.getY());
+    editor->setTopLeftPosition(x, y);
+    top->addAndMakeVisible(*editor);
+    editor->toFront(false);
+    chainEditor = std::move(editor);
+    activeChainEditor = this;
+}
+
+void PatternPanel::closeChainEditor()
+{
+    if (activeChainEditor == this) activeChainEditor = nullptr;
+    chainEditor.reset();
+}
+
+void PatternPanel::closeOpenChainEditor()
+{
+    if (activeChainEditor != nullptr) activeChainEditor->closeChainEditor();
+}
+
+bool PatternPanel::isChainEditorOpen() const
+{
+    return activeChainEditor == this && chainEditor != nullptr;
+}
+
+void PatternPanel::appendSelectedToChain()
+{
+    if (! track.appendChainPattern(track.selected.load())) return;
+    if (auto* editor = dynamic_cast<ChainEditor*>(chainEditor.get())) editor->refreshFromTrack();
 }
 
 //

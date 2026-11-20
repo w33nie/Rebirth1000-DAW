@@ -261,6 +261,7 @@ MonoRack::MonoRack(Track<BassPattern>& track, Channel& c, std::function<bool()> 
       patterns(track, c, p), roll(track, hasAccent, rootNote, scale), scaleLock(scale), strip(c, t.name.toUpperCase())
 {
     addAndMakeVisible(patterns);
+    patterns.setTrackName(t.name);
     patterns.enableAcidGenerator(scale, rootNote, t.name);
     patterns.onChange = [this] { roll.repaint(); };
     fold.setInk(t.ink);

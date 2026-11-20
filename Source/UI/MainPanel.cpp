@@ -659,7 +659,7 @@ MainPanel::MainPanel(DebirthProcessor& p)
                 safe->showMachine(slot);   // there it is
             });
     };
-    rack.onMachinesChanged = [this] { resized(); arrangeView.refresh(); };
+    rack.onMachinesChanged = [this] { PatternPanel::closeOpenChainEditor(); resized(); arrangeView.refresh(); };
     transport.onLoad = [this] { loadFile(); };
     processor.onCloseRequested = [this] (std::function<void(bool)> quit) { askToSave(std::move(quit)); };
     transport.onSave = [this] { saveFile(); };
@@ -724,6 +724,7 @@ void MainPanel::showView(int v)
     const auto view = (DebirthProcessor::View) v;
     processor.view = view;
     const bool arranging = view == DebirthProcessor::View::Arrange;
+    if (arranging) PatternPanel::closeOpenChainEditor();
     viewport.setVisible(! arranging);
     arrangeView.setVisible(arranging);
     songPosition.setVisible(! arranging);   // the Arrange window has its own
@@ -743,6 +744,7 @@ void MainPanel::showMachine(int machine)
 
 MainPanel::~MainPanel()
 {
+    PatternPanel::closeOpenChainEditor();
     processor.onCloseRequested = nullptr;
     MixerStrip::isMidi = nullptr;
     MixerStrip::pickMidi = nullptr;
@@ -794,6 +796,7 @@ void MainPanel::timerCallback()
 
 void MainPanel::refresh()
 {
+    PatternPanel::closeOpenChainEditor();
     transport.refresh();
     masterSection.refresh();
     effects.refresh();

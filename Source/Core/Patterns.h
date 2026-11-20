@@ -187,6 +187,15 @@ struct TrackBase
         chainRevision.fetch_add(1, std::memory_order_release);
     }
 
+    bool appendChainPattern(int pattern)
+    {
+        auto entries = chain();
+        if ((int) entries.size() >= maxChain) return false;
+        entries.push_back(std::clamp(pattern, 0, patternsPerTrack - 1));
+        setChain(entries);
+        return true;
+    }
+
     void enableChain(bool enabled)
     {
         chainEnabled.store(enabled, std::memory_order_release);
