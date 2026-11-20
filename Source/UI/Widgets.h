@@ -232,6 +232,7 @@ public:
     //
     static constexpr int height = 212, compactHeight = 124;
     void setCompact(bool);
+    void enableAcidGenerator(ScaleBinding, int rootPitch, juce::String trackName);
 
     // Shared by the pads and keyboard commands, including live song takeover.
     static void chooseNumber(debirth::TrackBase&, debirth::Channel&, bool playing, bool songPlaying, int number);
@@ -257,7 +258,7 @@ private:
 
     Pad numbers[debirth::patternsPerBank];
     Pad bankPads[debirth::banks];
-    Pad chain { "CHAIN" }, editChain { "EDIT" };
+    Pad acidGen { "ACID GEN" }, chain { "CHAIN" }, editChain { "EDIT" };
     Pad shuffle { "SHUFFLE" }, stop { "STOP" };
     Pad copy { "COPY" }, paste { "PASTE" }, clear { "CLEAR" };
     std::unique_ptr<LedNumber> steps;
@@ -266,6 +267,10 @@ private:
     void copyOut();
     void pasteIn();
     void openChainEditor();
+    void openAcidGenerator();
+    std::unique_ptr<ScaleBinding> acidScale;
+    int acidRootPitch = 36;
+    juce::String acidTrackName;
 
 public:
     // a mono synth's pitch for a step's note 0 at octave 0, so a line keeps its pitches when

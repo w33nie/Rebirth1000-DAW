@@ -10,6 +10,7 @@
 //
 
 #include "Core/DemoSong.h"
+#include "Core/AcidGenerator.h"
 #include "Core/Grooves.h"
 #include "Core/Bounce.h"
 #include "Core/Rack.h"
@@ -183,6 +184,52 @@ void patternChains()
     track.setChain({ -1, patternsPerTrack, 2 });
     check(track.chain() == std::vector<int>({ 0, patternsPerTrack - 1, 2 }),
           "invalid pattern references are clamped safely");
+}
+
+void acidGenerator()
+{
+    std::printf("\nacid generator\n");
+    AcidSettings s; s.seed = 0x12345678; s.type = 55; s.density = 55;
+    const auto a = generateAcid(s, 16, 0, ScaleType::Major, false);
+    const auto again = generateAcid(s, 16, 0, ScaleType::Major, false);
+    check(a == again, "the same family, settings and variations reproduce exactly");
+    s.seed++;
+    check(generateAcid(s, 16, 0, ScaleType::Major, false) != a, "a new family seed produces a new idea");
+    s.seed = 0x12345678; s.type = 5;
+    const auto wild = generateAcid(s, 16, 0, ScaleType::Major, false);
+    s.type = 95;
+    check(generateAcid(s, 16, 0, ScaleType::Major, false) != wild,
+          "TYPE changes motif selection and melodic development, not merely the seed");
+
+    s.seed = 99; s.density = 5; const auto sparse = generateAcid(s, 16, 0, ScaleType::Major, false);
+    s.density = 95; const auto dense = generateAcid(s, 16, 0, ScaleType::Major, false);
+    check(dense.size() > sparse.size(), "density increases phrase activity without invalid notes");
+    bool valid = true;
+    for (const auto& n : dense) valid &= n.step >= 0 && n.step < 16 && n.pitch >= 0 && n.pitch < 128
+                                      && n.velocity >= 1 && n.velocity <= 127 && n.gate >= 1;
+    check(valid, "generated timing, pitches, velocities and gates stay valid");
+
+    s.density = 70; s.seed = 42; s.melody = 7; s.rhythm = 12;
+    const auto variation = generateAcid(s, 16, 6, ScaleType::Dorian, true);
+    bool inScale = true;
+    for (const auto& n : variation) inScale &= scaleContains(6, ScaleType::Dorian, n.pitch);
+    check(inScale, "Scale Lock confines every generated pitch to the master root and scale");
+    const auto chromatic = generateAcid(s, 16, 6, ScaleType::Dorian, false);
+    bool hasOutside = false;
+    for (const auto& n : chromatic) hasOutside |= ! scaleContains(6, ScaleType::Dorian, n.pitch);
+    check(hasOutside, "with Scale Lock off, acid chromatic movement remains available");
+
+    AcidSettings shifted = s; shifted.transpose = 12;
+    const auto base = generateAcid(s, 16, 0, ScaleType::Major, false);
+    const auto up = generateAcid(shifted, 16, 0, ScaleType::Major, false);
+    bool octave = base.size() == up.size();
+    for (size_t i = 0; i < base.size() && i < up.size(); ++i) octave &= up[i].pitch == base[i].pitch + 12;
+    check(octave, "transpose preserves the generated interval and rhythm structure");
+
+    AcidSettings locked = s; locked.pitchLock = locked.rhythmLock = locked.accentLock = locked.gateLock = true;
+    locked.seed += 1000;
+    check(generateAcid(locked, 16, 0, ScaleType::Major, false, base) == base,
+          "all four locks preserve the editable pattern through regeneration");
 }
 
 // A track for each machine: a song with two for one machine, and none for another, comes out
@@ -2415,6 +2462,7 @@ int main()
     grooves();
     effects();
     patternChains();
+    acidGenerator();
     timing();
     nudging();
     bassLine();

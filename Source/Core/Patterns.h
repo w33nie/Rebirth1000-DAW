@@ -3,6 +3,8 @@
 
 #pragma once
 
+#include "AcidGenerator.h"
+
 #include <atomic>
 #include <algorithm>
 #include <cstdint>
@@ -154,6 +156,7 @@ struct TrackBase
     std::atomic<int>  current  { 0 };     // the one playing
     std::atomic<int>  position { -1 };    // the step playing, for the lights; -1 stopped
     std::atomic<bool> shuffle  { true };  // whether this machine follows the shuffle
+    AcidSettings acid;                    // message-thread generator state; notes remain authoritative
 
     // A chain is edited on the message thread and consumed on the audio thread. Its fixed
     // atomic storage keeps pattern boundaries allocation- and lock-free. Writing length last

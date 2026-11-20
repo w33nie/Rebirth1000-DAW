@@ -361,6 +361,10 @@ int main()
     processor->setTrackSoloed(debirth::Rack::M303, true);
     processor->rack.track(debirth::Rack::M808).setChain({ 0, 1, 0, 3 });
     processor->rack.track(debirth::Rack::M808).enableChain(true);
+    auto& acid = processor->rack.track(debirth::Rack::M303).acid;
+    acid.seed = 987654321; acid.type = 73; acid.density = 81; acid.melody = 14; acid.rhythm = 9;
+    acid.rate = 1; acid.gate = 66; acid.accent = 77; acid.slide = 48; acid.octaves = 3; acid.transpose = -7;
+    acid.pitchLock = true; acid.gateLock = true;
     const auto savedRack = processor->save();
     auto loaded = std::make_unique<DebirthProcessor>();
     loaded->load(savedRack);
@@ -372,6 +376,13 @@ int main()
     check(loaded->rack.track(debirth::Rack::M808).chainEnabled.load()
           && loaded->rack.track(debirth::Rack::M808).chain() == std::vector<int>({ 0, 1, 0, 3 }),
           "Pattern chains, including repeated entries, survive project save and load");
+    const auto& loadedAcid = loaded->rack.track(debirth::Rack::M303).acid;
+    check(loadedAcid.seed == acid.seed && loadedAcid.type == 73 && loadedAcid.density == 81
+          && loadedAcid.melody == 14 && loadedAcid.rhythm == 9 && loadedAcid.rate == 1
+          && loadedAcid.gate == 66 && loadedAcid.accent == 77 && loadedAcid.slide == 48
+          && loadedAcid.octaves == 3 && loadedAcid.transpose == -7
+          && loadedAcid.pitchLock && loadedAcid.gateLock && ! loadedAcid.rhythmLock,
+          "Acid generator settings persist independently with the track");
     check(loaded->masterRoot() == 6 && loaded->masterScale() == debirth::ScaleType::Dorian
           && loaded->trackScaleLocked(debirth::Rack::M303)
           && ! loaded->trackScaleLocked(debirth::Rack::M101),

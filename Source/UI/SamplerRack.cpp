@@ -254,6 +254,7 @@ SamplerRack::SamplerRack(Mz950& s, Channel& c, std::function<bool()> p, const Th
       scaleLock(scale), strip(c, t.name.toUpperCase())
 {
     addAndMakeVisible(patterns);
+    patterns.enableAcidGenerator(scale, 36, t.name);
     patterns.onChange = [this] { roll.repaint(); };
 
     loadDisk.setShowsLed(false);

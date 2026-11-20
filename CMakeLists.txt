@@ -61,6 +61,7 @@ add_subdirectory("${JUCE_PATH}" JUCE)
 set(MZ950_ENGINE "${MZ950_PATH}/Plugin/Source/S950")
 
 set(CORE_SOURCES
+    Source/Core/AcidGenerator.cpp
     Source/Core/Bounce.cpp
     Source/Core/DemoSong.cpp
     Source/Core/Effects.cpp

@@ -587,6 +587,150 @@ namespace
         Pad add { "+ SELECTED" }, remove { "REMOVE" }, up { "UP" }, down { "DOWN" }, clear { "CLEAR" };
         int selected = -1;
     };
+
+    std::vector<debirth::AcidNote> readAcidNotes(debirth::TrackBase& track, int root)
+    {
+        using namespace debirth;
+        std::vector<AcidNote> notes;
+        const int index = track.selected.load();
+        if (auto* mono = dynamic_cast<Track<BassPattern>*>(&track))
+        {
+            auto& p = mono->patterns[index];
+            for (int step = 0; step < p.len(); ++step)
+            {
+                const auto s = p.get(step);
+                if (s.gate) notes.push_back({ step, s.midiNote(root), s.accent ? 127 : 100, s.slide ? 105 : 50, s.slide });
+            }
+        }
+        else if (auto* poly = dynamic_cast<Track<NotePattern>*>(&track))
+        {
+            auto& p = poly->patterns[index];
+            for (int step = 0; step < p.len(); ++step)
+                for (int pitch = 0; pitch < NotePattern::notes; ++pitch)
+                    if (p.get(pitch, step)) notes.push_back({ step, pitch, p.get(NotePattern::accentRow, step) ? 127 : 100,
+                                                             p.get(NotePattern::tieRow, step) ? 100 : 50,
+                                                             p.get(NotePattern::tieRow, step) });
+        }
+        return notes;
+    }
+
+    void writeAcidNotes(debirth::TrackBase& track, int root, const std::vector<debirth::AcidNote>& notes)
+    {
+        using namespace debirth;
+        const int index = track.selected.load();
+        if (auto* mono = dynamic_cast<Track<BassPattern>*>(&track))
+        {
+            auto& p = mono->patterns[index];
+            const int length = p.len();
+            p.clear(); p.length = length;
+            for (const auto& n : notes)
+            {
+                int relative = n.pitch - root;
+                while (relative < -12) relative += 12;
+                while (relative > 24) relative -= 12;
+                BassStep s;
+                s.gate = true; s.note = relative;
+                if (relative < 0) { s.octave = -1; s.note += 12; }
+                else if (relative > 12) { s.octave = 1; s.note -= 12; }
+                s.accent = n.velocity >= 112; s.slide = n.slide;
+                if (n.step >= 0 && n.step < length) p.set(n.step, s);
+            }
+        }
+        else if (auto* poly = dynamic_cast<Track<NotePattern>*>(&track))
+        {
+            auto& p = poly->patterns[index];
+            const int length = p.len();
+            p.clear(); p.length = length;
+            for (const auto& n : notes)
+            {
+                if (n.step < 0 || n.step >= length || n.pitch < 0 || n.pitch >= NotePattern::notes) continue;
+                p.set(n.pitch, n.step, true);
+                if (n.velocity >= 112) p.set(NotePattern::accentRow, n.step, true);
+                if (n.slide && n.step + 1 < length) p.set(NotePattern::tieRow, n.step + 1, true);
+            }
+        }
+    }
+
+    class AcidPanel final : public juce::Component
+    {
+    public:
+        AcidPanel(debirth::TrackBase& t, ScaleBinding b, int rootPitch, juce::String name,
+                  std::function<void()> changed)
+            : track(t), scale(std::move(b)), root(rootPitch), trackName(std::move(name)), onChange(std::move(changed))
+        {
+            generate.setShowsLed(false); generate.setLedColour(colours::stepOrange);
+            generate.onPress = [this] { track.acid.seed = juce::Random::getSystemRandom().nextInt(); apply(); };
+            addAndMakeVisible(generate);
+
+            const char* names[] = { "TYPE", "DENSITY", "MELODY", "RHYTHM", "GATE", "ACCENT", "SLIDE", "TRANSPOSE" };
+            const int mins[] = { 0, 0, 1, 1, 0, 0, 0, -24 };
+            const int maxs[] = { 100, 100, 16, 16, 100, 100, 100, 24 };
+            const int values[] = { track.acid.type, track.acid.density, track.acid.melody, track.acid.rhythm,
+                                   track.acid.gate, track.acid.accent, track.acid.slide, track.acid.transpose };
+            for (int i = 0; i < 8; ++i)
+            {
+                labels[i].setText(names[i], juce::dontSendNotification); labels[i].setColour(juce::Label::textColourId, colours::light);
+                sliders[i].setSliderStyle(juce::Slider::LinearHorizontal);
+                sliders[i].setTextBoxStyle(juce::Slider::TextBoxRight, false, 44, 18);
+                sliders[i].setRange(mins[i], maxs[i], 1); sliders[i].setValue(values[i], juce::dontSendNotification);
+                sliders[i].onDragEnd = [this, i] { setValue(i, (int) sliders[i].getValue()); apply(); };
+                addAndMakeVisible(labels[i]); addAndMakeVisible(sliders[i]);
+            }
+            rate.addItemList({ "1/4", "1/8", "1/16", "1/32" }, 1); rate.setSelectedItemIndex(track.acid.rate);
+            rate.onChange = [this] { track.acid.rate = rate.getSelectedItemIndex(); apply(); };
+            octaves.addItemList({ "1 octave", "2 octaves", "3 octaves" }, 1); octaves.setSelectedItemIndex(track.acid.octaves - 1);
+            octaves.onChange = [this] { track.acid.octaves = octaves.getSelectedItemIndex() + 1; apply(); };
+            addAndMakeVisible(rate); addAndMakeVisible(octaves);
+
+            Pad* locks[] = { &pitchLock, &rhythmLock, &accentLock, &gateLock };
+            const bool state[] = { track.acid.pitchLock, track.acid.rhythmLock, track.acid.accentLock, track.acid.gateLock };
+            for (int i = 0; i < 4; ++i)
+            {
+                locks[i]->setLedColour(colours::stepYellow); locks[i]->setLit(state[i]);
+                addAndMakeVisible(*locks[i]);
+            }
+            pitchLock.onPress = [this] { track.acid.pitchLock = ! track.acid.pitchLock; pitchLock.setLit(track.acid.pitchLock); };
+            rhythmLock.onPress = [this] { track.acid.rhythmLock = ! track.acid.rhythmLock; rhythmLock.setLit(track.acid.rhythmLock); };
+            accentLock.onPress = [this] { track.acid.accentLock = ! track.acid.accentLock; accentLock.setLit(track.acid.accentLock); };
+            gateLock.onPress = [this] { track.acid.gateLock = ! track.acid.gateLock; gateLock.setLit(track.acid.gateLock); };
+        }
+
+        void resized() override
+        {
+            auto r = getLocalBounds().reduced(10); r.removeFromTop(24);
+            generate.setBounds(r.removeFromTop(30)); r.removeFromTop(6);
+            for (int i = 0; i < 8; ++i) { auto row = r.removeFromTop(25); labels[i].setBounds(row.removeFromLeft(82)); sliders[i].setBounds(row); }
+            r.removeFromTop(5); auto boxes = r.removeFromTop(26); rate.setBounds(boxes.removeFromLeft(120)); boxes.removeFromLeft(8); octaves.setBounds(boxes);
+            r.removeFromTop(8); auto locks = r.removeFromTop(25); const int w = locks.getWidth() / 4;
+            for (auto* b : { &pitchLock, &rhythmLock, &accentLock, &gateLock }) b->setBounds(locks.removeFromLeft(w).reduced(2, 0));
+        }
+        void paint(juce::Graphics& g) override
+        {
+            g.fillAll(colours::mixer); g.setColour(colours::light); g.setFont(fonts::bold(13));
+            g.drawText("ACID GEN — " + trackName, getLocalBounds().reduced(10).removeFromTop(22), juce::Justification::centredLeft);
+        }
+
+    private:
+        void setValue(int i, int value)
+        {
+            int* values[] = { &track.acid.type, &track.acid.density, &track.acid.melody, &track.acid.rhythm,
+                              &track.acid.gate, &track.acid.accent, &track.acid.slide, &track.acid.transpose };
+            *values[i] = value;
+        }
+        void apply()
+        {
+            auto current = readAcidNotes(track, root);
+            const auto notes = debirth::generateAcid(track.acid, track.pattern(track.selected.load()).len(),
+                                                     scale.root ? scale.root() : 0,
+                                                     scale.scale ? scale.scale() : debirth::ScaleType::Major,
+                                                     scale.isLocked(), current);
+            writeAcidNotes(track, root, notes);
+            if (onChange) onChange();
+        }
+        debirth::TrackBase& track; ScaleBinding scale; int root; juce::String trackName; std::function<void()> onChange;
+        Pad generate { "GENERATE" }, pitchLock { "PITCH" }, rhythmLock { "RHYTHM" }, accentLock { "ACCENT" }, gateLock { "GATE" };
+        juce::Slider sliders[8]; juce::Label labels[8]; juce::ComboBox rate, octaves;
+    };
 }
 
 PatternPanel::PatternPanel(debirth::TrackBase& t, debirth::Channel& c, std::function<bool()> p)
@@ -627,6 +771,11 @@ PatternPanel::PatternPanel(debirth::TrackBase& t, debirth::Channel& c, std::func
     addAndMakeVisible(chain);
     addAndMakeVisible(editChain);
 
+    acidGen.setShowsLed(false);
+    acidGen.setTooltip("Generate an editable acid sequence in this machine's selected pattern.");
+    acidGen.onPress = [this] { openAcidGenerator(); };
+    addChildComponent(acidGen);
+
     shuffle.setTooltip("Whether this machine swings with the SHUFFLE knob in the transport.");
     shuffle.onPress = [this] { track.shuffle = ! track.shuffle.load(); };
     addAndMakeVisible(shuffle);
@@ -657,6 +806,24 @@ PatternPanel::PatternPanel(debirth::TrackBase& t, debirth::Channel& c, std::func
     steps->setTooltip("How many steps this pattern has. Drag up or down; double-click for 16.");
     steps->setWheelEnabled(false);
     addAndMakeVisible(*steps);
+}
+
+void PatternPanel::enableAcidGenerator(ScaleBinding scale, int rootPitch, juce::String trackName)
+{
+    acidScale = std::make_unique<ScaleBinding>(std::move(scale));
+    acidRootPitch = rootPitch;
+    acidTrackName = std::move(trackName);
+    acidGen.setVisible(true);
+    resized();
+}
+
+void PatternPanel::openAcidGenerator()
+{
+    if (! acidScale) return;
+    auto panel = std::make_unique<AcidPanel>(track, *acidScale, acidRootPitch, acidTrackName,
+                                             [this] { if (onChange) onChange(); });
+    panel->setSize(390, 350);
+    juce::CallOutBox::launchAsynchronously(std::move(panel), acidGen.getScreenBounds(), nullptr);
 }
 
 void PatternPanel::openChainEditor()
@@ -901,6 +1068,11 @@ void PatternPanel::resized()
         line = r.removeFromTop(20);
         steps->setBounds(line.removeFromLeft(40));
         line.removeFromLeft(4);
+        if (acidScale)
+        {
+            acidGen.setBounds(line.removeFromLeft(52));
+            line.removeFromLeft(2);
+        }
         const int e = line.getWidth() / 3;
         copy.setBounds(line.removeFromLeft(e));
         paste.setBounds(line.removeFromLeft(e));
@@ -921,6 +1093,7 @@ void PatternPanel::resized()
 
     auto r = getLocalBounds().reduced(8);
     auto title = r.removeFromTop(16);
+    if (acidScale) acidGen.setBounds(title.removeFromLeft(62).expanded(0, 2));
     editChain.setBounds(title.removeFromRight(38).expanded(0, 2));
     title.removeFromRight(4);
     chain.setBounds(title.removeFromRight(58).expanded(0, 2));

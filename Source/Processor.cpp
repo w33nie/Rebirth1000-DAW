@@ -567,6 +567,15 @@ namespace
         juce::StringArray chain;
         for (const int pattern : tr.chain()) chain.add(juce::String(pattern));
         t.setProperty("chain", chain.joinIntoString(" "), nullptr);
+        const auto& a = tr.acid;
+        t.setProperty("acidSeed", (juce::int64) a.seed, nullptr);
+        t.setProperty("acidType", a.type, nullptr); t.setProperty("acidDensity", a.density, nullptr);
+        t.setProperty("acidMelody", a.melody, nullptr); t.setProperty("acidRhythm", a.rhythm, nullptr);
+        t.setProperty("acidRate", a.rate, nullptr); t.setProperty("acidGate", a.gate, nullptr);
+        t.setProperty("acidAccent", a.accent, nullptr); t.setProperty("acidSlide", a.slide, nullptr);
+        t.setProperty("acidOctaves", a.octaves, nullptr); t.setProperty("acidTranspose", a.transpose, nullptr);
+        int locks = (a.pitchLock ? 1 : 0) | (a.rhythmLock ? 2 : 0) | (a.accentLock ? 4 : 0) | (a.gateLock ? 8 : 0);
+        t.setProperty("acidLocks", locks, nullptr);
 
         for (int i = 0; i < patternsPerTrack; ++i)
         {
@@ -593,6 +602,21 @@ namespace
         }
         tr.setChain(chain);
         tr.enableChain((bool) t.getProperty("chainEnabled", false) && ! chain.empty());
+        auto& a = tr.acid;
+        a.seed = (uint32_t) (juce::int64) t.getProperty("acidSeed", 1);
+        a.type = juce::jlimit(0, 100, (int) t.getProperty("acidType", 55));
+        a.density = juce::jlimit(0, 100, (int) t.getProperty("acidDensity", 58));
+        a.melody = juce::jlimit(1, 16, (int) t.getProperty("acidMelody", 1));
+        a.rhythm = juce::jlimit(1, 16, (int) t.getProperty("acidRhythm", 1));
+        a.rate = juce::jlimit(0, 3, (int) t.getProperty("acidRate", 2));
+        a.gate = juce::jlimit(0, 100, (int) t.getProperty("acidGate", 55));
+        a.accent = juce::jlimit(0, 100, (int) t.getProperty("acidAccent", 55));
+        a.slide = juce::jlimit(0, 100, (int) t.getProperty("acidSlide", 35));
+        a.octaves = juce::jlimit(1, 3, (int) t.getProperty("acidOctaves", 2));
+        a.transpose = juce::jlimit(-24, 24, (int) t.getProperty("acidTranspose", 0));
+        const int locks = (int) t.getProperty("acidLocks", 0);
+        a.pitchLock = (locks & 1) != 0; a.rhythmLock = (locks & 2) != 0;
+        a.accentLock = (locks & 4) != 0; a.gateLock = (locks & 8) != 0;
 
         for (const auto& pt : t)
         {
@@ -1041,6 +1065,7 @@ void DebirthProcessor::startAfresh(Fresh fresh)
         t.shuffle = true;
         t.enableChain(false);
         t.setChain({});
+        t.acid = {};
 
         rack.channel[m].level = 0.7f;
         rack.channel[m].pan = 0.0f;

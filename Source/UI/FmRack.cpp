@@ -25,6 +25,7 @@ FmRack::FmRack(Mz7& f, Channel& c, std::function<bool()> p, const Theme& t, Scal
       scaleLock(scale), strip(c, t.name.toUpperCase())
 {
     addAndMakeVisible(patterns);
+    patterns.enableAcidGenerator(scale, 36, t.name);
     patterns.onChange = [this] { roll.repaint(); };
 
     styleBox(bankBox);
