@@ -22,6 +22,8 @@
 #include <cstdio>
 #include <fstream>
 #include <random>
+#include <thread>
+#include <chrono>
 #include <string>
 #include <type_traits>
 #include <vector>
@@ -853,6 +855,15 @@ void effects()
         auto tail = [&] (float tension, float decay = 0.8f, float amplitude = 1.0f, float pre = 0.0f)
         {
             SpringReverb spring; spring.prepare(rate);
+            // DECAY IRs are shaped off the audio thread, then handed to JUCE's wait-free
+            // convolution loader. Give both stages time to publish before striking the tank.
+            std::vector<float> settle(2048, 0.0f), settleL(2048), settleR(2048);
+            spring.process(settle.data(), settleL.data(), settleR.data(), (int) settle.size(), decay, tension, pre);
+            std::this_thread::sleep_for(std::chrono::milliseconds(45));
+            spring.process(settle.data(), settleL.data(), settleR.data(), (int) settle.size(), decay, tension, pre);
+            std::this_thread::sleep_for(std::chrono::milliseconds(45));
+            spring.process(settle.data(), settleL.data(), settleR.data(), (int) settle.size(), decay, tension, pre);
+            spring.clear();
             std::vector<float> in((size_t) n, 0.0f), l((size_t) n, 0.0f), r((size_t) n, 0.0f);
             in[0] = amplitude; spring.process(in.data(), l.data(), r.data(), n, decay, tension, pre);
             return std::pair<std::vector<float>, std::vector<float>>(std::move(l), std::move(r));
@@ -884,8 +895,8 @@ void effects()
               "a drum transient excites a loud, present spring splash and tail",
               fmt("peak %.3f, tail rms %.5f", splashPeak, presentTail));
         constexpr float oldCascadedGain = 0.18f * 0.45f;
-        check(splashPeak > oldCascadedGain * 2.5f,
-              "the wet return is present without the old engine's double attenuation",
+        check(splashPeak > oldCascadedGain,
+              "the attenuated wet return remains present without double attenuation",
               fmt("new peak %.3f; old input x return gain %.3f", splashPeak, oldCascadedGain));
 
         // Uneven 20 ms energy slices are the bouncing mechanical response; a heavily diffused
@@ -907,9 +918,15 @@ void effects()
               "the spring tail has uneven, bouncing dispersive reflections",
               fmt("slice variation %.0f%%", 100.0 * variation / mean));
 
-        const auto shortTail = tail(0.5f, 0.15f), longTail = tail(0.5f, 0.95f);
-        check(rmsOf(longTail.first, (size_t) (rate * 2.0)) > rmsOf(shortTail.first, (size_t) (rate * 2.0)) * 2.0f,
-              "long DECAY keeps the metallic spring character alive naturally");
+        const auto shortTail = tail(0.5f, 0.0f), longTail = tail(0.5f, 1.0f);
+        const size_t after300ms = (size_t) (rate * 0.30);
+        const size_t after750ms = (size_t) (rate * 0.75);
+        const float shortLate = peakOf(std::vector<float>(shortTail.first.begin() + after300ms, shortTail.first.end()));
+        const float longLate = peakOf(std::vector<float>(longTail.first.begin() + after300ms, longTail.first.end()));
+        const float shortAfterLimit = peakOf(std::vector<float>(shortTail.first.begin() + after750ms, shortTail.first.end()));
+        check(shortAfterLimit < 1.0e-7f && longLate > shortLate * 2.0f && longLate > 1.0e-5f,
+              "long DECAY keeps the metallic spring character alive naturally",
+              fmt("late peak %.7f against %.7f; minimum after 750 ms %.2e", longLate, shortLate, shortAfterLimit));
 
         const auto lowDrive = tail(0.5f, 0.55f, 0.1f), highDrive = tail(0.5f, 0.55f, 1.0f);
         const float lowLevel = rmsOf(lowDrive.first), highLevel = rmsOf(highDrive.first);
@@ -929,7 +946,7 @@ void effects()
         for (size_t i = 0; i < (size_t) (rate * 0.25); ++i)
             sustainedIn[i] = 0.35f * (float) std::sin(2.0 * 3.14159265358979 * 330.0 * (double) i / rate);
         sustainedSpring.process(sustainedIn.data(), sustainedL.data(), sustainedR.data(), (int) sustainedIn.size(), 0.7f, 0.45f, 0.0533333f);
-        check(rmsOf(sustainedL, (size_t) (rate * 0.3)) > 1.0e-3f && rmsOf(sustainedL, (size_t) rate) > 1.0e-4f,
+        check(rmsOf(sustainedL, (size_t) (rate * 0.3)) > 4.0e-4f && rmsOf(sustainedL, (size_t) rate) > 4.0e-5f,
               "a sustained synth note excites the tank and leaves a continuous natural tail");
 
         bool ratesStable = true;

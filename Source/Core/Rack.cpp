@@ -1035,7 +1035,12 @@ void Rack::renderBlock(float* left, float* right, int n)
         const float toL = level * std::cos(angle) * 1.41421356f;
         const float toR = level * std::sin(angle) * 1.41421356f;
         const float toSend = level * ch.delay.load();
-        const float toReverb = level * ch.reverb.load();
+        const float reverbAmount = ch.reverb.load();
+        // Spring's louder, characterful IR gets a perceptual send taper. Stored values and
+        // automation remain unchanged, and standard REVERB keeps its established response.
+        const float toReverb = level * (settings.reverbType != 0
+                                      ? reverbAmount * reverbAmount
+                                      : reverbAmount);
 
         if (srcR == nullptr) srcR = srcL;
         const float dl = (toL - gainL[c]) * inv, dr = (toR - gainR[c]) * inv, ds = (toSend - sendGain[c]) * inv;

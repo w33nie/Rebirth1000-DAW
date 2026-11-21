@@ -4,6 +4,7 @@
 #include "Effects.h"
 #include "Rebirth1000Assets.h"
 
+#include <juce_audio_formats/juce_audio_formats.h>
 #include <juce_dsp/juce_dsp.h>
 
 #include <algorithm>
@@ -369,12 +370,113 @@ void Flanger::process(float* dry, float* routed, int n, float depth, float speed
 
 //============================================================================== SPRING REVERB
 
-struct SpringReverb::Impl
+struct SpringReverb::Impl : public juce::Thread
 {
-    Impl() : convolution(juce::dsp::Convolution::NonUniform { 256 }) {}
+    struct Prepared
+    {
+        Prepared(juce::AudioBuffer<float>&& b, int value) : buffer(std::move(b)), bin(value) {}
+        juce::AudioBuffer<float> buffer;
+        int bin = 0;
+        Prepared* next = nullptr;
+    };
+
+    Impl() : Thread("Spring IR decay"), convolution(juce::dsp::Convolution::NonUniform { 256 }) {}
+    ~Impl() override
+    {
+        stopThread(2000);
+        delete pending.exchange(nullptr);
+        clearGarbage();
+    }
+
+    juce::AudioBuffer<float> shape(int bin) const
+    {
+        const float amount = std::clamp(bin / 64.0f, 0.0f, 1.0f);
+        const double fullSeconds = original.getNumSamples() / originalRate;
+        const double targetSeconds = amount >= 0.999f
+            ? fullSeconds
+            : 0.5 * std::pow(std::max(1.0, fullSeconds / 0.5), amount);
+        const int target = std::clamp((int) std::ceil(targetSeconds * originalRate), 1, original.getNumSamples());
+        juce::AudioBuffer<float> result(original.getNumChannels(), target);
+        for (int channel = 0; channel < result.getNumChannels(); ++channel)
+        {
+            const float* source = original.getReadPointer(channel);
+            float* dest = result.getWritePointer(channel);
+            for (int i = 0; i < target; ++i)
+            {
+                float envelope = 1.0f;
+                if (amount < 0.999f)
+                {
+                    const double seconds = i / originalRate;
+                    constexpr double attack = 0.035;
+                    if (seconds > attack)
+                    {
+                        const double progress = std::clamp((seconds - attack) / std::max(0.001, targetSeconds - attack), 0.0, 1.0);
+                        // Smoothly reaches -100 dB at the selected end while leaving the
+                        // captured spring splash untouched.
+                        envelope = (float) std::exp(-11.512925464970229 * progress * progress);
+                    }
+                }
+                dest[i] = source[i] * envelope;
+            }
+        }
+        return result;
+    }
+
+    void request(float decay) noexcept
+    {
+        requested.store(std::clamp((int) std::lround(decay * 64.0f), 0, 64), std::memory_order_release);
+    }
+
+    void consumeReady() noexcept
+    {
+        if (auto* ready = pending.exchange(nullptr, std::memory_order_acq_rel))
+        {
+            convolution.loadImpulseResponse(std::move(ready->buffer), originalRate,
+                                             juce::dsp::Convolution::Stereo::no,
+                                             juce::dsp::Convolution::Trim::no,
+                                             juce::dsp::Convolution::Normalise::no);
+            // Destruction is returned to the worker rather than performed in process().
+            auto* head = garbage.load(std::memory_order_relaxed);
+            do { ready->next = head; }
+            while (! garbage.compare_exchange_weak(head, ready, std::memory_order_release,
+                                                    std::memory_order_relaxed));
+        }
+    }
+
+    void clearGarbage()
+    {
+        auto* item = garbage.exchange(nullptr, std::memory_order_acq_rel);
+        while (item != nullptr)
+        {
+            auto* next = item->next;
+            delete item;
+            item = next;
+        }
+    }
+
+    void run() override
+    {
+        while (! threadShouldExit())
+        {
+            clearGarbage();
+            const int wanted = requested.load(std::memory_order_acquire);
+            if (wanted >= 0 && wanted != built)
+            {
+                auto* ready = new Prepared(shape(wanted), wanted);
+                if (auto* superseded = pending.exchange(ready, std::memory_order_acq_rel)) delete superseded;
+                built = wanted;
+            }
+            wait(25); // coalesces rapid automation/knob gestures without involving audio
+        }
+    }
 
     juce::dsp::Convolution convolution;
     juce::AudioBuffer<float> block;
+    juce::AudioBuffer<float> original;
+    double originalRate = 44100.0;
+    std::atomic<int> requested { -1 };
+    std::atomic<Prepared*> pending { nullptr }, garbage { nullptr };
+    int built = -1;
     static constexpr int blockSize = 2048;
 };
 
@@ -383,16 +485,48 @@ SpringReverb::~SpringReverb() = default;
 
 void SpringReverb::prepare(double sampleRate)
 {
+    impl->stopThread(2000);
+    delete impl->pending.exchange(nullptr);
+    impl->clearGarbage();
+    impl->requested.store(-1);
+    impl->built = -1;
     rate = sampleRate;
-    impl->convolution.loadImpulseResponse(
-        Rebirth1000Assets::Fender_Reverb_Tank_Dwell_08_Tone_08_wav,
-        (size_t) Rebirth1000Assets::Fender_Reverb_Tank_Dwell_08_Tone_08_wavSize,
-        juce::dsp::Convolution::Stereo::no,
-        juce::dsp::Convolution::Trim::yes,
-        0,
-        juce::dsp::Convolution::Normalise::yes);
+    juce::WavAudioFormat wav;
+    std::unique_ptr<juce::AudioFormatReader> reader(wav.createReaderFor(
+        new juce::MemoryInputStream(Rebirth1000Assets::Fender_Reverb_Tank_Dwell_08_Tone_08_wav,
+                                    (size_t) Rebirth1000Assets::Fender_Reverb_Tank_Dwell_08_Tone_08_wavSize,
+                                    false), true));
+    if (reader == nullptr) return;
+
+    juce::AudioBuffer<float> decoded(1, (int) reader->lengthInSamples);
+    reader->read(&decoded, 0, decoded.getNumSamples(), 0, true, false);
+    constexpr float trimThreshold = 0.0001f; // JUCE Convolution's -80 dB trimming threshold
+    int first = 0, last = decoded.getNumSamples();
+    while (first < last && std::fabs(decoded.getSample(0, first)) < trimThreshold) ++first;
+    while (last > first && std::fabs(decoded.getSample(0, last - 1)) < trimThreshold) --last;
+    impl->original.setSize(1, std::max(1, last - first));
+    impl->original.copyFrom(0, 0, decoded, 0, first, impl->original.getNumSamples());
+    impl->originalRate = reader->sampleRate;
+
+    double energy = 0.0;
+    for (int i = 0; i < impl->original.getNumSamples(); ++i)
+    {
+        const double x = impl->original.getSample(0, i);
+        energy += x * x;
+    }
+    const float fixedNormalisation = energy > 1.0e-8 ? (float) (0.125 / std::sqrt(energy)) : 1.0f;
+    impl->original.applyGain(fixedNormalisation);
+
+    auto initial = impl->shape(35); // existing 0.55 default
+    impl->convolution.loadImpulseResponse(std::move(initial), impl->originalRate,
+                                          juce::dsp::Convolution::Stereo::no,
+                                          juce::dsp::Convolution::Trim::no,
+                                          juce::dsp::Convolution::Normalise::no);
     impl->convolution.prepare({ sampleRate, (juce::uint32) Impl::blockSize, 2 });
     impl->block.setSize(2, Impl::blockSize, false, false, true);
+    impl->built = 35;
+    impl->requested.store(35);
+    if (! impl->isThreadRunning()) impl->startThread(juce::Thread::Priority::low);
     pre.assign((size_t) (rate * maxPreDelay) + 2, 0.0f);
     stereoDelay.assign((size_t) std::max(2.0, rate * 0.00073), 0.0f);
     clear();
@@ -405,7 +539,6 @@ void SpringReverb::clear()
     std::fill(pre.begin(), pre.end(), 0.0f); preAt = 0;
     std::fill(stereoDelay.begin(), stereoDelay.end(), 0.0f); stereoAt = 0;
     tensionLow[0] = tensionLow[1] = tensionDc[0] = tensionDc[1] = 0.0f;
-    quietSamples = 0;
 }
 
 int SpringReverb::impulseSamples() const
@@ -417,11 +550,13 @@ void SpringReverb::process(const float* input, float* left, float* right, int n,
                            float decay, float tension, float preDelay)
 {
     if (pre.size() < 2 || n <= 0) return;
+    impl->request(std::clamp(decay, 0.0f, 1.0f));
     const int preSize = (int) pre.size();
     const int delay = std::clamp((int) (std::clamp(preDelay, 0.0f, 1.0f) * maxPreDelay * rate), 0, preSize - 1);
     int done = 0;
     while (done < n)
     {
+        impl->consumeReady();
         const int count = std::min(Impl::blockSize, n - done);
         auto* inL = impl->block.getWritePointer(0);
         auto* inR = impl->block.getWritePointer(1);
@@ -446,18 +581,7 @@ void SpringReverb::process(const float* input, float* left, float* right, int n,
 
         for (int i = 0; i < count; ++i)
         {
-            smoothDecay += (std::clamp(decay, 0.0f, 1.0f) - smoothDecay) * 0.001f;
             smoothTension += (std::clamp(tension, 0.0f, 1.0f) - smoothTension) * 0.001f;
-            if (std::fabs(input[done + i]) > 1.0e-5f) quietSamples = 0; else ++quietSamples;
-
-            // At the default, the embedded IR is heard essentially unchanged. Lower DECAY
-            // smoothly shortens its quiet tail; higher values retain the complete recording.
-            float envelope = 1.0f;
-            if (smoothDecay < 0.55f && quietSamples > (int) (0.03 * rate))
-            {
-                const float seconds = 0.35f + 4.8f * (smoothDecay / 0.55f) * (smoothDecay / 0.55f);
-                envelope = std::exp(-(quietSamples / (float) rate - 0.03f) * 3.0f / seconds);
-            }
 
             const float lpHz = 3200.0f * std::pow(3.6f, smoothTension);
             const float lp = onePole(lpHz, (float) rate);
@@ -472,7 +596,7 @@ void SpringReverb::process(const float* input, float* left, float* right, int n,
                 // JUCE's energy normalisation deliberately leaves long IRs conservative.
                 // Fixed make-up makes this low-level capture present without any adaptive
                 // gain or dry leakage; tanh catches coincident full sends without pumping.
-                wet = std::tanh(wet * envelope * 26.0f) * 0.90f;
+                wet = std::tanh(wet * 26.0f) * 0.45f;
                 if (side == 1 && ! stereoDelay.empty())
                 {
                     const float decorrelated = stereoDelay[(size_t) stereoAt];

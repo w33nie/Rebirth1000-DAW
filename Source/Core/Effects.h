@@ -226,9 +226,8 @@ private:
     int preAt = 0;
     int stereoAt = 0;
     double rate = 48000.0;
-    float smoothDecay = 0.55f, smoothTension = 0.5f;
+    float smoothTension = 0.5f;
     float tensionLow[2] {}, tensionDc[2] {};
-    int quietSamples = 0;
 };
 
 } // namespace debirth
