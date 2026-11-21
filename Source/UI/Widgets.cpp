@@ -786,8 +786,8 @@ PatternPanel::PatternPanel(debirth::TrackBase& t, debirth::Channel& c, std::func
     copy.setTooltip("Copy this pattern, to paste over another - on this machine or another. A mono synth's "
                     "line pastes onto the other mono synth, or onto the Mz950, the Mz7 or the Mz106 as notes; "
                     "their notes paste onto each other; a drum pattern onto its own machine.");
-    copy.onPress = [this] { copyOut(); };
-    paste.onPress = [this] { pasteIn(); if (onChange) onChange(); };
+    copy.onPress = [this] { copySelected(); };
+    paste.onPress = [this] { pasteSelected(); };
     clear.setTooltip("Clear this pattern.");
     clear.onPress = [this] { track.clear(track.selected.load()); if (onChange) onChange(); };
     for (auto* b : { &copy, &paste, &clear })
@@ -807,6 +807,17 @@ PatternPanel::PatternPanel(debirth::TrackBase& t, debirth::Channel& c, std::func
 PatternPanel::~PatternPanel()
 {
     closeChainEditor();
+}
+
+void PatternPanel::copySelected()
+{
+    copyOut();
+}
+
+void PatternPanel::pasteSelected()
+{
+    pasteIn();
+    if (onChange) onChange();
 }
 
 void PatternPanel::enableAcidGenerator(ScaleBinding scale, int rootPitch, juce::String generatorName)
@@ -1095,6 +1106,12 @@ void PatternPanel::setCompact(bool c)
 
 void PatternPanel::resized()
 {
+    constexpr int inset = 8;
+    constexpr int gap = 4;
+    constexpr int headerHeight = 20;
+    constexpr int chainWidth = 48;
+    constexpr int editWidth = 48;
+
     if (compact)
     {
         auto r = getLocalBounds().reduced(6);
@@ -1128,23 +1145,24 @@ void PatternPanel::resized()
 
         r.removeFromTop(2);
         line = r.removeFromTop(20);
-        const int quarter = line.getWidth() / 4;
-        chain.setBounds(line.removeFromLeft(quarter + 6));
+        constexpr int compactChainWidth = 44;
+        chain.setBounds(line.removeFromLeft(compactChainWidth));
         line.removeFromLeft(2);
-        editChain.setBounds(line.removeFromLeft(quarter - 2));
+        editChain.setBounds(line.removeFromLeft(compactChainWidth));
         line.removeFromLeft(2);
-        shuffle.setBounds(line.removeFromLeft(quarter - 2));
+        const int remaining = line.getWidth();
+        shuffle.setBounds(line.removeFromLeft((remaining - 2) / 2));
         line.removeFromLeft(2);
         stop.setBounds(line);
         return;
     }
 
-    auto r = getLocalBounds().reduced(8);
-    auto title = r.removeFromTop(16);
-    if (acidScale) acidGen.setBounds(title.removeFromLeft(62).expanded(0, 2));
-    editChain.setBounds(title.removeFromRight(38).expanded(0, 2));
-    title.removeFromRight(4);
-    chain.setBounds(title.removeFromRight(58).expanded(0, 2));
+    auto r = getLocalBounds().reduced(inset);
+    auto title = r.removeFromTop(headerHeight);
+    if (acidScale) acidGen.setBounds(title.removeFromLeft(64));
+    editChain.setBounds(title.removeFromRight(editWidth));
+    title.removeFromRight(gap);
+    chain.setBounds(title.removeFromRight(chainWidth));
 
     auto grid = r.removeFromTop(64);
     const int w = grid.getWidth() / 4;
@@ -1166,9 +1184,11 @@ void PatternPanel::resized()
 
     r.removeFromTop(8);
     auto edit = r.removeFromTop(20);
-    const int e = edit.getWidth() / 3;
+    const int e = (edit.getWidth() - 2 * gap) / 3;
     copy.setBounds(edit.removeFromLeft(e));
+    edit.removeFromLeft(gap);
     paste.setBounds(edit.removeFromLeft(e));
+    edit.removeFromLeft(gap);
     clear.setBounds(edit);
 }
 
@@ -1180,7 +1200,8 @@ void PatternPanel::paint(juce::Graphics& g)
     auto r = getLocalBounds().reduced(8);
     g.setColour(colours::light);
     g.setFont(fonts::bold(11.0f));
-    g.drawText("PATTERN", r.removeFromTop(14), juce::Justification::centredLeft);
+    if (! acidScale) g.drawText("PATTERN", r.removeFromTop(14), juce::Justification::centredLeft);
+    else             r.removeFromTop(14);
 
     g.setFont(fonts::bold(9.0f));
     g.setColour(colours::light.withAlpha(0.7f));

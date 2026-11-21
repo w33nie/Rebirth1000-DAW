@@ -38,6 +38,8 @@ public:
 
     void paint(juce::Graphics&) override;
     void resized() override;
+    bool layoutIsContained() const;
+    bool headerControlsAligned() const;
 
 private:
     struct Unit
@@ -61,7 +63,7 @@ private:
     std::vector<std::unique_ptr<juce::Component>> owned;
     std::unique_ptr<LedNumber> pcfPattern, delaySteps;
     Knob *flDepth = nullptr, *flSpeed = nullptr, *reverbDecay = nullptr, *reverbMiddle = nullptr, *reverbPre = nullptr;
-    Pad *flTarget = nullptr, *reverbHeader = nullptr;
+    Pad *flTarget = nullptr, *reverbHeader = nullptr, *compMaster = nullptr;
     int flangerMachine = debirth::Rack::M808;
     PcfDisplay pcfDisplay;
     std::vector<Unit> units;

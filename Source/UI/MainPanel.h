@@ -89,6 +89,7 @@ public:
     int unitTop(int machine);
     void flash(int machine);
     int selectedMachine() const { return selected; }
+    bool copySelectedPattern(bool paste);
     void remove(int machine);
     void mouseDown(const juce::MouseEvent&) override;
 

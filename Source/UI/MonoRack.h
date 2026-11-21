@@ -96,6 +96,7 @@ public:
 
     void paint(juce::Graphics&) override;
     void resized() override;
+    PatternPanel& patternPanel() { return patterns; }
 
 private:
     MonoRack(debirth::Track<debirth::BassPattern>&, debirth::Channel&, std::function<bool()> playing,

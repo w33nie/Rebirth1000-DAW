@@ -14,6 +14,7 @@ class JunoRack final : public juce::Component
 {
 public:
     JunoRack(debirth::Mz106&, debirth::Channel&, std::function<bool()> playing, const Theme&, ScaleBinding);
+    PatternPanel& patternPanel() { return patterns; }
 
     void tick(bool blinkPhase);
     void refresh();

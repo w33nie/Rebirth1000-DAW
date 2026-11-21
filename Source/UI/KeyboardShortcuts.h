@@ -10,7 +10,8 @@ enum Context { Rack = 1, Arrange = 2, Editor = 4, Song = Arrange | Editor, Every
 enum class Action
 {
     None, TogglePlay, Play, Stop, Record, ToggleRackArrange, Drag, Push,
-    PlayCursor, ToStart, Cycle, Undo, Redo, Copy, Paste, SelectAll, Delete, ToggleClipMute,
+    PlayCursor, ToStart, Cycle, Undo, Redo, Copy, Paste, CopyPattern, PastePattern,
+    SelectAll, Delete, ToggleClipMute,
     CloseEditor, Quantize, Arrow, Pencil, Eraser, Scissors, Glue,
     SoloTrack, MuteTrack, ToggleAutomation, Pattern1, Pattern2, Pattern3, Pattern4,
     Pattern5, Pattern6, Pattern7, Pattern8, BankA, BankB, BankC, BankD

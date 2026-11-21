@@ -20,6 +20,7 @@ int paintDrumStepRange(debirth::DrumPattern&, int row, int firstStep, int lastSt
 class DrumRack final : public juce::Component
 {
 public:
+    PatternPanel& patternPanel() { return patterns; }
     // a column of the panel: its name under it, and the ids of its knobs, top to bottom
     struct ColumnSpec { const char* label; std::vector<const char*> ids; };
 

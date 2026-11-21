@@ -57,6 +57,7 @@ private:
 class SamplerRack final : public juce::Component
 {
 public:
+    PatternPanel& patternPanel() { return patterns; }
     SamplerRack(debirth::Mz950&, debirth::Channel&, std::function<bool()> playing, const Theme&, ScaleBinding);
 
     void tick(bool blinkPhase);

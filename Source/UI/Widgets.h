@@ -242,6 +242,10 @@ public:
     void enableAcidGenerator(ScaleBinding, int rootPitch, juce::String trackName);
     static void closeOpenChainEditor();
     bool isChainEditorOpen() const;
+    void copySelected();
+    void pasteSelected();
+    juce::Rectangle<int> chainButtonBounds() const { return chain.getBounds(); }
+    juce::Rectangle<int> editChainButtonBounds() const { return editChain.getBounds(); }
 
     // Shared by the pads and keyboard commands, including live song takeover.
     static void chooseNumber(debirth::TrackBase&, debirth::Channel&, bool playing, bool songPlaying, int number);

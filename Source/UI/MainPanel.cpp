@@ -417,6 +417,20 @@ void RackView::mouseDown(const juce::MouseEvent& event)
     });
 }
 
+bool RackView::copySelectedPattern(bool paste)
+{
+    if (selected < 0 || selected >= Rack::channels || ! processor.rack.channel[selected].inRack.load()) return false;
+    bool handled = false;
+    eachUnit([&] (auto& unit, int machine)
+    {
+        if (machine != selected) return;
+        if (paste) unit.patternPanel().pasteSelected();
+        else       unit.patternPanel().copySelected();
+        handled = true;
+    });
+    return handled;
+}
+
 RackView::RackView(DebirthProcessor& p)
     : processor(p),
       mz303(p.rack.mz303, p.rack.channel[Rack::M303], [&p] { return p.rack.playing.load(); },
@@ -812,6 +826,8 @@ bool MainPanel::perform(shortcuts::Action action)
         case A::Play: transport.start(); return true;
         case A::Stop: processor.rack.playing = false; return true;
         case A::Record: processor.rec(); return true;
+        case A::CopyPattern: return rack.copySelectedPattern(false);
+        case A::PastePattern: return rack.copySelectedPattern(true);
         case A::ToggleRackArrange:
             if (arrangeView.isVisible() && arrangeView.hasPartEditor()) arrangeView.closeEditor();
             else showView((int) (arrangeView.isVisible() ? DebirthProcessor::View::Rack : DebirthProcessor::View::Arrange));

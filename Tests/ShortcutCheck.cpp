@@ -41,6 +41,9 @@ int main()
     const int ctrl = juce::ModifierKeys::ctrlModifier;
     check(map.find(K('Z', ctrl, 0), Editor) == A::Undo && map.find(K('Y', ctrl, 0), Arrange) == A::Redo, "Undo/redo defaults preserved");
     check(map.find(K('C', ctrl, 0), Arrange) == A::Copy && map.find(K('V', ctrl, 0), Arrange) == A::Paste, "Copy/paste defaults preserved");
+    check(map.find(K('C', ctrl, 0), Rack) == A::CopyPattern
+          && map.find(K('V', ctrl, 0), Rack) == A::PastePattern,
+          "Rack Ctrl+C and Ctrl+V use the pattern clipboard in their own context");
     check(map.find(K('C', ctrl, 0), Editor) == A::None, "Arrange copy does not intercept part editor");
     check(map.find(K('A', ctrl, 0), Editor) == A::SelectAll, "Editor select all preserved");
     check(map.find(K(K::deleteKey), Editor) == A::Delete && map.find(K(K::backspaceKey), Arrange) == A::Delete, "Both delete aliases preserved");
@@ -128,6 +131,32 @@ int main()
                             60, debirth::ticksPerStep, 100);
     check(swept.size() == 5 && swept.front().tick == 0 && swept.back().tick == 4 * debirth::ticksPerStep,
           "Painting left fills every intermediate grid position on the starting pitch");
+
+    debirth::Track<debirth::BassPattern> patternTrack;
+    debirth::Channel patternChannel;
+    PatternPanel patternPanel(patternTrack, patternChannel, [] { return false; });
+    debirth::BassStep copiedStep; copiedStep.gate = true; copiedStep.note = 7; copiedStep.accent = true;
+    patternTrack.patterns[0].set(3, copiedStep);
+    patternTrack.patterns[0].length = 12;
+    debirth::BassStep oldDestination; oldDestination.gate = true; oldDestination.note = 1;
+    patternTrack.patterns[3].set(8, oldDestination);
+    patternTrack.selected = 0;
+    patternPanel.copySelected();
+    patternTrack.selected = 3;
+    patternPanel.pasteSelected();
+    check(patternTrack.patterns[0].get(3).note == 7 && patternTrack.patterns[0].get(3).accent
+          && patternTrack.patterns[3].get(3).note == 7 && patternTrack.patterns[3].get(3).accent
+          && ! patternTrack.patterns[3].get(8).gate && patternTrack.patterns[3].len() == 12,
+          "Pattern keyboard path reuses replacement copy/paste semantics without changing the source");
+    patternPanel.setBounds(0, 0, 168, PatternPanel::height);
+    check(patternPanel.chainButtonBounds().getWidth() == patternPanel.editChainButtonBounds().getWidth()
+          && patternPanel.chainButtonBounds().getHeight() == patternPanel.editChainButtonBounds().getHeight(),
+          "Expanded Chain and Edit buttons share one size");
+    patternPanel.setCompact(true);
+    patternPanel.setBounds(0, 0, 168, PatternPanel::compactHeight);
+    check(patternPanel.chainButtonBounds().getWidth() == patternPanel.editChainButtonBounds().getWidth()
+          && patternPanel.chainButtonBounds().getHeight() == patternPanel.editChainButtonBounds().getHeight(),
+          "Compact Chain and Edit buttons share the Mz808 reference size");
     const auto sweptOnce = swept;
     check(arrange::paintMidiNotes(swept, 0, 4 * debirth::ticksPerStep, debirth::ticksPerStep,
                                   60, debirth::ticksPerStep, 127) == 0
@@ -192,6 +221,10 @@ int main()
 
     auto processor = std::make_unique<DebirthProcessor>();
     processor->startAfresh(DebirthProcessor::Fresh::AcidDemo);
+    EffectsBar effectsLayout(processor->rack);
+    effectsLayout.setBounds(0, 0, 1244, 92);
+    check(effectsLayout.layoutIsContained(), "Every Effects-row control remains inside its content-sized box");
+    check(effectsLayout.headerControlsAligned(), "Flanger selector and COMP switch share the common header height");
     check(processor->masterRoot() == 0 && processor->masterScale() == debirth::ScaleType::Major
           && ! processor->trackScaleLocked(debirth::Rack::M303),
           "New projects start in C Major with Scale Lock disabled");

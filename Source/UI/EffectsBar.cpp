@@ -3,6 +3,7 @@
 
 #include "EffectsBar.h"
 
+#include <algorithm>
 #include <cmath>
 
 using namespace debirth;
@@ -131,21 +132,16 @@ EffectsBar::EffectsBar(Rack& r)
     delaySteps->setTooltip("The delay's time, in sixteenths at the rack's tempo. Drag up or down, or use the wheel.");
     addAndMakeVisible(*delaySteps);
 
-    //
-    // The widths are each unit's share of the row, scaled to fit it: what its controls need,
-    // and a little over. The REVERB's room came out of the slack the others had round theirs.
-    //
+    compMaster = toggle("compMaster", "", "Enable the master COMP while preserving its settings.");
     units = {
-        { "DIST", { control("distAmount"), control("distShape") }, {}, 105 },
+        { "DIST", { control("distAmount"), control("distShape") }, {}, 0 },
         { "PCF",  { pcfPattern.get(), &pcfDisplay, control("pcfFreq"), control("pcfQ"), control("pcfAmount"),
-                    control("pcfDecay"), control("pcfMode") }, {}, 390 },
+                    control("pcfDecay"), control("pcfMode") }, {}, 0 },
         { "DELAY", { delaySteps.get(), toggle("delayTriplet", "3", "Triplet: two thirds of the steps."),
-                     control("delayFeedback"), control("delayPan") }, {}, 175 },
-        { "REVERB", { reverbDecay, reverbMiddle, reverbPre }, {}, 155 },
-        { "FLANGER", { flTarget, flDepth, flSpeed }, {}, 180 },
-        { "COMP", { control("compRatio"), control("compThreshold"),
-                    toggle("compMaster", "", "Enable the master COMP while preserving its settings.") },
-          {}, 175 },
+                     control("delayFeedback"), control("delayPan") }, {}, 0 },
+        { "REVERB", { reverbDecay, reverbMiddle, reverbPre }, {}, 0 },
+        { "FLANGER", { flTarget, flDepth, flSpeed }, {}, 0 },
+        { "COMP", { control("compRatio"), control("compThreshold"), compMaster }, {}, 0 },
     };
     refreshDynamicControls();
 }
@@ -285,51 +281,68 @@ void EffectsBar::refresh()
 
 void EffectsBar::resized()
 {
-    auto r = getLocalBounds();
+    constexpr int boxGap = 6;
+    constexpr int padX = 8;
+    constexpr int padY = 6;
+    constexpr int headerHeight = 18;
+    constexpr int controlGap = 6;
+    constexpr int knobWidth = 44;
+    constexpr int switchWidth = 52;
 
-    int total = 0;
-    for (auto& u : units) total += u.width;
-    const int gap = 6;
-    const float scale = (float) (r.getWidth() - gap * ((int) units.size() - 1)) / (float) total;
+    auto partWidth = [&] (juce::Component* p)
+    {
+        if (p == flTarget || p == compMaster) return 0; // header controls
+        if (p == pcfPattern.get() || p == delaySteps.get()) return 40;
+        if (p == &pcfDisplay) return 120;
+        if (dynamic_cast<Switch*>(p) != nullptr) return switchWidth;
+        if (dynamic_cast<Pad*>(p) != nullptr) return (int) p->getProperties()["width"];
+        return knobWidth;
+    };
+    auto naturalWidth = [&] (const Unit& u)
+    {
+        int content = 0, count = 0;
+        for (auto* p : u.parts)
+            if (const int w = partWidth(p); w > 0) { content += w; ++count; }
+        if (count > 1) content += controlGap * (count - 1);
+        int header = 60;
+        const juce::String name(u.name);
+        if (name == "REVERB") header = 100;
+        else if (name == "FLANGER") header = 60 + 4 + 42;
+        else if (name == "COMP") header = 60 + 4 + 26;
+        return 2 * padX + juce::jmax(content, header);
+    };
+
+    auto r = getLocalBounds();
 
     for (auto& u : units)
     {
-        u.area = r.removeFromLeft(juce::roundToInt((float) u.width * scale));
-        r.removeFromLeft(gap);
+        u.width = naturalWidth(u);
+        u.area = r.removeFromLeft(juce::jmin(u.width, r.getWidth()));
+        r.removeFromLeft(boxGap);
 
-        auto inner = u.area.reduced(8, 6);
-        auto header = inner.removeFromTop(18);
-        if (juce::String(u.name) == "REVERB") reverbHeader->setBounds(header.withWidth(100).reduced(0, 1));
+        auto inner = u.area.reduced(padX, padY);
+        auto header = inner.removeFromTop(headerHeight);
+        const juce::String name(u.name);
+        if (name == "REVERB") reverbHeader->setBounds(header.withWidth(100));
+        else if (name == "FLANGER") flTarget->setBounds(header.withTrimmedLeft(64).withWidth(42));
+        else if (name == "COMP") compMaster->setBounds(header.withTrimmedLeft(64).withWidth(26));
         const int y = inner.getY(), h = inner.getHeight();
 
-        // a readout, a toggle or the pattern take their own widths; the knobs share the rest
         int x = inner.getX();
         for (auto* p : u.parts)
         {
+            const int w = partWidth(p);
+            if (w == 0) continue;
             if (p == pcfPattern.get() || p == delaySteps.get())
-            {
-                p->setBounds(x, y + 14, 40, 30);
-                x += 46;
-            }
+                p->setBounds(x, y + 14, w, 30);
             else if (p == &pcfDisplay)
-            {
-                p->setBounds(x, y + 6, 120, h - 12);
-                x += 128;
-            }
+                p->setBounds(x, y + 6, w, h - 12);
             else if (dynamic_cast<Pad*>(p) != nullptr)
-            {
-                const int w = (int) p->getProperties()["width"];
                 p->setBounds(x, y + 14, w, 28);
-                x += w + 6;
-            }
             else
-            {
-                p->setBounds(x, y, 44, h);
-                x += 46;
-            }
+                p->setBounds(x, y, w, h);
+            x += w + controlGap;
         }
-        if (juce::String(u.name) == "COMP")
-            for (auto* part : u.parts) if (auto* pad = dynamic_cast<Pad*>(part)) pad->setBounds(header.withTrimmedLeft(64).withWidth(26).reduced(0, 1));
     }
 }
 
@@ -339,7 +352,7 @@ void EffectsBar::paint(juce::Graphics& g)
     {
         theme.drawFace(g, u.area);
 
-        auto tag = u.area.reduced(8, 6).removeFromTop(15).withWidth(juce::String(u.name) == "REVERB" ? 100 : 60);
+        auto tag = u.area.reduced(8, 6).removeFromTop(18).withWidth(juce::String(u.name) == "REVERB" ? 100 : 60);
         if (juce::String(u.name) == "REVERB")
         {
             continue;
@@ -360,4 +373,23 @@ void EffectsBar::paint(juce::Graphics& g)
                        led->getBounds().withY(led->getY() - 13).withHeight(12).withWidth(60), juce::Justification::centredLeft);
         }
     }
+}
+
+bool EffectsBar::layoutIsContained() const
+{
+    for (const auto& unit : units)
+        for (auto* part : unit.parts)
+            if (part != nullptr && ! unit.area.contains(part->getBounds())) return false;
+    return true;
+}
+
+bool EffectsBar::headerControlsAligned() const
+{
+    if (flTarget == nullptr || compMaster == nullptr) return false;
+    const auto fl = std::find_if(units.begin(), units.end(), [] (const Unit& u) { return juce::String(u.name) == "FLANGER"; });
+    const auto comp = std::find_if(units.begin(), units.end(), [] (const Unit& u) { return juce::String(u.name) == "COMP"; });
+    if (fl == units.end() || comp == units.end()) return false;
+    const int flHeaderY = fl->area.getY() + 6, compHeaderY = comp->area.getY() + 6;
+    return flTarget->getY() == flHeaderY && compMaster->getY() == compHeaderY
+        && flTarget->getHeight() == 18 && compMaster->getHeight() == 18;
 }

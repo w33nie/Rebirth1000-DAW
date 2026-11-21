@@ -34,6 +34,8 @@ std::vector<Binding> Map::defaults()
         { Action::Redo, "redo", "Edit: Redo", Song, { key('Y', ctrl) } },
         { Action::Copy, "copy", "Arrange: Copy parts", Arrange, { key('C', ctrl) } },
         { Action::Paste, "paste", "Arrange: Paste parts", Arrange, { key('V', ctrl) } },
+        { Action::CopyPattern, "copyPattern", "Rack: Copy selected pattern", Rack, { key('C', ctrl) } },
+        { Action::PastePattern, "pastePattern", "Rack: Paste selected pattern", Rack, { key('V', ctrl) } },
         { Action::SelectAll, "selectAll", "Edit: Select all parts / notes", Song, { key('A', ctrl) } },
         { Action::Delete, "delete", "Edit: Delete selected clips, track, or notes", Song, { key(K::deleteKey), key(K::backspaceKey) } },
         { Action::ToggleClipMute, "toggleClipMute", "Arrange: Toggle MIDI clip mute", Arrange,
