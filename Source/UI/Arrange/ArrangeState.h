@@ -23,7 +23,7 @@ using debirth::ticksPerBar;
 using debirth::ticksPerQuarter;
 using debirth::ticksPerStep;
 
-namespace Tool { enum { Arrow, Pencil, Eraser, Scissors, Glue, Mute, count }; }
+namespace Tool { enum { Arrow, Pencil, Eraser, Scissors, Glue, count }; }
 namespace Snap { enum { Bar, Beat, Step, Off, count }; }
 
 const char* toolName(int tool);

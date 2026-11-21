@@ -31,7 +31,10 @@ int main()
           && map.find(K(K::tabKey), Editor) == A::ToggleRackArrange,
           "Tab toggles views in Rack, Arrange, and Editor");
     check(map.find(K(K::leftKey), Rack) == A::Drag && map.find(K(K::rightKey), Arrange) == A::Push, "Held nudge defaults preserved");
-    check(map.find(K(K::numberPad0), Arrange) == A::Stop && map.find(K(K::numberPad0), Rack) == A::Stop, "Keypad stop works in both song and Rack");
+    check(map.find(K('0'), Arrange) == A::ToggleClipMute
+          && map.find(K(K::numberPad0), Arrange) == A::ToggleClipMute
+          && map.find(K(K::numberPad0), Rack) == A::None,
+          "Both zero keys toggle Arrange clips and Numpad 0 no longer stops transport");
     check(map.find(K(K::returnKey), Editor) == A::PlayCursor, "Enter plays from cursor in editor");
     check(map.find(K(K::numberPadDivide), Arrange) == A::Cycle && map.find(K(K::numberPadDecimalPoint), Editor) == A::ToStart, "Cycle and start defaults preserved");
     check(map.find(K('A'), Arrange) == A::ToggleAutomation, "A toggles Arrange automation lanes by default");
@@ -88,6 +91,17 @@ int main()
           && legacyCustom.find(K(K::F7Key), Editor) == A::ToggleRackArrange
           && legacyCustom.find(K(K::tabKey), Rack) == A::None,
           "Customized legacy view keys migrate to the unified command");
+    file.replaceWithText("<KeyboardShortcuts version=\"2\">"
+                         "<Action id=\"stop\"><Key value=\"" + K(K::numberPad0).getTextDescription()
+                         + "\"/><Key value=\"F8\"/></Action>"
+                           "<Action id=\"muteTool\"><Key value=\"M\"/></Action>"
+                           "</KeyboardShortcuts>");
+    Map legacyMute(file);
+    check(legacyMute.find(K(K::numberPad0), Arrange) == A::ToggleClipMute
+          && legacyMute.find(K('0'), Arrange) == A::ToggleClipMute
+          && legacyMute.find(K(K::F8Key), Rack) == A::Stop
+          && legacyMute.find(K('M'), Arrange) == A::None,
+          "Legacy Stop and obsolete Mute-tool bindings migrate without losing custom Stop keys");
 
     juce::Component root, outside, normal;
     juce::TextEditor text;
@@ -337,9 +351,15 @@ int main()
     }
     {
         arrange::ArrangeView view(*processor);
+        const int unchanged = processor->song.version();
+        check(view.perform(A::ToggleClipMute) && processor->song.version() == unchanged,
+              "Clip mute does nothing when no Arrange clips are selected");
         check(view.automationLanesVisible() && view.perform(A::ToggleAutomation)
               && ! view.automationLanesVisible() && view.perform(A::ToggleAutomation)
               && view.automationLanesVisible(), "Automation command toggles all Arrange lanes");
+        view.setBounds(0, 0, 1200, 700);
+        check(view.automationButtonBounds().getWidth() == view.automationButtonBounds().getHeight(),
+              "Automation uses a compact A toggle inline with the Arrange tools");
         const bool wasSolo = processor->song.song().tracks[0].solo;
         check(view.perform(A::SoloTrack) && processor->song.song().tracks[0].solo != wasSolo, "Solo command edits the selected song track");
         view.perform(A::Undo);
@@ -350,9 +370,26 @@ int main()
         check(view.arrangeToolButtonIcon(arrange::Tool::Pencil) == Pad::Icon::Brush
               && view.arrangeToolButtonIcon(arrange::Tool::Eraser) == Pad::Icon::Eraser
               && view.arrangeToolButtonIcon(arrange::Tool::Scissors) == Pad::Icon::Scissors
-              && view.arrangeToolButtonIcon(arrange::Tool::Glue) == Pad::Icon::Glue
-              && view.arrangeToolButtonIcon(arrange::Tool::Mute) == Pad::Icon::Mute,
-              "Arrange tool buttons use brush, eraser, scissors, glue, and M icons");
+              && view.arrangeToolButtonIcon(arrange::Tool::Glue) == Pad::Icon::Glue,
+              "Arrange tool buttons use brush, eraser, scissors, and glue icons without a Mute tool");
+        const auto beforeClipMute = processor->song.song();
+        check(view.perform(A::SelectAll), "Arrange clips can be selected as a group");
+        check(view.perform(A::ToggleClipMute)
+              && std::all_of(processor->song.song().tracks.begin(), processor->song.song().tracks.end(), [] (const auto& track)
+                 { return std::all_of(track.parts.begin(), track.parts.end(), [] (const auto& part) { return part.muted; }); }),
+              "Clip mute mutes the whole selection when any selected clip is unmuted");
+        check(view.perform(A::ToggleClipMute)
+              && std::all_of(processor->song.song().tracks.begin(), processor->song.song().tracks.end(), [] (const auto& track)
+                 { return std::all_of(track.parts.begin(), track.parts.end(), [] (const auto& part) { return ! part.muted; }); }),
+              "Clip mute unmutes the whole selection when every selected clip is muted");
+        view.perform(A::Undo);
+        const bool undoMuted = std::all_of(processor->song.song().tracks.begin(), processor->song.song().tracks.end(), [] (const auto& track)
+        { return std::all_of(track.parts.begin(), track.parts.end(), [] (const auto& part) { return part.muted; }); });
+        view.perform(A::Redo);
+        const bool redoUnmuted = std::all_of(processor->song.song().tracks.begin(), processor->song.song().tracks.end(), [] (const auto& track)
+        { return std::all_of(track.parts.begin(), track.parts.end(), [] (const auto& part) { return ! part.muted; }); });
+        check(undoMuted && redoUnmuted, "A group clip-mute operation is one undoable and redoable edit");
+        processor->song.replace(beforeClipMute);
         check(view.perform(A::Pencil) && view.activeArrangeTool() == arrange::Tool::Pencil
               && view.arrangeToolButtonLit(arrange::Tool::Pencil),
               "Arrange brush activates and lights through the command path");

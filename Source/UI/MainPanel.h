@@ -33,7 +33,7 @@ public:
     // the arrow keys' share of the nudge: -1 left held, +1 right, 0 neither or both
     void setKeyNudge(int dir);
 
-    std::function<void()> onNew, onLoad, onSave;
+    std::function<void()> onNew, onLoad, onSave, onToStart;
 
     void paint(juce::Graphics&) override;
     void resized() override;
@@ -43,7 +43,7 @@ private:
 
     DebirthProcessor& processor;
 
-    Pad play { "PLAY" }, stop { "STOP" }, rec { "REC" };
+    Pad toStart { "|<" }, play { "PLAY" }, stop { "STOP" }, rec { "REC" };
     ScaleSelector scaleSelector;
     LedNumber tempo;
     Pad drag, push;

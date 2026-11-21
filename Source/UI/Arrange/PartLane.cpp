@@ -501,7 +501,6 @@ void PartLane::mouseMove(const juce::MouseEvent& e)
         case Tool::Pencil:   setMouseCursor(juce::MouseCursor::CrosshairCursor); break;
         case Tool::Eraser:
         case Tool::Glue:
-        case Tool::Mute:     setMouseCursor(over ? juce::MouseCursor::PointingHandCursor : juce::MouseCursor::NormalCursor); break;
         case Tool::Scissors: setMouseCursor(over ? juce::MouseCursor::IBeamCursor : juce::MouseCursor::NormalCursor); break;
         default:
             setMouseCursor(over && (onLeftEdge(e.position, ref) || onRightEdge(e.position, ref)) ? juce::MouseCursor::LeftRightResizeCursor
@@ -607,10 +606,6 @@ void PartLane::mouseDown(const juce::MouseEvent& e)
                 state.doc().edit([ref] (Song& s) { s.tracks[(size_t) ref.first].parts.erase(s.tracks[(size_t) ref.first].parts.begin() + ref.second); });
                 state.selection.clear();
             }
-            break;
-
-        case Tool::Mute:
-            if (over) state.doc().edit([ref] (Song& s) { auto& p = s.tracks[(size_t) ref.first].parts[(size_t) ref.second]; p.muted = ! p.muted; });
             break;
 
         case Tool::Scissors:

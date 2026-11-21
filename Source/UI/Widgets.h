@@ -23,7 +23,7 @@
 class Pad final : public juce::Component, public juce::SettableTooltipClient
 {
 public:
-    enum class Icon { None, Brush, Eraser, Scissors, Glue, Mute, ScaleLock };
+    enum class Icon { None, Brush, Eraser, Scissors, Glue, ScaleLock };
 
     explicit Pad(juce::String text = {});
 

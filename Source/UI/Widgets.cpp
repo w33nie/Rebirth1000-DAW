@@ -156,20 +156,6 @@ void Pad::paint(juce::Graphics& g)
         g.setColour(face.darker(0.55f));
         g.fillRoundedRectangle(left + size * 0.08f, c.y, size * 0.52f, size * 0.18f, size * 0.04f);
     }
-    else if (icon == Icon::Mute)
-    {
-        const float size = juce::jmin(inside.getWidth(), inside.getHeight());
-        const auto c = inside.getCentre();
-        juce::Path m;
-        m.startNewSubPath(c.x - size * 0.42f, c.y + size * 0.40f);
-        m.lineTo(c.x - size * 0.42f, c.y - size * 0.40f);
-        m.lineTo(c.x, c.y + size * 0.08f);
-        m.lineTo(c.x + size * 0.42f, c.y - size * 0.40f);
-        m.lineTo(c.x + size * 0.42f, c.y + size * 0.40f);
-        g.setColour(ink);
-        g.strokePath(m, juce::PathStrokeType(juce::jmax(2.0f, size * 0.13f), juce::PathStrokeType::curved,
-                                             juce::PathStrokeType::rounded));
-    }
     else if (icon == Icon::ScaleLock)
     {
         const float size = juce::jmin(inside.getWidth(), inside.getHeight());

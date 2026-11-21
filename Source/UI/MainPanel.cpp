@@ -43,6 +43,9 @@ TransportBar::TransportBar(DebirthProcessor& p)
              [&p] { return p.rack.master.load(); }, [&p] (float v) { p.rack.master = v; }),
       keyPanel(p)
 {
+    toStart.setShowsLed(false);
+    toStart.setTooltip("Return to the start of the song (the keypad's . key).");
+    toStart.onPress = [this] { if (onToStart) onToStart(); };
     play.setLedColour(colours::ledGreen);
     play.setTooltip("Play, from the top of each pattern. The space bar plays and stops.");
     play.onPress = [this] { start(); };
@@ -60,7 +63,7 @@ TransportBar::TransportBar(DebirthProcessor& p)
                    "With the song playing it overdubs: patterns picked are recorded over their tracks "
                    "until REC is pressed again. Undo takes either back.");
     rec.onPress = [this] { processor.rec(); };
-    for (auto* b : { &play, &stop, &rec })
+    for (auto* b : { &toStart, &play, &stop, &rec })
         addAndMakeVisible(*b);
 
     addAndMakeVisible(scaleSelector);
@@ -165,6 +168,8 @@ void TransportBar::refresh()
 void TransportBar::resized()
 {
     auto r = getLocalBounds().reduced(10, 8);
+    toStart.setBounds(r.removeFromLeft(40));
+    r.removeFromLeft(6);
     play.setBounds(r.removeFromLeft(50));
     r.removeFromLeft(6);
     stop.setBounds(r.removeFromLeft(50));
@@ -654,6 +659,7 @@ MainPanel::MainPanel(DebirthProcessor& p)
     };
     rack.onMachinesChanged = [this] { PatternPanel::closeOpenChainEditor(); resized(); arrangeView.refresh(); };
     transport.onLoad = [this] { loadFile(); };
+    transport.onToStart = [this] { arrangeView.perform(shortcuts::Action::ToStart); };
     processor.onCloseRequested = [this] (std::function<void(bool)> quit) { askToSave(std::move(quit)); };
     transport.onSave = [this] { saveFile(); };
     addAndMakeVisible(transport);

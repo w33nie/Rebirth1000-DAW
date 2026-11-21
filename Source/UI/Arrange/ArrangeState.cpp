@@ -12,7 +12,7 @@ namespace arrange
 
 const char* toolName(int tool)
 {
-    static const char* const names[Tool::count] = { "ARROW", "PENCIL", "ERASER", "SCISSORS", "GLUE", "MUTE" };
+    static const char* const names[Tool::count] = { "ARROW", "PENCIL", "ERASER", "SCISSORS", "GLUE" };
     return names[juce::jlimit(0, Tool::count - 1, tool)];
 }
 

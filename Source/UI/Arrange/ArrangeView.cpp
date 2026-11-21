@@ -28,7 +28,6 @@ namespace
         "ERASER: click a part to delete it.",
         "SCISSORS: click a part to cut it in two there.",
         "GLUE: click a part to join it to the next on its track.",
-        "MUTE: click a part to silence it, or to let it sound again.",
     };
 }
 
@@ -43,7 +42,7 @@ ArrangeView::ArrangeView(DebirthProcessor& p)
     {
         auto& button = tools[t - Tool::Pencil];
         static const Pad::Icon icons[] = { Pad::Icon::Brush, Pad::Icon::Eraser, Pad::Icon::Scissors,
-                                           Pad::Icon::Glue, Pad::Icon::Mute };
+                                           Pad::Icon::Glue };
         button.setText({});
         button.setIcon(icons[t - Tool::Pencil]);
         button.setShowsLed(false);
@@ -58,6 +57,8 @@ ArrangeView::ArrangeView(DebirthProcessor& p)
     snap.setTooltip("SNAP: what parts move and size to - a bar, a beat, a sixteenth, or nothing.");
     snap.onPress = [this] { state.snap = (state.snap + 1) % Snap::count; update(); };
     automation.setLedColour(colours::stepYellow);
+    automation.setShowsLed(false);
+    automation.setLitFace(true);
     automation.setTooltip("AUTOMATION (A): show or hide the editable automation lanes below the tracks.");
     automation.onPress = [this] { perform(shortcuts::Action::ToggleAutomation); };
     zoomOut.setShowsLed(false);
@@ -315,6 +316,25 @@ bool ArrangeView::perform(shortcuts::Action action)
                 update();
             }
             return true;
+        case A::ToggleClipMute:
+            if (state.selection.empty()) return true;
+            {
+                bool mute = false;
+                for (const auto& [track, part] : state.selection)
+                    if (track >= 0 && track < (int) state.song().tracks.size()
+                        && part >= 0 && part < (int) state.song().tracks[(size_t) track].parts.size())
+                        mute |= ! state.song().tracks[(size_t) track].parts[(size_t) part].muted;
+                const auto selected = state.selection;
+                state.doc().edit([selected, mute] (Song& song)
+                {
+                    for (const auto& [track, part] : selected)
+                        if (track >= 0 && track < (int) song.tracks.size()
+                            && part >= 0 && part < (int) song.tracks[(size_t) track].parts.size())
+                            song.tracks[(size_t) track].parts[(size_t) part].muted = mute;
+                });
+                update();
+            }
+            return true;
         case A::SelectAll:
             state.selection.clear();
             for (int t = 0; t < (int) state.song().tracks.size(); ++t)
@@ -332,7 +352,7 @@ bool ArrangeView::perform(shortcuts::Action action)
             update(); return true;
         default: break;
     }
-    if (action >= A::Arrow && action <= A::MuteTool)
+    if (action >= A::Arrow && action <= A::Glue)
     {
         const int requested = (int) action - (int) A::Arrow;
         state.arrangeTool = toggledTool(state.arrangeTool, requested);
@@ -358,13 +378,12 @@ void ArrangeView::resized()
             p.setBounds(toolArea.removeFromLeft(toolButton));
             toolArea.removeFromLeft(toolGap);
         }
+        automation.setBounds(toolArea.removeFromLeft(toolButton));
         // Keep the text controls at their established positions while the icon tools
         // form a compact group at the left edge.
         t.removeFromLeft(legacyToolBlock);
         snap.setBounds(t.removeFromLeft(90));
         t.removeFromLeft(6);
-        automation.setBounds(t.removeFromLeft(104));
-        t.removeFromLeft(8);
         zoomOut.setBounds(t.removeFromLeft(30));
         t.removeFromLeft(4);
         zoomIn.setBounds(t.removeFromLeft(30));

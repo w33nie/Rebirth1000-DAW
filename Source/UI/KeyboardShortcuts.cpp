@@ -22,7 +22,7 @@ std::vector<Binding> Map::defaults()
     std::vector<Binding> result {
         { Action::TogglePlay, "togglePlay", "Transport: Play / stop", Everywhere, { key(K::spaceKey) } },
         { Action::Play, "play", "Transport: Play", Everywhere, {} },
-        { Action::Stop, "stop", "Transport: Stop", Everywhere, { key(K::numberPad0) } },
+        { Action::Stop, "stop", "Transport: Stop", Everywhere, {} },
         { Action::Record, "record", "Transport: Toggle recording", Everywhere, {} },
         { Action::ToggleRackArrange, "toggleRackArrange", "View: Toggle Rack / Arrange", Everywhere, { key(K::tabKey) } },
         { Action::Drag, "drag", "Transport: Drag (hold)", Everywhere, { key(K::leftKey) } },
@@ -36,6 +36,8 @@ std::vector<Binding> Map::defaults()
         { Action::Paste, "paste", "Arrange: Paste parts", Arrange, { key('V', ctrl) } },
         { Action::SelectAll, "selectAll", "Edit: Select all parts / notes", Song, { key('A', ctrl) } },
         { Action::Delete, "delete", "Edit: Delete selected clips, track, or notes", Song, { key(K::deleteKey), key(K::backspaceKey) } },
+        { Action::ToggleClipMute, "toggleClipMute", "Arrange: Toggle MIDI clip mute", Arrange,
+          { key('0'), key(K::numberPad0) } },
         { Action::CloseEditor, "closeEditor", "Editor: Return to Arrange", Editor, { key(K::escapeKey) } },
         { Action::Quantize, "quantize", "Editor: Quantize notes", Editor, { key('Q') } },
         { Action::Arrow, "arrow", "Tool: Return to Arrow", Song, {} },
@@ -43,7 +45,6 @@ std::vector<Binding> Map::defaults()
         { Action::Eraser, "eraser", "Tool: Eraser", Song, {} },
         { Action::Scissors, "scissors", "Arrange tool: Scissors", Arrange, {} },
         { Action::Glue, "glue", "Arrange tool: Glue", Arrange, {} },
-        { Action::MuteTool, "muteTool", "Arrange tool: Mute", Arrange, {} },
         { Action::SoloTrack, "soloTrack", "Arrange: Solo selected track", Arrange, {} },
         { Action::MuteTrack, "muteTrack", "Arrange: Mute selected track", Arrange, {} },
         { Action::ToggleAutomation, "toggleAutomation", "Arrange: Show / hide automation lanes", Arrange, { key('A') } }
@@ -105,7 +106,7 @@ void Map::clear(Action action) { for (auto& b : entries) if (b.action == action)
 bool Map::save() const
 {
     juce::XmlElement xml("KeyboardShortcuts");
-    xml.setAttribute("version", 2);
+    xml.setAttribute("version", 3);
     for (const auto& b : entries)
     {
         auto* node = xml.createNewChildElement("Action");
@@ -122,7 +123,7 @@ bool Map::load()
     auto xml = juce::XmlDocument::parse(settingsFile);
     if (xml == nullptr || ! xml->hasTagName("KeyboardShortcuts")) return false;
     const int version = xml->getIntAttribute("version");
-    if (version != 1 && version != 2) return false;
+    if (version < 1 || version > 3) return false;
     auto candidate = defaults();
     std::vector<juce::String> seen;
     std::vector<juce::KeyPress> legacyViewKeys;
@@ -167,6 +168,16 @@ bool Map::load()
     if (version == 1 && legacyViewWasCustomized)
         for (auto& binding : candidate)
             if (binding.action == Action::ToggleRackArrange) binding.keys = std::move(legacyViewKeys);
+    if (version < 3)
+    {
+        // Numpad 0 was Stop's old default. Reclaim only that key; every other legacy
+        // Stop customization and every unrelated binding remains exactly as saved.
+        for (auto& binding : candidate)
+            if (binding.action == Action::Stop)
+                binding.keys.erase(std::remove(binding.keys.begin(), binding.keys.end(),
+                                               keyCombination({ juce::KeyPress::numberPad0, 0, 0 })),
+                                   binding.keys.end());
+    }
     for (size_t i = 0; i < candidate.size(); ++i)
         for (size_t j = i + 1; j < candidate.size(); ++j)
             if ((candidate[i].contexts & candidate[j].contexts) != 0)
