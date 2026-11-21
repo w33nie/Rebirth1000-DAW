@@ -330,6 +330,7 @@ private:
     std::vector<float> sends, reverbSends;
     std::vector<float> roomL, roomR, springL, springR, compL, compR;
     float reverbTypeMix = 0.0f, compMasterMix = 0.0f;
+    bool springActive = false;
     Compressor masterComp;
     Limiter limiter;
 

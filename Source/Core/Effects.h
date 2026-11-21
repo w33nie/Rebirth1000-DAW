@@ -8,6 +8,7 @@
 #include "PCD/RebirthDist.h"
 
 #include <cstdint>
+#include <memory>
 #include <vector>
 
 namespace debirth
@@ -201,32 +202,33 @@ private:
     float smoothDepth = 0.4f, smoothSpeed = 0.25f, feedbackSample = 0.0f;
 };
 
-// A wet-only, dub spring tank: saturated/band-limited drive electronics, dispersive
-// propagation, irregular mechanical modes and cross-coupled damped spring paths.
+// A wet-only convolution of the bundled Fender spring-tank impulse response. The rack's
+// channel sends supply the dry/wet amount, so this processor must never pass its input dry.
 class SpringReverb
 {
 public:
     static constexpr double maxPreDelay = Reverb::maxPreDelay;
+    SpringReverb();
+    ~SpringReverb();
+    SpringReverb(const SpringReverb&) = delete;
+    SpringReverb& operator=(const SpringReverb&) = delete;
     void prepare(double sampleRate);
     void clear();
+    int impulseSamples() const;
     void process(const float* input, float* left, float* right, int n,
                  float decay, float tension, float preDelay);
 
 private:
-    struct Delay { std::vector<float> data; int at = 0; float damp = 0.0f; };
-    struct AllPass { std::vector<float> data; int at = 0; };
-    struct Mode { float y1 = 0.0f, y2 = 0.0f, a1 = 0.0f, a2 = 0.0f; };
-    Delay tank[2][4];
-    AllPass dispersion[2][6];
-    Mode modes[2][5];
+    struct Impl;
+    std::unique_ptr<Impl> impl;
     std::vector<float> pre;
+    std::vector<float> stereoDelay;
     int preAt = 0;
+    int stereoAt = 0;
     double rate = 48000.0;
     float smoothDecay = 0.55f, smoothTension = 0.5f;
-    float previousInput = 0.0f, inputLow = 0.0f, inputHigh = 0.0f;
-    float transientEnvelope = 0.0f, outputLow[2] {}, outputDc[2] {};
-    float crossFeedback[2] {}, wanderPhase = 0.0f;
-    int coefficientCountdown = 0;
+    float tensionLow[2] {}, tensionDc[2] {};
+    int quietSamples = 0;
 };
 
 } // namespace debirth

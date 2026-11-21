@@ -9,6 +9,7 @@ build/
 
 # Renders written by the DSP check.
 *.wav
+!Resources/ImpulseResponses/*.wav
 
 # Editor caches.
 .vs/

@@ -439,6 +439,7 @@ void Rack::prepare(double sampleRate, int maxBlock)
     delay.prepare(sampleRate, 16.0 * 15.0 / Clock::minTempo + 0.5);
     reverb.prepare(sampleRate);
     spring.prepare(sampleRate);
+    springActive = false;
     masterComp.prepare(sampleRate);
     limiter.prepare(sampleRate);
 }
@@ -1074,16 +1075,30 @@ void Rack::renderBlock(float* left, float* right, int n)
     delay.process(send, left, right, n, stepLength * settings.delaySteps, settings.delayFeedback, settings.delayPan);
     std::fill_n(roomL.data(), n, 0.0f); std::fill_n(roomR.data(), n, 0.0f);
     std::fill_n(springL.data(), n, 0.0f); std::fill_n(springR.data(), n, 0.0f);
-    reverb.process(reverbSend, roomL.data(), roomR.data(), n,
-                   settings.reverbDecay, settings.reverbTone, settings.reverbPre);
-    spring.process(reverbSend, springL.data(), springR.data(), n,
-                   settings.springDecay, settings.springTension, settings.springPre);
     const float reverbTarget = settings.reverbType != 0 ? 1.0f : 0.0f;
+    // Once a mode's crossfade is inaudible it need not consume a full reverb/convolution
+    // render. During a switch both remain live until the old tail has faded from the mix.
+    if (reverbTarget < 0.5f || reverbTypeMix < 0.999f)
+        reverb.process(reverbSend, roomL.data(), roomR.data(), n,
+                       settings.reverbDecay, settings.reverbTone, settings.reverbPre);
+    if (reverbTarget > 0.5f && ! springActive)
+    {
+        spring.clear();
+        springActive = true;
+    }
+    if (reverbTarget > 0.5f || reverbTypeMix > 0.001f)
+        spring.process(reverbSend, springL.data(), springR.data(), n,
+                       settings.springDecay, settings.springTension, settings.springPre);
     for (int i = 0; i < n; ++i)
     {
         reverbTypeMix += (reverbTarget - reverbTypeMix) * 0.0015f;
         left[i] += roomL[(size_t) i] * (1.0f - reverbTypeMix) + springL[(size_t) i] * reverbTypeMix;
         right[i] += roomR[(size_t) i] * (1.0f - reverbTypeMix) + springR[(size_t) i] * reverbTypeMix;
+    }
+    if (reverbTarget < 0.5f && reverbTypeMix <= 0.001f && springActive)
+    {
+        spring.clear();
+        springActive = false;
     }
 
     std::copy_n(left, n, compL.data());

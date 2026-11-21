@@ -2,6 +2,9 @@
 // Free software under the GNU AGPL v3; see LICENSE.
 
 #include "Effects.h"
+#include "Rebirth1000Assets.h"
+
+#include <juce_dsp/juce_dsp.h>
 
 #include <algorithm>
 #include <cmath>
@@ -366,148 +369,121 @@ void Flanger::process(float* dry, float* routed, int n, float depth, float speed
 
 //============================================================================== SPRING REVERB
 
+struct SpringReverb::Impl
+{
+    Impl() : convolution(juce::dsp::Convolution::NonUniform { 256 }) {}
+
+    juce::dsp::Convolution convolution;
+    juce::AudioBuffer<float> block;
+    static constexpr int blockSize = 2048;
+};
+
+SpringReverb::SpringReverb() : impl(std::make_unique<Impl>()) {}
+SpringReverb::~SpringReverb() = default;
+
 void SpringReverb::prepare(double sampleRate)
 {
     rate = sampleRate;
-    const float tankMs[2][4] = { { 29.7f, 41.3f, 55.9f, 71.1f }, { 33.1f, 46.7f, 61.7f, 76.3f } };
-    const float allpassMs[2][6] = { { 0.43f, 0.79f, 1.31f, 2.03f, 3.17f, 4.61f },
-                                    { 0.53f, 0.97f, 1.49f, 2.29f, 3.53f, 5.03f } };
-    for (int s = 0; s < 2; ++s)
-    {
-        for (int i = 0; i < 4; ++i)
-            tank[s][i].data.assign((size_t) std::max(2.0, rate * tankMs[s][i] / 1000.0), 0.0f);
-        for (int i = 0; i < 6; ++i)
-        {
-            dispersion[s][i].data.assign((size_t) std::max(2.0, rate * allpassMs[s][i] / 1000.0), 0.0f);
-        }
-    }
+    impl->convolution.loadImpulseResponse(
+        Rebirth1000Assets::Fender_Reverb_Tank_Dwell_08_Tone_08_wav,
+        (size_t) Rebirth1000Assets::Fender_Reverb_Tank_Dwell_08_Tone_08_wavSize,
+        juce::dsp::Convolution::Stereo::no,
+        juce::dsp::Convolution::Trim::yes,
+        0,
+        juce::dsp::Convolution::Normalise::yes);
+    impl->convolution.prepare({ sampleRate, (juce::uint32) Impl::blockSize, 2 });
+    impl->block.setSize(2, Impl::blockSize, false, false, true);
     pre.assign((size_t) (rate * maxPreDelay) + 2, 0.0f);
+    stereoDelay.assign((size_t) std::max(2.0, rate * 0.00073), 0.0f);
     clear();
 }
 
 void SpringReverb::clear()
 {
-    for (auto& side : tank) for (auto& d : side) { std::fill(d.data.begin(), d.data.end(), 0.0f); d.at = 0; d.damp = 0.0f; }
-    for (auto& side : dispersion) for (auto& a : side) { std::fill(a.data.begin(), a.data.end(), 0.0f); a.at = 0; }
-    for (auto& side : modes) for (auto& m : side) m = {};
+    impl->convolution.reset();
+    impl->block.clear();
     std::fill(pre.begin(), pre.end(), 0.0f); preAt = 0;
-    previousInput = inputLow = inputHigh = transientEnvelope = 0.0f;
-    outputLow[0] = outputLow[1] = outputDc[0] = outputDc[1] = 0.0f;
-    crossFeedback[0] = crossFeedback[1] = wanderPhase = 0.0f;
-    coefficientCountdown = 0;
+    std::fill(stereoDelay.begin(), stereoDelay.end(), 0.0f); stereoAt = 0;
+    tensionLow[0] = tensionLow[1] = tensionDc[0] = tensionDc[1] = 0.0f;
+    quietSamples = 0;
+}
+
+int SpringReverb::impulseSamples() const
+{
+    return impl->convolution.getCurrentIRSize();
 }
 
 void SpringReverb::process(const float* input, float* left, float* right, int n,
                            float decay, float tension, float preDelay)
 {
-    if (pre.size() < 2) return;
+    if (pre.size() < 2 || n <= 0) return;
     const int preSize = (int) pre.size();
     const int delay = std::clamp((int) (std::clamp(preDelay, 0.0f, 1.0f) * maxPreDelay * rate), 0, preSize - 1);
-    const float hpCoef = onePole(150.0f, (float) rate);
-    const float lpCoef = onePole(7000.0f, (float) rate);
-    const float outHpCoef = onePole(105.0f, (float) rate);
-    const float outLpCoef = onePole(7600.0f, (float) rate);
-    constexpr float modeHz[2][5] = { { 397.0f, 641.0f, 1031.0f, 1693.0f, 2731.0f },
-                                     { 421.0f, 709.0f, 1129.0f, 1811.0f, 2593.0f } };
-    for (int sample = 0; sample < n; ++sample)
+    int done = 0;
+    while (done < n)
     {
-        smoothDecay += (std::clamp(decay, 0.0f, 1.0f) - smoothDecay) * 0.001f;
-        smoothTension += (std::clamp(tension, 0.0f, 1.0f) - smoothTension) * 0.001f;
-
-        // Two evaluations per sample tame aliasing in the asymmetric germanium-like drive.
-        // It is deliberately before the tank: hard drum transients excite the spring rather
-        // than merely distorting the finished return.
-        auto saturate = [] (float x)
+        const int count = std::min(Impl::blockSize, n - done);
+        auto* inL = impl->block.getWritePointer(0);
+        auto* inR = impl->block.getWritePointer(1);
+        for (int i = 0; i < count; ++i)
         {
-            constexpr float bias = 0.075f, drive = 1.85f;
-            return (std::tanh(drive * (x + bias)) - std::tanh(drive * bias)) * 0.72f;
-        };
-        const float current = input[sample];
-        float driven = 0.5f * (saturate(0.5f * (previousInput + current)) + saturate(current));
-        previousInput = current;
-        inputLow += (driven - inputLow) * hpCoef;
-        driven -= inputLow;
-        inputHigh += (driven - inputHigh) * lpCoef;
+            // A mild asymmetric drive before the tank gives hard percussion a little of the
+            // gritty input-transformer character in the captured unit, without imposing a
+            // synthetic resonator on the IR.
+            const float x = input[done + i];
+            constexpr float bias = 0.045f;
+            const float driven = (std::tanh(1.55f * (x + bias)) - std::tanh(1.55f * bias)) / 0.93f;
+            pre[(size_t) preAt] = driven;
+            int read = preAt - delay; if (read < 0) read += preSize;
+            const float wetInput = pre[(size_t) read];
+            if (++preAt == preSize) preAt = 0;
+            inL[i] = inR[i] = wetInput;
+        }
 
-        pre[(size_t) preAt] = inputHigh;
-        int read = preAt - delay; if (read < 0) read += preSize;
-        const float excitation = pre[(size_t) read];
-        if (++preAt == preSize) preAt = 0;
+        juce::dsp::AudioBlock<float> audio(impl->block);
+        auto active = audio.getSubBlock(0, (size_t) count);
+        impl->convolution.process(juce::dsp::ProcessContextReplacing<float>(active));
 
-        const float magnitude = std::fabs(excitation);
-        const float splash = std::max(0.0f, magnitude - transientEnvelope);
-        transientEnvelope += (magnitude - transientEnvelope) * (magnitude > transientEnvelope ? 0.025f : 0.00035f);
-
-        // Retune the damped mechanical modes slowly. Tiny sub-cent wander avoids a static,
-        // comb-like note without turning the tank into a chorus.
-        if (--coefficientCountdown <= 0)
+        for (int i = 0; i < count; ++i)
         {
-            coefficientCountdown = 32;
-            wanderPhase += (float) (32.0 * 2.0 * pi * 0.17 / rate);
-            if (wanderPhase > 2.0f * pi) wanderPhase -= 2.0f * pi;
-            const float tailSeconds = 0.55f + 6.0f * smoothDecay * smoothDecay;
+            smoothDecay += (std::clamp(decay, 0.0f, 1.0f) - smoothDecay) * 0.001f;
+            smoothTension += (std::clamp(tension, 0.0f, 1.0f) - smoothTension) * 0.001f;
+            if (std::fabs(input[done + i]) > 1.0e-5f) quietSamples = 0; else ++quietSamples;
+
+            // At the default, the embedded IR is heard essentially unchanged. Lower DECAY
+            // smoothly shortens its quiet tail; higher values retain the complete recording.
+            float envelope = 1.0f;
+            if (smoothDecay < 0.55f && quietSamples > (int) (0.03 * rate))
+            {
+                const float seconds = 0.35f + 4.8f * (smoothDecay / 0.55f) * (smoothDecay / 0.55f);
+                envelope = std::exp(-(quietSamples / (float) rate - 0.03f) * 3.0f / seconds);
+            }
+
+            const float lpHz = 3200.0f * std::pow(3.6f, smoothTension);
+            const float lp = onePole(lpHz, (float) rate);
+            const float hp = onePole(75.0f + 90.0f * smoothTension, (float) rate);
+            float* output[2] = { left, right };
             for (int side = 0; side < 2; ++side)
-                for (int i = 0; i < 5; ++i)
+            {
+                float wet = impl->block.getSample(side, i);
+                tensionLow[side] += (wet - tensionLow[side]) * lp;
+                tensionDc[side] += (tensionLow[side] - tensionDc[side]) * hp;
+                wet = tensionLow[side] - tensionDc[side];
+                // JUCE's energy normalisation deliberately leaves long IRs conservative.
+                // Fixed make-up makes this low-level capture present without any adaptive
+                // gain or dry leakage; tanh catches coincident full sends without pumping.
+                wet = std::tanh(wet * envelope * 26.0f) * 0.90f;
+                if (side == 1 && ! stereoDelay.empty())
                 {
-                    const float instability = 1.0f + 0.0007f * std::sin(wanderPhase + side * 1.7f + i * 0.83f);
-                    const float hz = modeHz[side][i] * (0.83f + 0.34f * smoothTension) * instability;
-                    const float modeTail = tailSeconds * (1.0f - 0.09f * i);
-                    const float radius = std::exp(-3.0f / std::max(0.08f, modeTail * (float) rate));
-                    modes[side][i].a1 = 2.0f * radius * std::cos(2.0f * pi * hz / (float) rate);
-                    modes[side][i].a2 = -radius * radius;
+                    const float decorrelated = stereoDelay[(size_t) stereoAt];
+                    stereoDelay[(size_t) stereoAt] = wet;
+                    wet = wet * 0.72f + decorrelated * 0.28f;
                 }
+                output[side][done + i] += wet;
+            }
+            if (++stereoAt == (int) stereoDelay.size()) stereoAt = 0;
         }
-
-        float output[2] {};
-        for (int side = 0; side < 2; ++side)
-        {
-            float x = excitation + splash * (0.75f + 0.35f * smoothTension)
-                    + crossFeedback[1 - side] * 0.10f;
-            const float apGain = 0.56f + 0.24f * smoothTension;
-            for (auto& a : dispersion[side])
-            {
-                const float delayed = a.data[(size_t) a.at];
-                const float y = delayed - apGain * x;
-                a.data[(size_t) a.at] = x + apGain * y;
-                if (++a.at == (int) a.data.size()) a.at = 0;
-                x = y;
-            }
-
-            float paths = 0.0f;
-            const float feedback = 0.72f + 0.245f * smoothDecay;
-            const float damping = 0.10f + 0.34f * (1.0f - smoothTension);
-            for (int i = 0; i < 4; ++i)
-            {
-                auto& d = tank[side][i];
-                const float y = d.data[(size_t) d.at];
-                d.damp += (y - d.damp) * (1.0f - damping);
-                const float neighbour = i == 0 ? crossFeedback[1 - side] : tank[side][i - 1].damp;
-                d.data[(size_t) d.at] = flush(x * (0.42f - i * 0.045f) + neighbour * 0.055f + d.damp * feedback);
-                if (++d.at == (int) d.data.size()) d.at = 0;
-                paths += y * (i & 1 ? -0.72f : 1.0f);
-            }
-            crossFeedback[side] = flush(paths * 0.23f);
-
-            float ringing = 0.0f;
-            for (int i = 0; i < 5; ++i)
-            {
-                auto& m = modes[side][i];
-                const float drive = x * (0.012f - i * 0.0013f) + splash * (0.022f - i * 0.002f);
-                const float y = flush(drive + m.a1 * m.y1 + m.a2 * m.y2);
-                m.y2 = m.y1; m.y1 = y;
-                ringing += y * (i & 1 ? -0.14f : 0.18f);
-            }
-
-            float wet = paths * 0.62f + ringing;
-            outputLow[side] += (wet - outputLow[side]) * outLpCoef;
-            outputDc[side] += (outputLow[side] - outputDc[side]) * outHpCoef;
-            wet = outputLow[side] - outputDc[side];
-            // Calibrated wet-return make-up. Soft saturation controls stacked sends without
-            // pumping or normalising the decaying tail.
-            output[side] = std::tanh(wet * 1.55f) * 1.12f;
-        }
-        left[sample] += output[0];
-        right[sample] += output[1];
+        done += count;
     }
 }
 

@@ -845,9 +845,9 @@ void effects()
         check(untouched < 1.0e-4, "enabling FL on another voice leaves an unrouted kick unchanged", fmt("off by %.2e", untouched));
     }
 
-    // SPRING REVERB: a wet-only, saturated and dispersive dub tank. The tests deliberately
-    // use drum-like impulses and silence after them so direct leakage, splash and tail level
-    // are measured separately rather than rewarding an ordinary loud room reverb.
+    // SPRING REVERB: the bundled Fender tank IR, wet-only on the rack's send/return bus.
+    // Drum-like impulses and silence measure direct leakage, captured splash and tail level
+    // separately rather than rewarding an ordinary loud room reverb.
     {
         const int n = (int) rate * 4;
         auto tail = [&] (float tension, float decay = 0.8f, float amplitude = 1.0f, float pre = 0.0f)
@@ -857,6 +857,10 @@ void effects()
             in[0] = amplitude; spring.process(in.data(), l.data(), r.data(), n, decay, tension, pre);
             return std::pair<std::vector<float>, std::vector<float>>(std::move(l), std::move(r));
         };
+        SpringReverb irCheck; irCheck.prepare(rate);
+        check(irCheck.impulseSamples() > (int) (rate * 0.5),
+              "the bundled Fender spring impulse is loaded and resampled");
+
         auto loose = tail(0.1f), tight = tail(0.9f);
         bool finite = true; double stereo = 0.0, character = 0.0;
         for (size_t i = 0; i < loose.first.size(); ++i)
