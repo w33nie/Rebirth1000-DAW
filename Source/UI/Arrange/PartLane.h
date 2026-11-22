@@ -44,11 +44,15 @@ public:
     void paste();
     void repeatSelection(int times);
     bool hasAutomationSelection() const { return ! automationSelection.empty(); }
+    int selectedAutomationPointCount() const { return (int) automationSelection.size(); }
+    void clearAutomationPointSelection() { automationSelection.clear(); repaint(); }
 
 private:
     struct AutoRef { int row, part, tick; std::string param; };
+    struct AutoDragPoint { AutoRef ref; int timeline; float value; };
     struct AutoClipboard { std::string param; debirth::AutoLane::Interpolation interpolation; std::vector<debirth::AutoPoint> points; };
-    enum class Drag { None, Move, Copy, ResizeLeft, ResizeRight, Draw, Box, AutomationDraw, AutomationMove };
+    enum class Drag { None, Move, Copy, ResizeLeft, ResizeRight, Draw, Box,
+                      AutomationDraw, AutomationMove, AutomationBox };
 
     int rowAt(float y) const;
     int automationRowAt(float y) const;
@@ -63,6 +67,10 @@ private:
     debirth::AutoPoint automationPoint(int row, juce::Point<float>) const;
     void updateAutomationDraft(int row, juce::Point<float>);
     void commitAutomationDraft();
+    bool automationRefPoint(const AutoRef&, int& timeline, float& value,
+                            debirth::AutoLane::Interpolation* = nullptr) const;
+    void updateAutomationMove(const juce::MouseEvent&);
+    void updateAutomationBox(juce::Rectangle<float>, bool additive);
     juce::Rectangle<float> partBounds(int track, const debirth::Part&) const;
     bool partAt(juce::Point<float>, PartRef&) const;
     bool onLeftEdge(juce::Point<float>, PartRef) const;
@@ -89,6 +97,10 @@ private:
     std::string automationParam;
     std::vector<debirth::AutoPoint> automationOriginal, automationDraft;
     std::vector<AutoRef> automationSelection;
+    std::vector<AutoRef> automationSelectionBeforeBox;
+    std::vector<AutoDragPoint> automationDragPoints;
+    int automationMoveTicks = 0;
+    float automationMoveValue = 0.0f;
 
     // what COPY took, as parts with the track they came from
     static std::vector<std::pair<int, debirth::Part>> clipboard;

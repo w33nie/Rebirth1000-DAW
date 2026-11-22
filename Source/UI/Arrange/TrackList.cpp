@@ -365,6 +365,7 @@ void TrackList::mouseDown(const juce::MouseEvent& e)
     // A header click explicitly selects the track. Dedicated controls keep their action, but
     // a stale clip selection must never make Delete remove clips the user can no longer see as selected.
     state.selection.clear();
+    if (state.clearAutomationSelection) state.clearAutomationSelection();
 
     auto toggle = [&] (bool SongTrack::* field)
     {

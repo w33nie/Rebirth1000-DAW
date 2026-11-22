@@ -1533,6 +1533,9 @@ void automation()
         { "mixLevel", { { ticksPerStep, 0.35f }, { 5 * ticksPerStep, 0.85f } }, AutoLane::Interpolation::Linear }
     };
     s.tracks[Rack::M808].parts.push_back(automatedClip);
+    Part duplicatedClip = automatedClip;
+    duplicatedClip.start += 2 * ticksPerBar;
+    s.tracks[Rack::M808].parts.push_back(duplicatedClip);
     s.fx.push_back({ "reverbDecay", { { 0, 0.1f }, { ticksPerBar, 0.9f } } });
     const auto compiled = compile(s, &r);
     const auto clipLane = std::find_if(compiled.automation.begin(), compiled.automation.end(), [&] (const PlayLane& lane)
@@ -1544,6 +1547,16 @@ void automation()
           && clipLane->points.front().tick == 2 * ticksPerBar
           && clipLane->points.back().tick == 2 * ticksPerBar + 4 * ticksPerStep,
           "clip automation compiles from source-relative coordinates into its bounded song range");
+    const auto duplicateLane = std::find_if(compiled.automation.begin(), compiled.automation.end(), [&] (const PlayLane& lane)
+    {
+        return lane.owner == Rack::M808 && lane.index == level
+            && lane.start == 4 * ticksPerBar && lane.end == 5 * ticksPerBar;
+    });
+    check(duplicateLane != compiled.automation.end() && duplicateLane->points.size() == 2
+          && duplicateLane->points.front().tick == 4 * ticksPerBar
+          && duplicateLane->points.back().tick == 4 * ticksPerBar + 4 * ticksPerStep
+          && duplicatedClip.automation == automatedClip.automation,
+          "a duplicated clip keeps independent source-relative automation and applies its timeline offset exactly once");
     r.mode = Mode::Song;
     r.publish(std::make_unique<Playback>(compile(s, &r)));
     r.playing = true;

@@ -304,6 +304,92 @@ int main()
               "Removing a last point clears only that track's automation indicator");
         layout.snap = arrange::Snap::Step;
         check(layout.snapped(70.0) == debirth::ticksPerStep, "Automation point timing follows the Arrange snap grid");
+
+        const int automationRow = first;
+        const int automationOwner = layout.song().tracks[(size_t) automationRow].machine;
+        const std::string automationParam = "mixLevel";
+        layout.shownAutomation[(size_t) automationOwner] = automationParam;
+        processor->song.edit([automationRow, automationParam] (debirth::Song& song)
+        {
+            debirth::replaceAutomation(song.tracks[(size_t) automationRow].automation, automationParam,
+                                       { { 2 * debirth::ticksPerStep, 0.5f },
+                                         { 4 * debirth::ticksPerStep, 0.5f } });
+        });
+        arrange::PartLane automationLane(layout);
+        automationLane.setBounds(0, 0, 900, 500);
+        const int automationIndex = processor->rack.paramIndex(automationOwner, automationParam);
+        const float automationLo = processor->rack.paramLo(automationOwner, automationIndex);
+        const float automationHi = processor->rack.paramHi(automationOwner, automationIndex);
+        const float automationTop = (float) (layout.rowTop(automationRow) + arrange::trackHeight + 5);
+        const float automationUsableHeight = (float) arrange::automationHeight - 10.0f;
+        const float automationY = automationTop + automationUsableHeight
+            * (1.0f - (0.5f - automationLo) / (automationHi - automationLo));
+        auto automationEvent = [&] (juce::Point<float> position, juce::Point<float> down,
+                                    int modifiers, juce::Time downTime)
+        {
+            return juce::MouseEvent(juce::Desktop::getInstance().getMainMouseSource(), position,
+                                    juce::ModifierKeys(modifiers), juce::MouseInputSource::defaultPressure,
+                                    juce::MouseInputSource::defaultOrientation, juce::MouseInputSource::defaultRotation,
+                                    juce::MouseInputSource::defaultTiltX, juce::MouseInputSource::defaultTiltY,
+                                    &automationLane, &automationLane, juce::Time::getCurrentTime(), down, downTime, 1, false);
+        };
+        const juce::Point<float> firstPoint { (float) layout.xOf(2 * debirth::ticksPerStep), automationY };
+        auto downTime = juce::Time::getCurrentTime();
+        automationLane.mouseDown(automationEvent(firstPoint, firstPoint, juce::ModifierKeys::leftButtonModifier, downTime));
+        automationLane.mouseUp(automationEvent(firstPoint, firstPoint, 0, downTime));
+        const auto unchanged = layout.song().tracks[(size_t) automationRow].automation;
+        const auto unchangedLane = std::find_if(unchanged.begin(), unchanged.end(), [&] (const debirth::AutoLane& lane)
+        { return lane.param == automationParam; });
+        check(automationLane.selectedAutomationPointCount() == 1
+              && unchangedLane != unchanged.end()
+              && unchangedLane->points[0].tick == 2 * debirth::ticksPerStep
+              && std::abs(unchangedLane->points[0].value - 0.5f) < 1.0e-6f,
+              "Clicking an Arrange automation point selects it without moving or rewriting it");
+
+        const juce::Point<float> marqueeFrom { (float) layout.xOf(debirth::ticksPerStep),
+                                                automationY - arrange::automationHeight / 3.0f };
+        const juce::Point<float> marqueeTo { (float) layout.xOf(5 * debirth::ticksPerStep),
+                                              automationY + arrange::automationHeight / 3.0f };
+        downTime = juce::Time::getCurrentTime();
+        automationLane.mouseDown(automationEvent(marqueeTo, marqueeTo, juce::ModifierKeys::leftButtonModifier, downTime));
+        automationLane.mouseDrag(automationEvent(marqueeFrom, marqueeTo, juce::ModifierKeys::leftButtonModifier, downTime));
+        automationLane.mouseUp(automationEvent(marqueeFrom, marqueeTo, 0, downTime));
+        check(automationLane.selectedAutomationPointCount() == 2,
+              "Reverse-direction marquee selects multiple automation points without selecting clips");
+
+        downTime = juce::Time::getCurrentTime();
+        const juce::Point<float> movedPoint { (float) layout.xOf(3 * debirth::ticksPerStep), automationY };
+        automationLane.mouseDown(automationEvent(firstPoint, firstPoint, juce::ModifierKeys::leftButtonModifier, downTime));
+        automationLane.mouseDrag(automationEvent(movedPoint, firstPoint, juce::ModifierKeys::leftButtonModifier, downTime));
+        automationLane.mouseUp(automationEvent(movedPoint, firstPoint, 0, downTime));
+        const auto& movedLanes = layout.song().tracks[(size_t) automationRow].automation;
+        const auto movedLane = std::find_if(movedLanes.begin(), movedLanes.end(), [&] (const debirth::AutoLane& lane)
+        { return lane.param == automationParam; });
+        const auto& movedAutomation = movedLane->points;
+        check(movedAutomation.size() == 2
+              && movedAutomation[0].tick == 3 * debirth::ticksPerStep
+              && movedAutomation[1].tick == 5 * debirth::ticksPerStep,
+              "Dragging one selected automation point moves the full selection from its original timing");
+
+        automationLane.copySelection();
+        processor->song.edit([] (debirth::Song& song) { song.cursor = 2 * debirth::ticksPerBar; });
+        layout.track = automationRow;
+        automationLane.paste();
+        const auto& pastedLanes = layout.song().tracks[(size_t) automationRow].automation;
+        const auto pastedLane = std::find_if(pastedLanes.begin(), pastedLanes.end(), [&] (const debirth::AutoLane& lane)
+        { return lane.param == automationParam; });
+        check(pastedLane != pastedLanes.end() && pastedLane->points.size() == 4
+              && pastedLane->points[2].tick == 2 * debirth::ticksPerBar
+              && pastedLane->points[3].tick == 2 * debirth::ticksPerBar + 2 * debirth::ticksPerStep,
+              "Automation Copy/Paste preserves relative timing at the Arrange cursor");
+        automationLane.deleteSelection();
+        const auto afterDelete = std::find_if(layout.song().tracks[(size_t) automationRow].automation.begin(),
+                                               layout.song().tracks[(size_t) automationRow].automation.end(),
+                                               [&] (const debirth::AutoLane& lane) { return lane.param == automationParam; });
+        check(afterDelete != layout.song().tracks[(size_t) automationRow].automation.end()
+              && afterDelete->points.size() == 2 && processor->song.undo(),
+              "Deleting a pasted automation selection is one undoable edit");
+
         layout.automationVisible = false;
         check(layout.rowTop(second) - layout.rowTop(first) == arrange::trackHeight
               && ! layout.inAutomation(first, layout.rowTop(first) + arrange::trackHeight + 1),

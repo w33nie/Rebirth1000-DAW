@@ -91,6 +91,7 @@ struct State
 
     // Everything listening hears of a change: the song, or the view of it.
     std::function<void()> changed;
+    std::function<void()> clearAutomationSelection;
     void repaintAll() { if (changed) changed(); }
 
     //

@@ -82,6 +82,7 @@ ArrangeView::ArrangeView(DebirthProcessor& p)
         addAndMakeVisible(c);
 
     lane.onOpenPart = [this] (PartRef r) { openPart(r); };
+    state.clearAutomationSelection = [this] { lane.clearAutomationPointSelection(); };
 
     for (auto* b : { &hBar, &vBar })
     {
@@ -294,8 +295,8 @@ bool ArrangeView::perform(shortcuts::Action action)
         case A::Stop: state.processor.rack.playing = false; return true;
         case A::ToStart: transport.toStart(); return true;
         case A::PlayCursor: transport.playFromCursor(); return true;
-        case A::Undo: state.doc().undo(); state.selection.clear(); update(); return true;
-        case A::Redo: state.doc().redo(); state.selection.clear(); update(); return true;
+        case A::Undo: state.doc().undo(); state.selection.clear(); lane.clearAutomationPointSelection(); update(); return true;
+        case A::Redo: state.doc().redo(); state.selection.clear(); lane.clearAutomationPointSelection(); update(); return true;
         case A::ToggleAutomation:
             state.automationVisible = ! state.automationVisible;
             update();
