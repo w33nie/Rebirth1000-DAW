@@ -43,8 +43,11 @@ public:
     void copySelection();
     void paste();
     void repeatSelection(int times);
+    bool hasAutomationSelection() const { return ! automationSelection.empty(); }
 
 private:
+    struct AutoRef { int row, part, tick; std::string param; };
+    struct AutoClipboard { std::string param; debirth::AutoLane::Interpolation interpolation; std::vector<debirth::AutoPoint> points; };
     enum class Drag { None, Move, Copy, ResizeLeft, ResizeRight, Draw, Box, AutomationDraw, AutomationMove };
 
     int rowAt(float y) const;
@@ -56,6 +59,7 @@ private:
     const std::vector<debirth::AutoLane>& automationLanes(const debirth::Song&, int row) const;
     std::vector<debirth::AutoLane>& automationLanes(debirth::Song&, int row) const;
     int automationPointAt(int row, juce::Point<float>) const;
+    int clipAutomationPointAt(int row, juce::Point<float>, int& part) const;
     debirth::AutoPoint automationPoint(int row, juce::Point<float>) const;
     void updateAutomationDraft(int row, juce::Point<float>);
     void commitAutomationDraft();
@@ -81,11 +85,14 @@ private:
     int resizeTo = 0;
     juce::Rectangle<float> box;
     int automationRow = -1, automationPointIndex = -1;
+    int automationPart = -1;
     std::string automationParam;
     std::vector<debirth::AutoPoint> automationOriginal, automationDraft;
+    std::vector<AutoRef> automationSelection;
 
     // what COPY took, as parts with the track they came from
     static std::vector<std::pair<int, debirth::Part>> clipboard;
+    static AutoClipboard automationClipboard;
 };
 
 } // namespace arrange

@@ -28,7 +28,7 @@ DrumRack::DrumRack(Track<DrumPattern>& t, DrumEffects& effects, Channel& c, std:
       patterns(t, c, p), voiceList(std::move(list)), automation(rack, t, owner, true), strip(c, th.name.toUpperCase())
 {
     patterns.setTrackName(th.name);
-    patterns.onChange = [this] { automation.refresh(); repaint(); };
+    patterns.onChange = [this] { this->rack.publishPatternAutomation(this->owner, patterns.patternIndex()); automation.refresh(); repaint(); };
     const int pads = (int) voiceList.size() + 1;
     for (int pad = 0; pad < pads; ++pad)
     {

@@ -12,6 +12,17 @@ namespace arrange
 
 namespace
 {
+    std::vector<AutoLane> allAutomation(const SongTrack& track)
+    {
+        auto result = track.automation;
+        for (const auto& part : track.parts)
+            for (const auto& lane : part.automation)
+                for (const auto& point : lane.points)
+                    if (point.tick >= part.sourceOffset && point.tick < part.sourceOffset + part.length)
+                        setAutomationPoint(result, lane.param,
+                                           { part.start + point.tick - part.sourceOffset, point.value });
+        return result;
+    }
     std::unique_ptr<juce::Drawable> automationMenuIcon(bool automated, bool selected)
     {
         juce::Image image(juce::Image::ARGB, 18, 14, true);
@@ -174,8 +185,9 @@ void TrackList::paint(juce::Graphics& g)
                    nameBounds(r).translated(0, 20).withHeight(14),
                    juce::Justification::centredLeft);
 
-        if (! t.automation.empty()) paintBadge(g, r);
-        if (state.automationVisible) paintSelector(g, i, t.machine, t.automation);
+        const auto lanes = allAutomation(t);
+        if (! lanes.empty()) paintBadge(g, r);
+        if (state.automationVisible) paintSelector(g, i, t.machine, lanes);
 
         // M, S, SH, and RACK - never lit, it goes somewhere rather than switching something
         const bool states[4] = { t.mute, t.solo, t.shuffle, false };
@@ -279,7 +291,7 @@ void TrackList::automationMenu(int row)
     const bool fx = row == fxRow(song);
     if (! fx && row >= (int) song.tracks.size()) return;
     const int owner = fx ? Rack::FX : song.tracks[(size_t) row].machine;
-    const auto lanes = fx ? song.fx : song.tracks[(size_t) row].automation;
+    const auto lanes = fx ? song.fx : allAutomation(song.tracks[(size_t) row]);
     if (owner < 0 || owner >= Rack::owners) return;
 
     const auto& shown = state.shownAutomation[(size_t) owner];

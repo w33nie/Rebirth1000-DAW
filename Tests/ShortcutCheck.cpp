@@ -138,6 +138,10 @@ int main()
     debirth::BassStep copiedStep; copiedStep.gate = true; copiedStep.note = 7; copiedStep.accent = true;
     patternTrack.patterns[0].set(3, copiedStep);
     patternTrack.patterns[0].length = 12;
+    patternTrack.patterns[0].automation = {
+        { "cutoff", { { 0, 0.2f }, { 4 * debirth::ticksPerStep, 0.8f } },
+          debirth::AutoLane::Interpolation::Linear }
+    };
     debirth::BassStep oldDestination; oldDestination.gate = true; oldDestination.note = 1;
     patternTrack.patterns[3].set(8, oldDestination);
     patternTrack.selected = 0;
@@ -146,8 +150,9 @@ int main()
     patternPanel.pasteSelected();
     check(patternTrack.patterns[0].get(3).note == 7 && patternTrack.patterns[0].get(3).accent
           && patternTrack.patterns[3].get(3).note == 7 && patternTrack.patterns[3].get(3).accent
-          && ! patternTrack.patterns[3].get(8).gate && patternTrack.patterns[3].len() == 12,
-          "Pattern keyboard path reuses replacement copy/paste semantics without changing the source");
+          && ! patternTrack.patterns[3].get(8).gate && patternTrack.patterns[3].len() == 12
+          && patternTrack.patterns[3].automation == patternTrack.patterns[0].automation,
+          "Pattern keyboard path replaces notes and automation without changing the source");
     patternPanel.setBounds(0, 0, 168, PatternPanel::height);
     check(patternPanel.chainButtonBounds().getWidth() == patternPanel.editChainButtonBounds().getWidth()
           && patternPanel.chainButtonBounds().getHeight() == patternPanel.editChainButtonBounds().getHeight(),
@@ -485,6 +490,11 @@ int main()
         trimmed.notes = { { 0, debirth::ticksPerStep, 60, 100 },
                           { debirth::ticksPerBar, debirth::ticksPerStep, 62, 100 },
                           { 2 * debirth::ticksPerBar, debirth::ticksPerStep, 64, 100 } };
+        trimmed.automation = {
+            { "cutoff", { { debirth::ticksPerBar, 0.25f },
+                            { 2 * debirth::ticksPerBar, 0.75f } },
+              debirth::AutoLane::Interpolation::Linear }
+        };
         song.tracks[debirth::Rack::M101].parts.push_back(std::move(trimmed));
     });
     processor->setTrackMuted(debirth::Rack::M808, true);
@@ -552,8 +562,10 @@ int main()
     });
     check(loadedTrim != loadedParts.end() && loadedTrim->start == 4 * debirth::ticksPerBar
           && loadedTrim->length == 2 * debirth::ticksPerBar && loadedTrim->sourceOffset == debirth::ticksPerBar
-          && loadedTrim->notes.size() == 3,
-          "A left-trimmed clip preserves its source offset and hidden notes through save/load");
+          && loadedTrim->notes.size() == 3 && loadedTrim->automation.size() == 1
+          && loadedTrim->automation[0].points.size() == 2
+          && loadedTrim->automation[0].interpolation == debirth::AutoLane::Interpolation::Linear,
+          "A left-trimmed clip preserves source offset, hidden notes, and automation through save/load");
     check(loaded->masterRoot() == 6 && loaded->masterScale() == debirth::ScaleType::Dorian
           && loaded->trackScaleLocked(debirth::Rack::M303)
           && ! loaded->trackScaleLocked(debirth::Rack::M101),

@@ -928,6 +928,7 @@ namespace
         int root = 36;
         uint32_t steps[debirth::stepsPerPattern] {};
         uint32_t hits[debirth::NotePattern::rows] {};
+        std::vector<debirth::AutoLane> automation;
     };
     Clip clip;
 
@@ -951,6 +952,7 @@ void PatternPanel::copyOut()
     clip.from = &track;
     clip.root = monoRoot;
     clip.length = track.pattern(index).len();
+    clip.automation = track.pattern(index).automation;
 
     if (auto* mono = dynamic_cast<Track<BassPattern>*>(&track))
         for (int i = 0; i < stepsPerPattern; ++i) clip.steps[i] = mono->patterns[index].steps[i].load();
@@ -993,6 +995,7 @@ void PatternPanel::pasteIn()
             p.set(i, s);
         }
         p.length = clip.length;
+        p.automation = clip.automation;
         return;
     }
 
@@ -1003,6 +1006,7 @@ void PatternPanel::pasteIn()
         {
             for (int r = 0; r < NotePattern::rows; ++r) p.hits[r].store(clip.hits[r]);
             p.length = clip.length;
+            p.automation = clip.automation;
             return;
         }
 
@@ -1022,6 +1026,7 @@ void PatternPanel::pasteIn()
                 p.set(NotePattern::tieRow, i, true);
         }
         p.length = clip.length;
+        p.automation = clip.automation;
         return;
     }
 
@@ -1030,6 +1035,7 @@ void PatternPanel::pasteIn()
         auto& p = drums->patterns[index];
         for (int r = 0; r < DrumPattern::rows; ++r) p.hits[r].store(clip.hits[r]);
         p.length = clip.length;
+        p.automation = clip.automation;
     }
 }
 

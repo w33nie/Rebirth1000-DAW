@@ -437,7 +437,23 @@ void DebirthProcessor::putTweaks(debirth::Song& s) const
         if (t.owner == debirth::Rack::FX) lanes = &s.fx;
         else
             for (auto& track : s.tracks)
-                if (track.machine == t.owner) lanes = &track.automation;
+                if (track.machine == t.owner)
+                {
+                    bool assigned = false;
+                    for (auto& part : track.parts)
+                    {
+                        std::vector<debirth::AutoPoint> local;
+                        for (const auto& p : t.points)
+                            if (p.tick >= part.start && p.tick < part.end())
+                                local.push_back({ part.sourceOffset + p.tick - part.start, p.value });
+                        if (! local.empty())
+                        {
+                            debirth::writeAutomation(part.automation, rack.paramId(t.owner, t.param), local);
+                            assigned = true;
+                        }
+                    }
+                    if (! assigned) lanes = &track.automation;
+                }
         if (lanes != nullptr) debirth::writeAutomation(*lanes, rack.paramId(t.owner, t.param), t.points);
     }
 }
@@ -870,6 +886,7 @@ namespace
                     notes.add(juce::String(n.tick) + ":" + juce::String(n.length) + ":"
                               + juce::String(n.pitch) + ":" + juce::String(n.velocity));
                 pt.setProperty("notes", notes.joinIntoString(" "), nullptr);
+                saveAutomation(pt, part.automation);
                 tt.appendChild(pt, nullptr);
             }
             saveAutomation(tt, track.automation);
@@ -928,6 +945,7 @@ namespace
                     part.notes.push_back(n);
                 }
                 part.sortNotes();
+                part.automation = loadAutomation(pt);
                 track.parts.push_back(std::move(part));
             }
             track.automation = loadAutomation(tt);

@@ -30,7 +30,7 @@ void Recorder::add(Rack& rack, const Rack::Played& p)
     // on from the run before, or a new one
     auto& list = runs[m];
     if (list.empty() || list.back().pattern != p.pattern || p.step != list.back().last + 1)
-        list.push_back({ p.pattern, p.step, p.step, {} });
+        list.push_back({ p.pattern, p.step, p.step, {}, {} });
     Run& run = list.back();
     run.last = p.step;
 
@@ -43,6 +43,20 @@ void Recorder::add(Rack& rack, const Rack::Played& p)
         if (n.tick < from || n.tick >= to) continue;
         n.tick += offset;
         run.notes.push_back(n);
+    }
+
+    const auto& sourceAutomation = rack.track(m).pattern(p.pattern).automation;
+    const int sourceTick = p.index * ticksPerStep;
+    const int runTick = (int) (p.step - run.first) * ticksPerStep;
+    for (const auto& lane : sourceAutomation)
+    {
+        if (lane.points.empty()) continue;
+        const bool stepped = lane.interpolation == AutoLane::Interpolation::Step;
+        setAutomationPoint(run.automation, lane.param,
+                           { runTick, automationAt(lane.points, sourceTick, stepped) });
+        auto found = std::find_if(run.automation.begin(), run.automation.end(),
+                                  [&] (const AutoLane& l) { return l.param == lane.param; });
+        if (found != run.automation.end()) found->interpolation = lane.interpolation;
     }
 }
 
@@ -81,6 +95,7 @@ void Recorder::apply(Rack& rack, Song& song) const
             part.start = startTick + (int) run.first * ticksPerStep;
             part.length = (int) (run.last - run.first + 1) * ticksPerStep;
             part.notes = run.notes;
+            part.automation = run.automation;
 
             // A note may carry on past the run - a slide, a tie. Into the next run, straight
             // on, it slides or holds as it did; into a gap, it lets go where the machine did.

@@ -518,7 +518,24 @@ Playback compile(const Song& song, const Rack* rack)
             }
         };
         for (const auto& t : song.tracks)
-            if (t.machine >= 0 && t.machine < Rack::channels) add(t.machine, t.automation);
+            if (t.machine >= 0 && t.machine < Rack::channels)
+            {
+                add(t.machine, t.automation);
+                for (const auto& part : t.parts)
+                    for (const auto& lane : part.automation)
+                    {
+                        const int i = rack->paramIndex(t.machine, lane.param);
+                        if (i < 0 || lane.points.empty() || part.muted) continue;
+                        std::vector<AutoPoint> points;
+                        for (const auto& p : lane.points)
+                            if (p.tick >= part.sourceOffset && p.tick < part.sourceOffset + part.length)
+                                points.push_back({ part.start + p.tick - part.sourceOffset, p.value });
+                        if (points.empty()) continue;
+                        const bool stepped = rack->paramStepped(t.machine, i)
+                            || lane.interpolation == AutoLane::Interpolation::Step;
+                        out.automation.push_back({ t.machine, i, stepped, std::move(points), part.start, part.end() });
+                    }
+            }
         add(Rack::FX, song.fx);
     }
 

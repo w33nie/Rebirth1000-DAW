@@ -7,6 +7,7 @@
 #include <functional>
 #include <string>
 #include <vector>
+#include <limits>
 
 namespace debirth
 {
@@ -49,6 +50,8 @@ struct Note
     }
 };
 
+struct AutoLane;
+
 struct Part
 {
     int start  = 0;            // ticks from the top of the song
@@ -69,6 +72,7 @@ struct Part
     // The first source tick exposed at `start`. Notes stay in source coordinates, so moving
     // a part's left edge can hide/reveal them without moving or destroying them.
     int sourceOffset = 0;
+    std::vector<AutoLane> automation; // source-relative, like notes
 
     int end() const { return start + length; }
     void sortNotes();
@@ -216,6 +220,7 @@ struct PlayLane
     int index;        // its control there - see Rack::paramCount
     bool stepped;     // a switch, holding each value
     std::vector<AutoPoint> points;
+    int start = 0, end = std::numeric_limits<int>::max();
 };
 
 struct Playback

@@ -265,7 +265,7 @@ MonoRack::MonoRack(Track<BassPattern>& track, Channel& c, std::function<bool()> 
     addAndMakeVisible(patterns);
     patterns.setTrackName(t.name);
     patterns.enableAcidGenerator(scale, rootNote, t.name);
-    patterns.onChange = [this] { roll.repaint(); automation.refresh(); };
+    patterns.onChange = [this, &rack, owner] { rack.publishPatternAutomation(owner, patterns.patternIndex()); roll.repaint(); automation.refresh(); };
     fold.setInk(t.ink);
     fold.onToggle = [this] { roll.setVisible(fold.isOpen()); automation.setVisible(fold.isOpen()); if (onFold) onFold(); };
     addAndMakeVisible(fold);

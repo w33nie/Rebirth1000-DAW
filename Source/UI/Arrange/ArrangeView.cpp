@@ -308,7 +308,7 @@ bool ArrangeView::perform(shortcuts::Action action)
         case A::Copy: lane.copySelection(); return true;
         case A::Paste: lane.paste(); return true;
         case A::Delete:
-            if (! state.selection.empty()) lane.deleteSelection();
+            if (lane.hasAutomationSelection() || ! state.selection.empty()) lane.deleteSelection();
             else if (state.trackSelected && selectedMachine() >= 0 && state.removeMachine)
             {
                 state.removeMachine(selectedMachine());

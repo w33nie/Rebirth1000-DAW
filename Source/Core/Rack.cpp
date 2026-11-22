@@ -411,6 +411,7 @@ void Rack::applyAutomation()
     {
         if (lane.owner < 0 || lane.owner >= owners || lane.index < 0 || lane.index >= maxParams) continue;
         if (held[lane.owner][lane.index].load(std::memory_order_relaxed)) continue;
+        if (tick < lane.start || tick >= lane.end) continue;
         paramSet(lane.owner, lane.index, automationAt(lane.points, tick, lane.stepped));
     }
 }

@@ -28,7 +28,7 @@ FmRack::FmRack(Mz7& f, Channel& c, std::function<bool()> p, const Theme& t, Scal
     addAndMakeVisible(patterns);
     patterns.setTrackName(t.name);
     patterns.enableAcidGenerator(scale, 36, t.name);
-    patterns.onChange = [this] { roll.repaint(); automation.refresh(); };
+    patterns.onChange = [this, &rack, owner] { rack.publishPatternAutomation(owner, patterns.patternIndex()); roll.repaint(); automation.refresh(); };
 
     styleBox(bankBox);
     bankBox.setTooltip("The cartridge: one of the four Mz7 comes with, or a .syx you loaded.");

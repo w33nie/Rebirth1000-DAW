@@ -247,6 +247,7 @@ public:
     bool isChainEditorOpen() const;
     void copySelected();
     void pasteSelected();
+    int patternIndex() const { return track.selected.load(); }
     juce::Rectangle<int> chainButtonBounds() const { return chain.getBounds(); }
     juce::Rectangle<int> editChainButtonBounds() const { return editChain.getBounds(); }
 

@@ -257,7 +257,7 @@ SamplerRack::SamplerRack(Mz950& s, Channel& c, std::function<bool()> p, const Th
     addAndMakeVisible(patterns);
     patterns.setTrackName(t.name);
     patterns.enableAcidGenerator(scale, 36, t.name);
-    patterns.onChange = [this] { roll.repaint(); automation.refresh(); };
+    patterns.onChange = [this, &rack, owner] { rack.publishPatternAutomation(owner, patterns.patternIndex()); roll.repaint(); automation.refresh(); };
 
     loadDisk.setShowsLed(false);
     loadDisk.setTooltip("Open an S900/S950 disk image - .hfe, or a plain sector image.");

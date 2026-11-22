@@ -1293,6 +1293,14 @@ void recording()
     r.tempo = 120;
     for (int s = 0; s < 16; s += 4) r.mz808.track.patterns[0].set(tr808::Voice::BD, s, true);   // A1: four a bar
     for (int s = 0; s < 16; s += 8) r.mz808.track.patterns[1].set(tr808::Voice::BD, s, true);   // A2: two
+    const int recordedLevel = r.paramIndex(Rack::M808, "mixLevel");
+    const auto recordedParam = r.paramId(Rack::M808, recordedLevel);
+    r.mz808.track.patterns[0].automation = {
+        { recordedParam, { { 0, 0.25f }, { 4 * ticksPerStep, 0.75f } }, AutoLane::Interpolation::Step }
+    };
+    r.mz808.track.patterns[1].automation = {
+        { recordedParam, { { 0, 0.6f } }, AutoLane::Interpolation::Step }
+    };
     r.mz909.track.patterns[0].set(tr909::Voice::BD, 0, true);                                 // not armed
 
     // the song: a part on the 808 across the take's start, and one well after it
@@ -1342,6 +1350,9 @@ void recording()
         check(a2.name == "A2" && a2.start == 3 * ticksPerBar && a2.length == 2 * ticksPerBar && a2.notes.size() == 4,
               "then A2, up to the bar STOP took effect on",
               fmt("%s at %d, %d long, %zu notes", a2.name.c_str(), a2.start, a2.length, a2.notes.size()));
+        check(! a1.automation.empty() && ! a2.automation.empty()
+              && a1.automation[0].param == recordedParam && a2.automation[0].param == recordedParam,
+              "recording Rack patterns captures their per-step automation into the resulting clips");
         check(after.start == 20 * ticksPerBar && after.notes.size() == 1, "a part after the take is left alone");
     }
     check(take.end() == 7 * ticksPerBar, "the take covers the bar it stopped in", fmt("to bar %d", take.end() / ticksPerBar));
@@ -1514,7 +1525,25 @@ void automation()
     // the song: the 808's fader up over the first bar, the REVERB's decay stepping to 0.9 at the second
     Song s = defaultSong();
     s.tracks[Rack::M808].automation.push_back({ "mixLevel", { { 0, 0.0f }, { ticksPerBar, 1.0f } } });
+    Part automatedClip;
+    automatedClip.start = 2 * ticksPerBar;
+    automatedClip.length = ticksPerBar;
+    automatedClip.sourceOffset = ticksPerStep;
+    automatedClip.automation = {
+        { "mixLevel", { { ticksPerStep, 0.35f }, { 5 * ticksPerStep, 0.85f } }, AutoLane::Interpolation::Linear }
+    };
+    s.tracks[Rack::M808].parts.push_back(automatedClip);
     s.fx.push_back({ "reverbDecay", { { 0, 0.1f }, { ticksPerBar, 0.9f } } });
+    const auto compiled = compile(s, &r);
+    const auto clipLane = std::find_if(compiled.automation.begin(), compiled.automation.end(), [&] (const PlayLane& lane)
+    {
+        return lane.owner == Rack::M808 && lane.index == level
+            && lane.start == 2 * ticksPerBar && lane.end == 3 * ticksPerBar;
+    });
+    check(clipLane != compiled.automation.end() && clipLane->points.size() == 2
+          && clipLane->points.front().tick == 2 * ticksPerBar
+          && clipLane->points.back().tick == 2 * ticksPerBar + 4 * ticksPerStep,
+          "clip automation compiles from source-relative coordinates into its bounded song range");
     r.mode = Mode::Song;
     r.publish(std::make_unique<Playback>(compile(s, &r)));
     r.playing = true;

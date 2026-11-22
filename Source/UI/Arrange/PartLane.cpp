@@ -14,6 +14,7 @@ namespace arrange
 {
 
 std::vector<std::pair<int, Part>> PartLane::clipboard;
+PartLane::AutoClipboard PartLane::automationClipboard;
 
 namespace
 {
@@ -150,9 +151,45 @@ int PartLane::automationPointAt(int row, juce::Point<float> position) const
     return best;
 }
 
+int PartLane::clipAutomationPointAt(int row, juce::Point<float> position, int& partIndex) const
+{
+    partIndex = -1;
+    if (row < 0 || row >= (int) state.song().tracks.size()) return -1;
+    const int owner = automationOwner(row);
+    const std::string& param = state.shownAutomation[(size_t) owner];
+    const int index = state.processor.rack.paramIndex(owner, param);
+    if (index < 0 || param.empty() || param == "-") return -1;
+    const auto bounds = automationBounds(row).reduced(0.0f, 5.0f);
+    const float lo = state.processor.rack.paramLo(owner, index), hi = state.processor.rack.paramHi(owner, index);
+    auto yOf = [&] (float value) { return bounds.getY() + bounds.getHeight() * (1.0f - (value - lo) / juce::jmax(1.0e-6f, hi - lo)); };
+    int best = -1; float distance = 8.0f;
+    const auto& parts = state.song().tracks[(size_t) row].parts;
+    for (int p = 0; p < (int) parts.size(); ++p)
+    {
+        const auto& part = parts[(size_t) p];
+        const auto lane = std::find_if(part.automation.begin(), part.automation.end(), [&] (const AutoLane& l) { return l.param == param; });
+        if (lane == part.automation.end()) continue;
+        for (int i = 0; i < (int) lane->points.size(); ++i)
+        {
+            const auto& point = lane->points[(size_t) i];
+            if (point.tick < part.sourceOffset || point.tick >= part.sourceOffset + part.length) continue;
+            const int timeline = part.start + point.tick - part.sourceOffset;
+            const float d = position.getDistanceFrom({ (float) state.xOf(timeline), yOf(point.value) });
+            if (d < distance) { distance = d; best = i; partIndex = p; }
+        }
+    }
+    return best;
+}
+
 void PartLane::updateAutomationDraft(int row, juce::Point<float> position)
 {
-    const AutoPoint point = automationPoint(row, position);
+    AutoPoint point = automationPoint(row, position);
+    if (automationPart >= 0 && row < (int) state.song().tracks.size()
+        && automationPart < (int) state.song().tracks[(size_t) row].parts.size())
+    {
+        const auto& part = state.song().tracks[(size_t) row].parts[(size_t) automationPart];
+        point.tick = part.sourceOffset + point.tick - part.start;
+    }
     if (drag == Drag::AutomationMove)
     {
         automationDraft = automationOriginal;
@@ -171,9 +208,12 @@ void PartLane::commitAutomationDraft()
     const int row = automationRow;
     const std::string param = automationParam;
     const auto points = automationDraft;
-    state.doc().edit([this, row, param, points] (Song& song)
+    const int part = automationPart;
+    state.doc().edit([this, row, part, param, points] (Song& song)
     {
-        replaceAutomation(automationLanes(song, row), param, points);
+        if (part >= 0 && row < (int) song.tracks.size() && part < (int) song.tracks[(size_t) row].parts.size())
+            replaceAutomation(song.tracks[(size_t) row].parts[(size_t) part].automation, param, points);
+        else replaceAutomation(automationLanes(song, row), param, points);
     });
 }
 
@@ -356,8 +396,17 @@ void PartLane::paintAutomation(juce::Graphics& g, int row, int owner, const std:
             for (const auto& p : points)
             {
                 const juce::Point<float> centre { (float) state.xOf(p.tick), yOf(p.value) };
+                const bool selected = std::any_of(automationSelection.begin(), automationSelection.end(), [&] (const AutoRef& ref)
+                {
+                    if (ref.row != row || ref.param != lane.param) return false;
+                    if (ref.part < 0) return ref.tick == p.tick;
+                    if (ref.row < 0 || ref.row >= (int) state.song().tracks.size()) return false;
+                    if (ref.part >= (int) state.song().tracks[(size_t) ref.row].parts.size()) return false;
+                    const auto& part = state.song().tracks[(size_t) ref.row].parts[(size_t) ref.part];
+                    return part.start + ref.tick - part.sourceOffset == p.tick;
+                });
                 g.setColour(juce::Colours::black.withAlpha(0.8f));
-                g.fillEllipse(juce::Rectangle<float>(8.0f, 8.0f).withCentre(centre));
+                g.fillEllipse(juce::Rectangle<float>(selected ? 11.0f : 8.0f, selected ? 11.0f : 8.0f).withCentre(centre));
                 g.setColour(ink);
                 g.fillEllipse(juce::Rectangle<float>(5.0f, 5.0f).withCentre(centre));
             }
@@ -420,9 +469,23 @@ void PartLane::paint(juce::Graphics& g)
         }
     }
 
-    // automation is kept out of the clips, in the lanes immediately below each row
+    // Track lanes and clip-owned lanes share the same display. Clip points are translated
+    // from their source coordinates to the song timeline only for drawing/playback.
     for (int t = 0; t < (int) tracks.size(); ++t)
-        if (state.shown(t)) paintAutomation(g, t, tracks[(size_t) t].machine, tracks[(size_t) t].automation);
+        if (state.shown(t))
+        {
+            auto shown = tracks[(size_t) t].automation;
+            for (const auto& part : tracks[(size_t) t].parts)
+                for (const auto& lane : part.automation)
+                    for (const auto& point : lane.points)
+                        if (point.tick >= part.sourceOffset && point.tick < part.sourceOffset + part.length)
+                        {
+                            setAutomationPoint(shown, lane.param, { part.start + point.tick - part.sourceOffset, point.value });
+                            auto found = std::find_if(shown.begin(), shown.end(), [&] (const AutoLane& l) { return l.param == lane.param; });
+                            if (found != shown.end()) found->interpolation = lane.interpolation;
+                        }
+            paintAutomation(g, t, tracks[(size_t) t].machine, shown);
+        }
     paintAutomation(g, fxRow(song), Rack::FX, song.fx);
 
     // what a drag would do
@@ -486,7 +549,9 @@ void PartLane::mouseMove(const juce::MouseEvent& e)
     const int autoRow = automationRowAt(e.position.y);
     if (autoRow >= 0)
     {
-        const int point = automationPointAt(autoRow, e.position);
+        int partIndex = -1;
+        int point = automationPointAt(autoRow, e.position);
+        if (point < 0) point = clipAutomationPointAt(autoRow, e.position, partIndex);
         setMouseCursor(state.arrangeTool == Tool::Pencil ? juce::MouseCursor::CrosshairCursor
                      : (state.arrangeTool == Tool::Arrow && point >= 0) ? juce::MouseCursor::DraggingHandCursor
                      : (state.arrangeTool == Tool::Eraser && point >= 0) ? juce::MouseCursor::PointingHandCursor
@@ -530,19 +595,49 @@ void PartLane::mouseDown(const juce::MouseEvent& e)
 
         const auto& lanes = automationLanes(state.song(), autoRow);
         const auto lane = std::find_if(lanes.begin(), lanes.end(), [&] (const AutoLane& l) { return l.param == param; });
-        const int point = automationPointAt(autoRow, e.position);
+        int partIndex = -1;
+        int point = automationPointAt(autoRow, e.position);
+        if (point < 0) point = clipAutomationPointAt(autoRow, e.position, partIndex);
+        if (state.arrangeTool == Tool::Arrow && point >= 0)
+        {
+            int sourceTick = 0;
+            if (partIndex >= 0)
+            {
+                const auto& owned = state.song().tracks[(size_t) autoRow].parts[(size_t) partIndex].automation;
+                const auto ownedLane = std::find_if(owned.begin(), owned.end(), [&] (const AutoLane& l) { return l.param == param; });
+                if (ownedLane != owned.end() && point < (int) ownedLane->points.size()) sourceTick = ownedLane->points[(size_t) point].tick;
+            }
+            else if (lane != lanes.end() && point < (int) lane->points.size()) sourceTick = lane->points[(size_t) point].tick;
+            AutoRef picked { autoRow, partIndex, sourceTick, param };
+            if (! e.mods.isShiftDown()) automationSelection.clear();
+            const auto same = std::find_if(automationSelection.begin(), automationSelection.end(), [&] (const AutoRef& r)
+            { return r.row == picked.row && r.part == picked.part && r.tick == picked.tick && r.param == picked.param; });
+            if (same == automationSelection.end()) automationSelection.push_back(std::move(picked));
+            else if (e.mods.isShiftDown()) automationSelection.erase(same);
+            state.selection.clear();
+        }
         if (state.arrangeTool == Tool::Eraser && point >= 0)
         {
-            state.doc().edit([this, autoRow, param, point] (Song& song)
+            state.doc().edit([this, autoRow, partIndex, param, point] (Song& song)
             {
-                deleteAutomationPoint(automationLanes(song, autoRow), param, (size_t) point);
+                if (partIndex >= 0 && autoRow < (int) song.tracks.size()
+                    && partIndex < (int) song.tracks[(size_t) autoRow].parts.size())
+                    deleteAutomationPoint(song.tracks[(size_t) autoRow].parts[(size_t) partIndex].automation, param, (size_t) point);
+                else deleteAutomationPoint(automationLanes(song, autoRow), param, (size_t) point);
             });
         }
         else if (state.arrangeTool == Tool::Pencil || (state.arrangeTool == Tool::Arrow && point >= 0))
         {
             automationRow = autoRow;
             automationParam = param;
-            automationOriginal = lane == lanes.end() ? std::vector<AutoPoint>() : lane->points;
+            automationPart = partIndex;
+            if (partIndex >= 0)
+            {
+                const auto& partLanes = state.song().tracks[(size_t) autoRow].parts[(size_t) partIndex].automation;
+                const auto partLane = std::find_if(partLanes.begin(), partLanes.end(), [&] (const AutoLane& l) { return l.param == param; });
+                automationOriginal = partLane == partLanes.end() ? std::vector<AutoPoint>() : partLane->points;
+            }
+            else automationOriginal = lane == lanes.end() ? std::vector<AutoPoint>() : lane->points;
             automationDraft = automationOriginal;
             automationPointIndex = point;
             drag = state.arrangeTool == Tool::Pencil ? Drag::AutomationDraw : Drag::AutomationMove;
@@ -655,6 +750,19 @@ void PartLane::mouseDown(const juce::MouseEvent& e)
                                 n.tick = a.sourceOffset + timelineTick - a.start;
                                 a.notes.push_back(n);
                             }
+                        for (const auto& lane : b.automation)
+                        {
+                            for (const auto& point : lane.points)
+                                if (point.tick >= b.sourceOffset && point.tick < b.sourceOffset + b.length)
+                                {
+                                    const int timelineTick = b.start + point.tick - b.sourceOffset;
+                                    setAutomationPoint(a.automation, lane.param,
+                                                       { a.sourceOffset + timelineTick - a.start, point.value });
+                                }
+                            auto merged = std::find_if(a.automation.begin(), a.automation.end(),
+                                                       [&] (const AutoLane& l) { return l.param == lane.param; });
+                            if (merged != a.automation.end()) merged->interpolation = lane.interpolation;
+                        }
                         a.sortNotes();
                         ps.erase(ps.begin() + ref.second + 1);
                     });
@@ -796,6 +904,7 @@ void PartLane::mouseUp(const juce::MouseEvent& e)
     box = {};
     automationRow = -1;
     automationPointIndex = -1;
+    automationPart = -1;
     automationParam.clear();
     automationOriginal.clear();
     automationDraft.clear();
@@ -838,6 +947,29 @@ void PartLane::mouseWheelMove(const juce::MouseEvent& e, const juce::MouseWheelD
 
 void PartLane::deleteSelection()
 {
+    if (! automationSelection.empty())
+    {
+        clipboard.clear();
+        const auto selected = automationSelection;
+        state.doc().edit([selected] (Song& song)
+        {
+            for (const auto& ref : selected)
+            {
+                if (ref.row < 0 || ref.row >= (int) song.tracks.size()) continue;
+                auto* lanes = ref.part >= 0 && ref.part < (int) song.tracks[(size_t) ref.row].parts.size()
+                            ? &song.tracks[(size_t) ref.row].parts[(size_t) ref.part].automation
+                            : &song.tracks[(size_t) ref.row].automation;
+                auto lane = std::find_if(lanes->begin(), lanes->end(), [&] (const AutoLane& l) { return l.param == ref.param; });
+                if (lane == lanes->end()) continue;
+                auto point = std::find_if(lane->points.begin(), lane->points.end(), [&] (const AutoPoint& p) { return p.tick == ref.tick; });
+                if (point != lane->points.end()) lane->points.erase(point);
+                if (lane->points.empty()) lanes->erase(lane);
+            }
+        });
+        automationSelection.clear();
+        state.repaintAll();
+        return;
+    }
     if (state.selection.empty()) return;
     const auto picked = state.selection;
     state.doc().edit([picked] (Song& s)
@@ -851,6 +983,37 @@ void PartLane::deleteSelection()
 
 void PartLane::copySelection()
 {
+    if (! automationSelection.empty())
+    {
+        clipboard.clear();
+        automationClipboard = {};
+        const auto& first = automationSelection.front();
+        automationClipboard.param = first.param;
+        int earliest = std::numeric_limits<int>::max();
+        for (const auto& ref : automationSelection)
+        {
+            if (ref.param != first.param || ref.row < 0 || ref.row >= (int) state.song().tracks.size()) continue;
+            const auto* lanes = ref.part >= 0 && ref.part < (int) state.song().tracks[(size_t) ref.row].parts.size()
+                              ? &state.song().tracks[(size_t) ref.row].parts[(size_t) ref.part].automation
+                              : &state.song().tracks[(size_t) ref.row].automation;
+            const auto lane = std::find_if(lanes->begin(), lanes->end(), [&] (const AutoLane& l) { return l.param == ref.param; });
+            if (lane == lanes->end()) continue;
+            const auto point = std::find_if(lane->points.begin(), lane->points.end(), [&] (const AutoPoint& p) { return p.tick == ref.tick; });
+            if (point == lane->points.end()) continue;
+            int timeline = point->tick;
+            if (ref.part >= 0)
+            {
+                const auto& part = state.song().tracks[(size_t) ref.row].parts[(size_t) ref.part];
+                timeline = part.start + point->tick - part.sourceOffset;
+            }
+            earliest = juce::jmin(earliest, timeline);
+            automationClipboard.points.push_back({ timeline, point->value });
+            automationClipboard.interpolation = lane->interpolation;
+        }
+        for (auto& point : automationClipboard.points) point.tick -= earliest;
+        return;
+    }
+    automationClipboard = {};
     clipboard.clear();
     for (const auto& r : state.selection)
         if (valid(state.song(), r)) clipboard.emplace_back(r.first, partOf(state.song(), r));
@@ -858,6 +1021,21 @@ void PartLane::copySelection()
 
 void PartLane::paste()
 {
+    if (! automationClipboard.points.empty() && state.track >= 0 && state.track < (int) state.song().tracks.size())
+    {
+        const int row = state.track, at = state.song().cursor;
+        const auto copied = automationClipboard;
+        state.doc().edit([row, at, copied] (Song& song)
+        {
+            auto& lanes = song.tracks[(size_t) row].automation;
+            for (const auto& point : copied.points) setAutomationPoint(lanes, copied.param, { at + point.tick, point.value });
+            auto lane = std::find_if(lanes.begin(), lanes.end(), [&] (const AutoLane& l) { return l.param == copied.param; });
+            if (lane != lanes.end()) lane->interpolation = copied.interpolation;
+        });
+        state.shownAutomation[(size_t) state.song().tracks[(size_t) row].machine] = copied.param;
+        state.repaintAll();
+        return;
+    }
     // At the cursor, on the track picked - each part to a track as far from it as it was
     // from the first copied - keeping their spacing.
     if (clipboard.empty() || state.song().tracks.empty()) return;

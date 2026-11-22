@@ -58,6 +58,7 @@ private:
         int pattern;
         int64_t first, last;       // the clock's steps
         std::vector<Note> notes;   // from the run's first step
+        std::vector<AutoLane> automation; // pattern steps, relative to the run
     };
 
     int startTick = 0;
