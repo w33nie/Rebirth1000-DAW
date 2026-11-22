@@ -335,36 +335,57 @@ void Flanger::process(float* dry, float* routed, int n, float depth, float speed
     if (line.size() < 8) return;
     const int size = (int) line.size();
     constexpr double twoPi = 6.283185307179586;
+    constexpr double stereoOffset = 0.523598775598299; // 30 degrees: wide, but mono friendly
+    const float smoothing = 1.0f - std::exp(-1.0f / (0.020f * (float) rate));
     for (int i = 0; i < n; ++i)
     {
-        smoothDepth += (std::clamp(depth, 0.0f, 1.0f) - smoothDepth) * 0.0015f;
-        smoothSpeed += (std::clamp(speed, 0.0f, 1.0f) - smoothSpeed) * 0.0015f;
-        const double hz = 0.05 * std::pow(200.0, (double) smoothSpeed); // 0.05 to 10 Hz
+        smoothDepth += (std::clamp(depth, 0.0f, 1.0f) - smoothDepth) * smoothing;
+        smoothSpeed += (std::clamp(speed, 0.0f, 1.0f) - smoothSpeed) * smoothing;
+        const double hz = 0.05 * std::pow(100.0, (double) smoothSpeed); // 0.05 to 5 Hz
         phase += twoPi * hz / rate;
         if (phase >= twoPi) phase -= twoPi;
 
         auto tap = [&] (double p)
         {
             const double lfo = 0.5 + 0.5 * std::sin(p);
-            const double delay = rate * (0.0007 + (0.0003 + 0.0055 * smoothDepth) * lfo);
+            // At full DEPTH the sweep spans the classic 0.5--10 ms flanger region. At low
+            // settings it remains a narrow comb rather than turning into a chorus.
+            const double delayMs = 0.5 + (0.35 + 9.15 * smoothDepth) * lfo;
+            const double delay = rate * delayMs * 0.001;
             double read = (double) write - delay;
             while (read < 0.0) read += size;
-            const int a = (int) read, b = a + 1 < size ? a + 1 : 0;
-            const float f = (float) (read - a);
-            return line[(size_t) a] + (line[(size_t) b] - line[(size_t) a]) * f;
+            const int b = (int) read;
+            const float f = (float) (read - b);
+            auto at = [&] (int index)
+            {
+                while (index < 0) index += size;
+                while (index >= size) index -= size;
+                return line[(size_t) index];
+            };
+            // Four-point Hermite interpolation keeps the moving tap smooth at slow,
+            // exposed sweep rates without allocating or changing the delay-line topology.
+            const float xm1 = at(b - 1), x0 = at(b), x1 = at(b + 1), x2 = at(b + 2);
+            const float c0 = x0;
+            const float c1 = 0.5f * (x1 - xm1);
+            const float c2 = xm1 - 2.5f * x0 + 2.0f * x1 - 0.5f * x2;
+            const float c3 = 0.5f * (x2 - xm1) + 1.5f * (x0 - x1);
+            return ((c3 * f + c2) * f + c1) * f + c0;
         };
 
-        const float wetL = tap(phase), wetR = tap(phase + 1.5707963267948966);
-        const float feedback = 0.18f + 0.42f * smoothDepth;
+        const float wetL = tap(phase), wetR = tap(phase + stereoOffset);
+        const float feedback = 0.50f + 0.18f * smoothDepth;
         const float input = routed[i];
         const float bypass = dry[i];
+        // Soft limiting is confined to the recirculating path: attacks stay present in the
+        // dry component while pathological feedback can never run away.
         line[(size_t) write] = std::tanh(input + feedbackSample * feedback);
         if (++write == size) write = 0;
         feedbackSample = 0.5f * (wetL + wetR);
 
-        const float mix = 0.08f + 0.62f * smoothDepth;
-        dry[i] = bypass + input * (1.0f - mix) + wetL * mix;
-        routed[i] = bypass + input * (1.0f - mix) + wetR * mix;
+        const float mix = 0.28f + 0.22f * smoothDepth; // reaches an even dry/wet balance
+        const float direct = input * (1.0f - mix);
+        dry[i] = bypass + direct + wetL * mix;
+        routed[i] = bypass + direct + wetR * mix;
     }
 }
 

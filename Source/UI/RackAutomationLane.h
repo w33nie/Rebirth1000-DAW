@@ -1,0 +1,58 @@
+// Rebirth1000 - pattern-relative Rack automation editor.
+// Free software under the GNU AGPL v3; see LICENSE.
+
+#pragma once
+
+#include "Core/Rack.h"
+#include <juce_gui_basics/juce_gui_basics.h>
+
+class RackAutomationLane final : public juce::Component, public juce::SettableTooltipClient
+{
+public:
+    static constexpr int laneHeight = 62;
+    static constexpr int selectorHeight = 24;
+    static constexpr int melodicHeight = laneHeight;
+    static constexpr int drumHeight = laneHeight + 4 + selectorHeight;
+
+    RackAutomationLane(debirth::Rack&, debirth::TrackBase&, int owner, bool selectorBelow, int labelWidth = 40);
+
+    void refresh();
+    void setParameterFilter(std::vector<int>);
+    void selectParameter(const std::string&);
+    void clearSelectedParameter();
+    bool parameterAutomated(const std::string&) const;
+    std::function<void()> onAutomationChanged;
+    void paint(juce::Graphics&) override;
+    void mouseDown(const juce::MouseEvent&) override;
+    void mouseDrag(const juce::MouseEvent&) override;
+    void mouseUp(const juce::MouseEvent&) override;
+
+private:
+    juce::Rectangle<float> selectorBounds() const;
+    juce::Rectangle<float> graphBounds() const;
+    void showParameterMenu();
+    void showClearMenu();
+    std::vector<int> availableParameters() const;
+    int selectedIndex() const;
+    debirth::PatternBase& pattern() const;
+    debirth::AutoLane* lane();
+    const debirth::AutoLane* lane() const;
+    float valueAt(float y) const;
+    int stepAt(float x) const;
+    void publish();
+    void putStep(int step, float value);
+    void clearAll();
+
+    debirth::Rack& rack;
+    debirth::TrackBase& track;
+    const int owner;
+    const bool below;
+    const int labelWidth;
+    std::vector<int> parameterFilter;
+    std::string parameter;
+    int lastPaintedStep = -1;
+    std::vector<debirth::AutoLane> beforeGesture;
+    int gesturePattern = -1;
+    int shownPattern = -1;
+    int shownPosition = -2;
+};

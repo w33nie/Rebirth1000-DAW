@@ -13,8 +13,11 @@
 class FmRack final : public juce::Component
 {
 public:
-    FmRack(debirth::Mz7&, debirth::Channel&, std::function<bool()> playing, const Theme&, ScaleBinding);
+    FmRack(debirth::Mz7&, debirth::Channel&, std::function<bool()> playing, const Theme&, ScaleBinding,
+           debirth::Rack&, int owner);
     PatternPanel& patternPanel() { return patterns; }
+    void selectAutomationParameter(const std::string& id, bool clear) { automation.selectParameter(id); if (clear) automation.clearSelectedParameter(); }
+    bool hasAutomation(const std::string& id) const { return automation.parameterAutomated(id); }
 
     void tick(bool blinkPhase);
     void refresh();
@@ -23,7 +26,8 @@ public:
     int preferredHeight() const
     {
         const int top = 8 + 30 + 28 + 8 + 64 + 8 + FoldBar::height;
-        return isFolded() ? juce::jmax(foldedMinimum, top + 8) : top + 2 + 12 + 26 * 10 + 10;
+        return isFolded() ? juce::jmax(foldedMinimum, top + 8)
+                          : top + 2 + 12 + 26 * 10 + 10 + RackAutomationLane::melodicHeight + 4;
     }
 
     void setFolded(bool);
@@ -49,6 +53,7 @@ private:
     FoldBar fold;
     SampleRoll roll;
     ScaleLockButton scaleLock;
+    RackAutomationLane automation;
     MixerStrip strip;
 
     std::unique_ptr<juce::FileChooser> chooser;

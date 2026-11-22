@@ -4,6 +4,7 @@
 #pragma once
 
 #include "Widgets.h"
+#include "RackAutomationLane.h"
 
 #include <bitset>
 
@@ -21,6 +22,8 @@ class DrumRack final : public juce::Component
 {
 public:
     PatternPanel& patternPanel() { return patterns; }
+    void selectAutomationParameter(const std::string& id, bool clear);
+    bool hasAutomation(const std::string& id) const { return automation.parameterAutomated(id); }
     // a column of the panel: its name under it, and the ids of its knobs, top to bottom
     struct ColumnSpec { const char* label; std::vector<const char*> ids; };
 
@@ -38,8 +41,9 @@ public:
 
     template <class Machine>
     DrumRack(Machine& m, debirth::Channel& channel, std::function<bool()> playing, const Theme& t,
-             std::vector<ColumnSpec> layout, std::vector<VoiceSpec> voiceList, Palette palette)
-        : DrumRack(m.track, m.effects, channel, std::move(playing), t, std::move(voiceList), std::move(palette))
+             std::vector<ColumnSpec> layout, std::vector<VoiceSpec> voiceList, Palette palette,
+             debirth::Rack& rack, int owner)
+        : DrumRack(m.track, m.effects, channel, std::move(playing), t, std::move(voiceList), std::move(palette), rack, owner)
     {
         for (const auto& spec : layout)
         {
@@ -75,7 +79,7 @@ public:
 
 private:
     DrumRack(debirth::Track<debirth::DrumPattern>&, debirth::DrumEffects&, debirth::Channel&, std::function<bool()> playing,
-             const Theme&, std::vector<VoiceSpec>, Palette);
+             const Theme&, std::vector<VoiceSpec>, Palette, debirth::Rack&, int owner);
 
     struct Column
     {
@@ -90,6 +94,8 @@ private:
 
     void showRow();
     void selectVoice(int pad);
+    void selectMaster();
+    void updateAutomationContext(int voice);
     void configureFlSwitches();
     void refreshFlSwitches();
     int rowOfPad(int pad) const;
@@ -98,6 +104,8 @@ private:
     void finishPainting();
 
     debirth::Track<debirth::DrumPattern>& track;
+    debirth::Rack& rack;
+    const int owner;
     debirth::DrumEffects& drumEffects;
     std::function<bool()> playing;
     Theme theme;
@@ -111,8 +119,11 @@ private:
 
     std::vector<VoiceSpec> voiceList;
     std::vector<std::unique_ptr<Pad>> voices;   // AC first, then the instruments
+    Pad master { "MASTER" };
     Pad steps[debirth::stepsPerPattern];
+    RackAutomationLane automation;
     int row = 0;                                  // the pattern row the keys show
+    int automationVoice = -2;                     // -2 accent, -1 master, otherwise voice
 
     bool painting = false, paintOn = false;
     int paintPattern = -1, paintRow = -1;

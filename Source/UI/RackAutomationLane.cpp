@@ -1,0 +1,309 @@
+// Rebirth1000 - pattern-relative Rack automation editor.
+// Free software under the GNU AGPL v3; see LICENSE.
+
+#include "RackAutomationLane.h"
+#include "Widgets.h"
+
+using namespace debirth;
+
+namespace
+{
+const juce::Colour back { 0xff17191d };
+const juce::Colour grid { 0xff34373d };
+const juce::Colour curve { 0xffe04444 };
+
+std::unique_ptr<juce::Drawable> dot(bool present, bool selected)
+{
+    auto d = std::make_unique<juce::DrawablePath>();
+    juce::Path p;
+    if (present) p.addEllipse(2.0f, 2.0f, 7.0f, 7.0f);
+    d->setPath(p);
+    d->setFill(present ? curve : juce::Colours::transparentBlack);
+    if (selected) d->setStrokeFill(colours::light);
+    return d;
+}
+}
+
+RackAutomationLane::RackAutomationLane(Rack& r, TrackBase& t, int o, bool selectorBelow, int labels)
+    : rack(r), track(t), owner(o), below(selectorBelow), labelWidth(labels)
+{
+    setMouseCursor(juce::MouseCursor::CrosshairCursor);
+    setTooltip("Pattern automation: paint step values; right-click to clear automation.");
+    if (rack.paramCount(owner) > 0) parameter = rack.paramId(owner, 0);
+}
+
+juce::Rectangle<float> RackAutomationLane::selectorBounds() const
+{
+    auto r = getLocalBounds().toFloat();
+    if (below)
+    {
+        auto bottom = r.removeFromBottom((float) selectorHeight);
+        return bottom.removeFromLeft(juce::jmax(96.0f, bottom.getWidth() * 0.25f));
+    }
+    return r.removeFromLeft((float) labelWidth);
+}
+
+juce::Rectangle<float> RackAutomationLane::graphBounds() const
+{
+    auto r = getLocalBounds().toFloat();
+    if (below) { r.removeFromBottom((float) selectorHeight + 4.0f); return r; }
+    r.removeFromLeft((float) labelWidth);
+    return r;
+}
+
+PatternBase& RackAutomationLane::pattern() const
+{
+    return track.pattern(std::clamp(track.selected.load(), 0, patternsPerTrack - 1));
+}
+
+int RackAutomationLane::selectedIndex() const { return rack.paramIndex(owner, parameter); }
+
+AutoLane* RackAutomationLane::lane()
+{
+    auto& lanes = pattern().automation;
+    auto found = std::find_if(lanes.begin(), lanes.end(), [this] (const AutoLane& l) { return l.param == parameter; });
+    return found == lanes.end() ? nullptr : &*found;
+}
+
+const AutoLane* RackAutomationLane::lane() const
+{
+    const auto& lanes = pattern().automation;
+    auto found = std::find_if(lanes.begin(), lanes.end(), [this] (const AutoLane& l) { return l.param == parameter; });
+    return found == lanes.end() ? nullptr : &*found;
+}
+
+void RackAutomationLane::publish()
+{
+    const int index = selectedIndex();
+    if (index >= 0) pattern().publishLane(index, parameter, rack.paramStepped(owner, index));
+    repaint();
+    if (auto* top = getTopLevelComponent()) top->repaint();
+    if (onAutomationChanged) onAutomationChanged();
+}
+
+std::vector<int> RackAutomationLane::availableParameters() const
+{
+    if (! parameterFilter.empty()) return parameterFilter;
+    std::vector<int> result;
+    for (int i = 0; i < rack.paramCount(owner); ++i) result.push_back(i);
+    return result;
+}
+
+void RackAutomationLane::setParameterFilter(std::vector<int> filter)
+{
+    parameterFilter = std::move(filter);
+    const auto available = availableParameters();
+    if (std::find(available.begin(), available.end(), selectedIndex()) == available.end())
+    {
+        parameter.clear();
+        for (const int i : available)
+            if (parameterAutomated(rack.paramId(owner, i))) { parameter = rack.paramId(owner, i); break; }
+        if (parameter.empty() && ! available.empty()) parameter = rack.paramId(owner, available.front());
+    }
+    repaint();
+}
+
+void RackAutomationLane::selectParameter(const std::string& id)
+{
+    const int index = rack.paramIndex(owner, id);
+    const auto available = availableParameters();
+    if (index >= 0 && std::find(available.begin(), available.end(), index) != available.end())
+    {
+        parameter = id;
+        repaint();
+    }
+}
+
+bool RackAutomationLane::parameterAutomated(const std::string& id) const
+{
+    const auto& lanes = pattern().automation;
+    return std::any_of(lanes.begin(), lanes.end(), [&] (const AutoLane& l) { return l.param == id && ! l.points.empty(); });
+}
+
+void RackAutomationLane::refresh()
+{
+    if (selectedIndex() < 0 && rack.paramCount(owner) > 0) parameter = rack.paramId(owner, 0);
+    const int selected = std::clamp(track.selected.load(), 0, patternsPerTrack - 1);
+    const int position = track.position.load();
+    if (selected != shownPattern || position != shownPosition)
+    {
+        shownPattern = selected;
+        shownPosition = position;
+        repaint();
+        if (auto* top = getTopLevelComponent()) top->repaint();
+    }
+}
+
+void RackAutomationLane::showParameterMenu()
+{
+    juce::PopupMenu menu;
+    menu.addSectionHeader("Pattern automation");
+    for (const int i : availableParameters())
+    {
+        const auto id = rack.paramId(owner, i);
+        const bool automated = parameterAutomated(id);
+        juce::PopupMenu::Item item(rack.paramName(owner, i));
+        item.itemID = i + 1;
+        item.image = dot(automated, id == parameter);
+        menu.addItem(std::move(item));
+    }
+    juce::Component::SafePointer<RackAutomationLane> safe(this);
+    menu.showMenuAsync(juce::PopupMenu::Options().withTargetComponent(this), [safe] (int id)
+    {
+        if (safe == nullptr || id <= 0 || id > safe->rack.paramCount(safe->owner)) return;
+        safe->parameter = safe->rack.paramId(safe->owner, id - 1);
+        safe->repaint();
+    });
+}
+
+void RackAutomationLane::showClearMenu()
+{
+    juce::PopupMenu menu;
+    menu.addItem(1, "Clear Parameter", lane() != nullptr && ! lane()->points.empty());
+    menu.addItem(2, "Clear All Automation", ! pattern().automation.empty());
+    juce::Component::SafePointer<RackAutomationLane> safe(this);
+    menu.showMenuAsync(juce::PopupMenu::Options().withTargetComponent(this), [safe] (int id)
+    {
+        if (safe == nullptr) return;
+        if (id == 1) safe->clearSelectedParameter();
+        if (id == 2) safe->clearAll();
+    });
+}
+
+float RackAutomationLane::valueAt(float y) const
+{
+    const auto b = graphBounds().reduced(0.0f, 5.0f);
+    const int index = selectedIndex();
+    const float lo = rack.paramLo(owner, index), hi = rack.paramHi(owner, index);
+    float value = lo + (1.0f - juce::jlimit(0.0f, 1.0f, (y - b.getY()) / b.getHeight())) * (hi - lo);
+    if (rack.paramStepped(owner, index)) value = std::round(value);
+    return std::clamp(value, lo, hi);
+}
+
+int RackAutomationLane::stepAt(float x) const
+{
+    const auto b = graphBounds();
+    return juce::jlimit(0, pattern().len() - 1, (int) ((x - b.getX()) * stepsPerPattern / b.getWidth()));
+}
+
+void RackAutomationLane::putStep(int step, float value)
+{
+    step = std::clamp(step, 0, pattern().len() - 1);
+    auto* l = lane();
+    if (l == nullptr)
+    {
+        pattern().automation.push_back({ parameter, {}, AutoLane::Interpolation::Step });
+        l = lane();
+    }
+    setAutomationPoint(pattern().automation, parameter, { step * ticksPerStep, value });
+    publish();
+}
+
+void RackAutomationLane::mouseDown(const juce::MouseEvent& e)
+{
+    if (selectorBounds().contains(e.position)) { showParameterMenu(); return; }
+    if (! graphBounds().contains(e.position) || selectedIndex() < 0) return;
+    if (e.mods.isPopupMenu()) { showClearMenu(); return; }
+    gesturePattern = std::clamp(track.selected.load(), 0, patternsPerTrack - 1);
+    beforeGesture = pattern().automation;
+    lastPaintedStep = stepAt(e.position.x);
+    float value = (rack.paramLo(owner, selectedIndex()) + rack.paramHi(owner, selectedIndex())) * 0.5f;
+    if (rack.paramStepped(owner, selectedIndex())) value = std::round(value);
+    if (const auto* l = lane())
+        for (const auto& p : l->points) if (p.tick == lastPaintedStep * ticksPerStep) value = p.value;
+    putStep(lastPaintedStep, value);
+}
+
+void RackAutomationLane::mouseDrag(const juce::MouseEvent& e)
+{
+    if (gesturePattern >= 0 && track.selected.load() != gesturePattern)
+    {
+        mouseUp(e);
+        return;
+    }
+    if (! graphBounds().contains(e.position)) return;
+    const int step = stepAt(e.position.x);
+    const float value = valueAt(e.position.y);
+    if (step == lastPaintedStep) { putStep(step, value); return; }
+    const int from = std::min(step, lastPaintedStep), to = std::max(step, lastPaintedStep);
+    for (int s = from; s <= to; ++s) putStep(s, value);
+    lastPaintedStep = step;
+}
+
+void RackAutomationLane::mouseUp(const juce::MouseEvent&)
+{
+    if (gesturePattern >= 0) track.rememberAutomationEdit(gesturePattern, std::move(beforeGesture));
+    lastPaintedStep = -1;
+    gesturePattern = -1;
+    beforeGesture.clear();
+}
+
+void RackAutomationLane::clearSelectedParameter()
+{
+    if (lane() == nullptr) return;
+    const int editedPattern = std::clamp(track.selected.load(), 0, patternsPerTrack - 1);
+    auto before = pattern().automation;
+    replaceAutomation(pattern().automation, parameter, {});
+    publish();
+    track.rememberAutomationEdit(editedPattern, std::move(before));
+}
+
+void RackAutomationLane::clearAll()
+{
+    if (pattern().automation.empty()) return;
+    const int editedPattern = std::clamp(track.selected.load(), 0, patternsPerTrack - 1);
+    auto before = pattern().automation;
+    pattern().automation.clear();
+    rack.publishPatternAutomation(owner, editedPattern);
+    track.rememberAutomationEdit(editedPattern, std::move(before));
+    repaint();
+    if (onAutomationChanged) onAutomationChanged();
+}
+
+void RackAutomationLane::paint(juce::Graphics& g)
+{
+    const auto selector = selectorBounds();
+    const auto graph = graphBounds();
+    g.setColour(back); g.fillRoundedRectangle(selector, 3.0f); g.fillRect(graph);
+    g.setColour(juce::Colours::black); g.drawRoundedRectangle(selector.reduced(0.5f), 3.0f, 1.0f); g.drawRect(graph);
+    const int index = selectedIndex();
+    g.setColour(colours::light.withAlpha(0.9f)); g.setFont(fonts::bold(9.0f));
+    g.drawFittedText(index < 0 ? "AUTOMATION" : juce::String(rack.paramName(owner, index)), selector.toNearestInt().reduced(7, 2),
+                     juce::Justification::centredLeft, 2, 0.75f);
+
+    const int length = pattern().len();
+    for (int s = 0; s <= stepsPerPattern; ++s)
+    {
+        const float x = graph.getX() + graph.getWidth() * s / (float) stepsPerPattern;
+        g.setColour(s % 4 == 0 ? juce::Colours::black.withAlpha(0.8f) : grid);
+        g.drawVerticalLine(juce::roundToInt(x), graph.getY(), graph.getBottom());
+    }
+    if (length < stepsPerPattern)
+    {
+        const float x = graph.getX() + graph.getWidth() * length / (float) stepsPerPattern;
+        g.setColour(juce::Colours::black.withAlpha(0.5f)); g.fillRect(x, graph.getY(), graph.getRight() - x, graph.getHeight());
+    }
+
+    const int playStep = track.position.load();
+    if (track.current.load() == track.selected.load() && playStep >= 0 && playStep < length)
+    {
+        const float x = graph.getX() + graph.getWidth() * playStep / (float) stepsPerPattern;
+        g.setColour(curve.withAlpha(0.13f));
+        g.fillRect(x, graph.getY(), graph.getWidth() / stepsPerPattern, graph.getHeight());
+    }
+
+    const auto* l = lane();
+    if (l == nullptr || l->points.empty() || index < 0) return;
+    const auto b = graph.reduced(0.0f, 5.0f);
+    const float lo = rack.paramLo(owner, index), hi = rack.paramHi(owner, index);
+    for (const auto& p : l->points)
+    {
+        const int step = p.tick / ticksPerStep;
+        if (step < 0 || step >= length || p.tick != step * ticksPerStep) continue;
+        const float x0 = graph.getX() + graph.getWidth() * step / (float) stepsPerPattern;
+        const float x1 = graph.getX() + graph.getWidth() * (step + 1) / (float) stepsPerPattern;
+        const float y = b.getBottom() - b.getHeight() * (p.value - lo) / std::max(1.0e-6f, hi - lo);
+        g.setColour(curve);
+        g.fillRoundedRectangle(x0 + 3.0f, y - 2.0f, juce::jmax(1.0f, x1 - x0 - 6.0f), 4.0f, 1.5f);
+    }
+}

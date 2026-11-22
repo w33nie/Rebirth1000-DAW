@@ -148,6 +148,7 @@ target_sources(Rebirth1000 PRIVATE
     Source/UI/Look.cpp
     Source/UI/Widgets.cpp
     Source/UI/KeyboardShortcuts.cpp
+    Source/UI/RackAutomationLane.cpp
     Source/UI/MonoRack.cpp
     Source/UI/DrumRack.cpp
     Source/UI/EffectsBar.cpp

@@ -263,6 +263,7 @@ public:
     bool paramStepped(int owner, int i) const;
     float paramGet(int owner, int i) const;
     void paramSet(int owner, int i, float);   // any thread
+    void publishPatternAutomation(int owner, int pattern);
 
     // a control held by hand on the panel: the song's automation leaves it be meanwhile
     std::atomic<bool> held[owners][maxParams] {};
@@ -281,6 +282,7 @@ private:
     void applyStops();          // at the start of a bar: each machine's STOP, as wanted
     void applyLive();           // and in SONG mode, each machine's pattern or its track
     void applyAutomation();     // the song's automation, where the song is, once a block
+    void applyPatternAutomation(); // the current Rack pattern's relative automation
     void renderBlock(float* left, float* right, int n);
     void renderMachines(int from, int to);   // MIDI in on its samples between
     void renderSpan(int from, int to);

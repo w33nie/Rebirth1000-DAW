@@ -4,6 +4,7 @@
 #pragma once
 
 #include "Widgets.h"
+#include "RackAutomationLane.h"
 
 //
 // The sampler's steps, as a grid of notes two octaves high, any number of them on a step,
@@ -19,6 +20,7 @@ public:
     SampleRoll(debirth::Track<debirth::NotePattern>&, ScaleBinding);
 
     static constexpr int visibleNotes = 24;
+    static constexpr int automationLabelWidth = 92;
 
     void setSpans(std::vector<debirth::Mz950::Span>);
     void setLowest(int note);
@@ -32,7 +34,7 @@ public:
     void mouseWheelMove(const juce::MouseEvent&, const juce::MouseWheelDetails&) override;
 
 private:
-    static constexpr int labelWidth = 92, headerHeight = 12;
+    static constexpr int labelWidth = automationLabelWidth, headerHeight = 12;
     static constexpr int rows = visibleNotes + 2;   // then ACCENT, then TIE
 
     juce::Rectangle<int> cell(int step, int row) const;
@@ -58,7 +60,10 @@ class SamplerRack final : public juce::Component
 {
 public:
     PatternPanel& patternPanel() { return patterns; }
-    SamplerRack(debirth::Mz950&, debirth::Channel&, std::function<bool()> playing, const Theme&, ScaleBinding);
+    void selectAutomationParameter(const std::string& id, bool clear) { automation.selectParameter(id); if (clear) automation.clearSelectedParameter(); }
+    bool hasAutomation(const std::string& id) const { return automation.parameterAutomated(id); }
+    SamplerRack(debirth::Mz950&, debirth::Channel&, std::function<bool()> playing, const Theme&, ScaleBinding,
+                debirth::Rack&, int owner);
 
     void tick(bool blinkPhase);
     void refresh();
@@ -69,7 +74,8 @@ public:
     int preferredHeight() const
     {
         const int top = 8 + 30 + 28 + 8 + 64 + 8 + FoldBar::height;
-        return isFolded() ? juce::jmax(foldedMinimum, top + 8) : top + 2 + 12 + 26 * 10 + 10;
+        return isFolded() ? juce::jmax(foldedMinimum, top + 8)
+                          : top + 2 + 12 + 26 * 10 + 10 + RackAutomationLane::melodicHeight + 4;
     }
 
     // the step roll folded away, and told of when its bar is clicked - the height changes
@@ -96,6 +102,7 @@ private:
     FoldBar fold;
     SampleRoll roll;
     ScaleLockButton scaleLock;
+    RackAutomationLane automation;
     MixerStrip strip;
 
     std::unique_ptr<juce::FileChooser> chooser;

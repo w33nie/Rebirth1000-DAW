@@ -20,14 +20,15 @@ namespace
     constexpr int factoryId = 1, loadedId = 2;
 }
 
-JunoRack::JunoRack(Mz106& j, Channel& c, std::function<bool()> p, const Theme& t, ScaleBinding scale)
+JunoRack::JunoRack(Mz106& j, Channel& c, std::function<bool()> p, const Theme& t, ScaleBinding scale,
+                   Rack& rack, int owner)
     : juno(j), playing(p), theme(t), patterns(j.track, c, p), roll(j.track, scale),
-      scaleLock(scale), strip(c, t.name.toUpperCase())
+      scaleLock(scale), automation(rack, j.track, owner, false, SampleRoll::automationLabelWidth), strip(c, t.name.toUpperCase())
 {
     addAndMakeVisible(patterns);
     patterns.setTrackName(t.name);
     patterns.enableAcidGenerator(scale, 36, t.name);
-    patterns.onChange = [this] { roll.repaint(); };
+    patterns.onChange = [this] { roll.repaint(); automation.refresh(); };
 
     styleBox(bankBox);
     bankBox.setTooltip("The bank: the 128 patches Mz106 comes with, or a .syx you loaded.");
@@ -87,10 +88,11 @@ JunoRack::JunoRack(Mz106& j, Channel& c, std::function<bool()> p, const Theme& t
     }
 
     fold.setInk(t.ink);
-    fold.onToggle = [this] { roll.setVisible(fold.isOpen()); if (onFold) onFold(); };
+    fold.onToggle = [this] { roll.setVisible(fold.isOpen()); automation.setVisible(fold.isOpen()); if (onFold) onFold(); };
     addAndMakeVisible(fold);
     addAndMakeVisible(scaleLock);
     addAndMakeVisible(roll);
+    addAndMakeVisible(automation);
     addAndMakeVisible(strip);
 
     roll.setSpans({ { 0, NotePattern::notes - 1, "" } });   // every key plays
@@ -161,6 +163,7 @@ void JunoRack::refresh()
     follow();
     showBank();
     scaleLock.refresh();
+    automation.refresh();
 }
 
 void JunoRack::tick(bool blinkPhase)
@@ -169,6 +172,7 @@ void JunoRack::tick(bool blinkPhase)
     strip.tick();
     scaleLock.refresh();
     roll.tick(playing());
+    automation.refresh();
 }
 
 void JunoRack::resized()
@@ -211,6 +215,8 @@ void JunoRack::resized()
     fold.setBounds(foldRow);
     if (folded) return;
     inner.removeFromTop(2);
+    automation.setBounds(inner.removeFromBottom(RackAutomationLane::melodicHeight));
+    inner.removeFromBottom(4);
     roll.setBounds(inner);
 }
 
@@ -219,6 +225,7 @@ void JunoRack::setFolded(bool f)
     if (f == isFolded()) return;
     fold.setOpen(! f);
     roll.setVisible(! f);
+    automation.setVisible(! f);
 }
 
 void JunoRack::paint(juce::Graphics& g)

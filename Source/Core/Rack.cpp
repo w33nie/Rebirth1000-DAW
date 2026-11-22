@@ -390,6 +390,14 @@ void Rack::paramSet(int owner, int i, float v)
     }
 }
 
+void Rack::publishPatternAutomation(int owner, int pattern)
+{
+    if (owner < 0 || owner >= channels || pattern < 0 || pattern >= patternsPerTrack) return;
+    auto& p = track(owner).pattern(pattern);
+    for (int param = 0; param < paramCount(owner); ++param)
+        p.publishLane(param, paramId(owner, param), paramStepped(owner, param));
+}
+
 //
 // The song's automation, where the song is, at the start of a block - each control the song
 // moves set as its lane says, unless a hand is on it.
@@ -404,6 +412,28 @@ void Rack::applyAutomation()
         if (lane.owner < 0 || lane.owner >= owners || lane.index < 0 || lane.index >= maxParams) continue;
         if (held[lane.owner][lane.index].load(std::memory_order_relaxed)) continue;
         paramSet(lane.owner, lane.index, automationAt(lane.points, tick, lane.stepped));
+    }
+}
+
+void Rack::applyPatternAutomation()
+{
+    if (! clock.isRunning() || playingMode != Mode::Pattern) return;
+    const double clockStep = clock.position();
+    const double withinStep = clockStep - std::floor(clockStep);
+    for (int owner = 0; owner < channels; ++owner)
+    {
+        auto& t = track(owner);
+        const int step = t.position.load(std::memory_order_relaxed);
+        const int pattern = std::clamp(t.current.load(std::memory_order_relaxed), 0, patternsPerTrack - 1);
+        if (step < 0) continue;
+        const double tick = ((double) step + withinStep) * ticksPerStep;
+        const auto& p = t.pattern(pattern);
+        for (int param = 0; param < paramCount(owner); ++param)
+        {
+            if (held[owner][param].load(std::memory_order_relaxed)) continue;
+            float value = 0.0f;
+            if (p.automatedValue(param, tick, value)) paramSet(owner, param, value);
+        }
     }
 }
 
@@ -793,6 +823,7 @@ int Rack::beginBlock(int n)
     }
     modeNow = playingMode;
     applyAutomation();
+    applyPatternAutomation();
 
     if (playingMode == Mode::Song && playback != nullptr && playback->cycle)
     {

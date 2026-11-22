@@ -4,6 +4,7 @@
 #pragma once
 
 #include "Widgets.h"
+#include "RackAutomationLane.h"
 
 //
 // A mono line's steps, as a piano roll: a column a step, a row a note from C to the C above,
@@ -71,9 +72,10 @@ public:
 
     template <class Line>
     MonoRack(Line& line, debirth::Channel& channel, std::function<bool()> playing,
-             const Theme& t, std::vector<Row> layout, bool hasAccent, ScaleBinding scale)
+             const Theme& t, std::vector<Row> layout, bool hasAccent, ScaleBinding scale,
+             debirth::Rack& rack, int owner)
         : MonoRack(line.track, channel, std::move(playing), t, std::move(layout), hasAccent,
-                   line.rootNote, std::move(scale))
+                   line.rootNote, std::move(scale), rack, owner)
     {
         patterns.setMonoRoot(line.rootNote);
         for (int i = 0; i < line.knobs.size(); ++i)
@@ -97,10 +99,13 @@ public:
     void paint(juce::Graphics&) override;
     void resized() override;
     PatternPanel& patternPanel() { return patterns; }
+    void selectAutomationParameter(const std::string& id, bool clear) { automation.selectParameter(id); if (clear) automation.clearSelectedParameter(); }
+    bool hasAutomation(const std::string& id) const { return automation.parameterAutomated(id); }
 
 private:
     MonoRack(debirth::Track<debirth::BassPattern>&, debirth::Channel&, std::function<bool()> playing,
-             const Theme&, std::vector<Row>, bool hasAccent, int rootNote, ScaleBinding);
+             const Theme&, std::vector<Row>, bool hasAccent, int rootNote, ScaleBinding,
+             debirth::Rack&, int owner);
 
     static int countOf(const std::vector<Row>&);
 
@@ -115,6 +120,7 @@ private:
     FoldBar fold;
     NoteRoll roll;
     ScaleLockButton scaleLock;
+    RackAutomationLane automation;
     MixerStrip strip;
 
     juce::Rectangle<int> face, titleArea;

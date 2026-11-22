@@ -431,30 +431,60 @@ bool RackView::copySelectedPattern(bool paste)
     return handled;
 }
 
+bool RackView::undoAutomation(bool redo)
+{
+    if (selected < 0 || selected >= Rack::channels) return false;
+    const int pattern = processor.rack.track(selected).undoAutomation(redo);
+    if (pattern < 0) return false;
+    processor.rack.publishPatternAutomation(selected, pattern);
+    refresh();
+    return true;
+}
+
+void RackView::selectAutomation(int owner, int param, bool clear)
+{
+    if (owner < 0 || owner >= Rack::channels || param < 0) return;
+    const auto id = processor.rack.paramId(owner, param);
+    eachUnit([&] (auto& unit, int machine)
+    {
+        if (machine == owner) unit.selectAutomationParameter(id, clear);
+    });
+    selected = owner;
+    refresh();
+}
+
+bool RackView::hasAutomation(int owner, int param) const
+{
+    bool result = false;
+    const auto id = processor.rack.paramId(owner, param);
+    eachUnit([&] (auto& unit, int machine) { if (machine == owner) result = unit.hasAutomation(id); });
+    return result;
+}
+
 RackView::RackView(DebirthProcessor& p)
     : processor(p),
       mz303(p.rack.mz303, p.rack.channel[Rack::M303], [&p] { return p.rack.playing.load(); },
-            theme303(), layout303(), true, scaleFor(p, Rack::M303)),
+            theme303(), layout303(), true, scaleFor(p, Rack::M303), p.rack, Rack::M303),
       mz101(p.rack.mz101, p.rack.channel[Rack::M101], [&p] { return p.rack.playing.load(); },
-            theme101(), layout101(), false, scaleFor(p, Rack::M101)),
+            theme101(), layout101(), false, scaleFor(p, Rack::M101), p.rack, Rack::M101),
       mz808(p.rack.mz808, p.rack.channel[Rack::M808], [&p] { return p.rack.playing.load(); },
-            theme808(), layout808(), voicesOf(tr808::Voice::count, tr808::voiceInfo, columns808), palette808()),
+            theme808(), layout808(), voicesOf(tr808::Voice::count, tr808::voiceInfo, columns808), palette808(), p.rack, Rack::M808),
       mz909(p.rack.mz909, p.rack.channel[Rack::M909], [&p] { return p.rack.playing.load(); },
-            theme909(), layout909(), voicesOf(tr909::Voice::count, tr909::voiceInfo, columns909), palette909()),
-      mz950(p.rack.mz950, p.rack.channel[Rack::M950], [&p] { return p.rack.playing.load(); }, theme950(), scaleFor(p, Rack::M950)),
-      mz7(p.rack.mz7, p.rack.channel[Rack::M7], [&p] { return p.rack.playing.load(); }, theme7(), scaleFor(p, Rack::M7)),
-      mz106(p.rack.mz106, p.rack.channel[Rack::M106], [&p] { return p.rack.playing.load(); }, theme106(), scaleFor(p, Rack::M106)),
+            theme909(), layout909(), voicesOf(tr909::Voice::count, tr909::voiceInfo, columns909), palette909(), p.rack, Rack::M909),
+      mz950(p.rack.mz950, p.rack.channel[Rack::M950], [&p] { return p.rack.playing.load(); }, theme950(), scaleFor(p, Rack::M950), p.rack, Rack::M950),
+      mz7(p.rack.mz7, p.rack.channel[Rack::M7], [&p] { return p.rack.playing.load(); }, theme7(), scaleFor(p, Rack::M7), p.rack, Rack::M7),
+      mz106(p.rack.mz106, p.rack.channel[Rack::M106], [&p] { return p.rack.playing.load(); }, theme106(), scaleFor(p, Rack::M106), p.rack, Rack::M106),
       mz303b(p.rack.mz303b, p.rack.channel[Rack::M303 + Rack::types], [&p] { return p.rack.playing.load(); },
-             second(theme303()), layout303(), true, scaleFor(p, Rack::M303 + Rack::types)),
+             second(theme303()), layout303(), true, scaleFor(p, Rack::M303 + Rack::types), p.rack, Rack::M303 + Rack::types),
       mz101b(p.rack.mz101b, p.rack.channel[Rack::M101 + Rack::types], [&p] { return p.rack.playing.load(); },
-             second(theme101()), layout101(), false, scaleFor(p, Rack::M101 + Rack::types)),
+             second(theme101()), layout101(), false, scaleFor(p, Rack::M101 + Rack::types), p.rack, Rack::M101 + Rack::types),
       mz808b(p.rack.mz808b, p.rack.channel[Rack::M808 + Rack::types], [&p] { return p.rack.playing.load(); },
-             second(theme808()), layout808(), voicesOf(tr808::Voice::count, tr808::voiceInfo, columns808), palette808()),
+             second(theme808()), layout808(), voicesOf(tr808::Voice::count, tr808::voiceInfo, columns808), palette808(), p.rack, Rack::M808 + Rack::types),
       mz909b(p.rack.mz909b, p.rack.channel[Rack::M909 + Rack::types], [&p] { return p.rack.playing.load(); },
-             second(theme909()), layout909(), voicesOf(tr909::Voice::count, tr909::voiceInfo, columns909), palette909()),
-      mz950b(p.rack.mz950b, p.rack.channel[Rack::M950 + Rack::types], [&p] { return p.rack.playing.load(); }, second(theme950()), scaleFor(p, Rack::M950 + Rack::types)),
-      mz7b(p.rack.mz7b, p.rack.channel[Rack::M7 + Rack::types], [&p] { return p.rack.playing.load(); }, second(theme7()), scaleFor(p, Rack::M7 + Rack::types)),
-      mz106b(p.rack.mz106b, p.rack.channel[Rack::M106 + Rack::types], [&p] { return p.rack.playing.load(); }, second(theme106()), scaleFor(p, Rack::M106 + Rack::types))
+             second(theme909()), layout909(), voicesOf(tr909::Voice::count, tr909::voiceInfo, columns909), palette909(), p.rack, Rack::M909 + Rack::types),
+      mz950b(p.rack.mz950b, p.rack.channel[Rack::M950 + Rack::types], [&p] { return p.rack.playing.load(); }, second(theme950()), scaleFor(p, Rack::M950 + Rack::types), p.rack, Rack::M950 + Rack::types),
+      mz7b(p.rack.mz7b, p.rack.channel[Rack::M7 + Rack::types], [&p] { return p.rack.playing.load(); }, second(theme7()), scaleFor(p, Rack::M7 + Rack::types), p.rack, Rack::M7 + Rack::types),
+      mz106b(p.rack.mz106b, p.rack.channel[Rack::M106 + Rack::types], [&p] { return p.rack.playing.load(); }, second(theme106()), scaleFor(p, Rack::M106 + Rack::types), p.rack, Rack::M106 + Rack::types)
 {
     for (auto* u : units()) addAndMakeVisible(u);
     addMouseListener(this, true);
@@ -614,6 +644,16 @@ MainPanel::MainPanel(DebirthProcessor& p)
     PatternPanel::songPlaying = [&p] { return p.rack.playing.load() && p.rack.playingNow() == Mode::Song; };
     ControlHooks::moved = [&p] (const void* table, int i, float v) { p.controlMoved(table, i, v); };
     ControlHooks::held = [&p] (const void* table, int i, bool h) { p.controlHeld(table, i, h); };
+    ControlHooks::selected = [this, &p] (const void* table, int i, bool clear)
+    {
+        int owner = -1, param = -1;
+        if (p.controlAddress(table, i, owner, param)) rack.selectAutomation(owner, param, clear);
+    };
+    ControlHooks::automated = [this, &p] (const void* table, int i)
+    {
+        int owner = -1, param = -1;
+        return p.controlAddress(table, i, owner, param) && rack.hasAutomation(owner, param);
+    };
 
     transport.onNew = [this]
     {
@@ -755,6 +795,8 @@ MainPanel::~MainPanel()
     PatternPanel::songPlaying = nullptr;
     ControlHooks::moved = nullptr;
     ControlHooks::held = nullptr;
+    ControlHooks::selected = nullptr;
+    ControlHooks::automated = nullptr;
     setLookAndFeel(nullptr);
 }
 
@@ -782,7 +824,7 @@ void MainPanel::timerCallback()
     else                         rack.tick(blinkPhase);
 
     // the song playing, its automation turns the knobs: they follow, ten times a second
-    if (playing && processor.rack.playingNow() == Mode::Song && ticks % 3 == 0)
+    if (playing && ticks % 3 == 0)
     {
         effects.follow();
         if (! arrangeView.isVisible()) rack.follow();
@@ -828,6 +870,12 @@ bool MainPanel::perform(shortcuts::Action action)
         case A::Record: processor.rec(); return true;
         case A::CopyPattern: return rack.copySelectedPattern(false);
         case A::PastePattern: return rack.copySelectedPattern(true);
+        case A::Undo:
+            if (! arrangeView.isVisible()) return rack.undoAutomation(false);
+            break;
+        case A::Redo:
+            if (! arrangeView.isVisible()) return rack.undoAutomation(true);
+            break;
         case A::ToggleRackArrange:
             if (arrangeView.isVisible() && arrangeView.hasPartEditor()) arrangeView.closeEditor();
             else showView((int) (arrangeView.isVisible() ? DebirthProcessor::View::Rack : DebirthProcessor::View::Arrange));

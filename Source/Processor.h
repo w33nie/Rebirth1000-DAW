@@ -131,6 +131,7 @@ public:
     //
     void controlMoved(const void* table, int index, float value);
     void controlHeld(const void* table, int index, bool held);
+    bool controlAddress(const void* table, int index, int& owner, int& param) const { return controlOf(table, index, owner, param); }
     bool taking() const { return rack.recording.load(); }
     int takeReached() const { return take.reached(); }   // where in the song a take has got to
 

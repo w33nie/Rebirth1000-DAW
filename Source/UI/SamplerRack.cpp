@@ -249,14 +249,15 @@ void SampleRoll::paint(juce::Graphics& g)
 
 //============================================================================== SamplerRack
 
-SamplerRack::SamplerRack(Mz950& s, Channel& c, std::function<bool()> p, const Theme& t, ScaleBinding scale)
+SamplerRack::SamplerRack(Mz950& s, Channel& c, std::function<bool()> p, const Theme& t, ScaleBinding scale,
+                         Rack& rack, int owner)
     : sampler(s), playing(p), theme(t), patterns(s.track, c, p), roll(s.track, scale),
-      scaleLock(scale), strip(c, t.name.toUpperCase())
+      scaleLock(scale), automation(rack, s.track, owner, false, SampleRoll::automationLabelWidth), strip(c, t.name.toUpperCase())
 {
     addAndMakeVisible(patterns);
     patterns.setTrackName(t.name);
     patterns.enableAcidGenerator(scale, 36, t.name);
-    patterns.onChange = [this] { roll.repaint(); };
+    patterns.onChange = [this] { roll.repaint(); automation.refresh(); };
 
     loadDisk.setShowsLed(false);
     loadDisk.setTooltip("Open an S900/S950 disk image - .hfe, or a plain sector image.");
@@ -292,10 +293,11 @@ SamplerRack::SamplerRack(Mz950& s, Channel& c, std::function<bool()> p, const Th
     }
 
     fold.setInk(t.ink);
-    fold.onToggle = [this] { roll.setVisible(fold.isOpen()); if (onFold) onFold(); };
+    fold.onToggle = [this] { roll.setVisible(fold.isOpen()); automation.setVisible(fold.isOpen()); if (onFold) onFold(); };
     addAndMakeVisible(fold);
     addAndMakeVisible(scaleLock);
     addAndMakeVisible(roll);
+    addAndMakeVisible(automation);
     addAndMakeVisible(strip);
     showDisk();
 }
@@ -348,6 +350,7 @@ void SamplerRack::follow()
     for (auto& c : controls) refreshControl(*c);
     strip.refresh();
     scaleLock.refresh();
+    automation.refresh();
 }
 
 void SamplerRack::refresh()
@@ -363,6 +366,7 @@ void SamplerRack::tick(bool blinkPhase)
     strip.tick();
     scaleLock.refresh();
     roll.tick(playing());
+    automation.refresh();
 }
 
 void SamplerRack::resized()
@@ -404,6 +408,8 @@ void SamplerRack::resized()
     fold.setBounds(foldRow);
     if (folded) return;
     inner.removeFromTop(2);
+    automation.setBounds(inner.removeFromBottom(RackAutomationLane::melodicHeight));
+    inner.removeFromBottom(4);
     roll.setBounds(inner);
 }
 
@@ -412,6 +418,7 @@ void SamplerRack::setFolded(bool f)
     if (f == isFolded()) return;
     fold.setOpen(! f);
     roll.setVisible(! f);
+    automation.setVisible(! f);
 }
 
 void SamplerRack::paint(juce::Graphics& g)

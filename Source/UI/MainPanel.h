@@ -90,6 +90,9 @@ public:
     void flash(int machine);
     int selectedMachine() const { return selected; }
     bool copySelectedPattern(bool paste);
+    bool undoAutomation(bool redo);
+    void selectAutomation(int owner, int param, bool clear);
+    bool hasAutomation(int owner, int param) const;
     void remove(int machine);
     void mouseDown(const juce::MouseEvent&) override;
 

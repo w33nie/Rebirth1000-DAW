@@ -504,6 +504,12 @@ int main()
     processor->rack.fx.set(processor->rack.fx.indexOf("springTension"), 0.29f);
     processor->rack.fx.set(processor->rack.fx.indexOf("springPre"), 0.12f);
     processor->rack.fx.set(processor->rack.fx.indexOf("compMaster"), 1.0f);
+    auto& automatedPattern = processor->rack.track(debirth::Rack::M303).pattern(2);
+    const auto automatedParam = processor->rack.paramId(debirth::Rack::M303, 0);
+    automatedPattern.automation = { { automatedParam,
+                                      { { 0, 0.2f }, { debirth::ticksPerBar, 0.8f } },
+                                      debirth::AutoLane::Interpolation::Linear } };
+    processor->rack.publishPatternAutomation(debirth::Rack::M303, 2);
     const auto savedRack = processor->save();
     auto loaded = std::make_unique<DebirthProcessor>();
     loaded->load(savedRack);
@@ -515,6 +521,11 @@ int main()
     check(loaded->rack.track(debirth::Rack::M808).chainEnabled.load()
           && loaded->rack.track(debirth::Rack::M808).chain() == std::vector<int>({ 0, 1, 0, 3 }),
           "Pattern chains, including repeated entries, survive project save and load");
+    const auto& loadedPatternAutomation = loaded->rack.track(debirth::Rack::M303).pattern(2).automation;
+    check(loadedPatternAutomation.size() == 1 && loadedPatternAutomation[0].param == automatedParam
+          && loadedPatternAutomation[0].points.size() == 2
+          && loadedPatternAutomation[0].interpolation == debirth::AutoLane::Interpolation::Linear,
+          "Pattern-relative Rack automation points and interpolation survive project save and load");
     const auto& loadedAcid = loaded->rack.track(debirth::Rack::M303).acid;
     check(loadedAcid.seed == acid.seed && loadedAcid.type == 73 && loadedAcid.density == 81
           && loadedAcid.melody == 14 && loadedAcid.rhythm == 9 && loadedAcid.rate == 1

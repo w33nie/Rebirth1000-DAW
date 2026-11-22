@@ -845,6 +845,27 @@ void effects()
         }
         check(finite && stereo > 0.01 && changed > 0.01, "the shared drum FLANGER makes only its routed voice a stable stereo sweep");
         check(untouched < 1.0e-4, "enabling FL on another voice leaves an unrouted kick unchanged", fmt("off by %.2e", untouched));
+
+        // The DJ-style feedback sweep must be clearly resonant, bounded and mono-safe.
+        Flanger effect;
+        effect.prepare(rate);
+        std::vector<float> impulseL((size_t) rate, 0.0f), impulseR((size_t) rate, 0.0f);
+        impulseR[0] = 1.0f;
+        effect.process(impulseL.data(), impulseR.data(), (int) impulseL.size(), 1.0f, 0.0f);
+        double tailEnergy = 0.0, monoEnergy = 0.0;
+        float peak = 0.0f;
+        for (size_t i = 1; i < impulseL.size(); ++i)
+        {
+            tailEnergy += std::abs(impulseL[i]) + std::abs(impulseR[i]);
+            monoEnergy += std::abs(0.5f * (impulseL[i] + impulseR[i]));
+            peak = std::max(peak, std::max(std::abs(impulseL[i]), std::abs(impulseR[i])));
+        }
+        check(tailEnergy > 1.0 && peak < 1.5f,
+              "the FLANGER has a pronounced but bounded resonant feedback tail",
+              fmt("tail %.2f, peak %.2f", tailEnergy, peak));
+        check(monoEnergy > tailEnergy * 0.15,
+              "the phase-offset FLANGER remains audible when folded to mono",
+              fmt("mono %.2f of stereo %.2f", monoEnergy, tailEnergy));
     }
 
     // SPRING REVERB: the bundled Fender tank IR, wet-only on the rack's send/return bus.
@@ -1434,6 +1455,33 @@ void automation()
           && document.song().tracks[0].automation[0].points[0].tick == ticksPerStep,
           "a drawn automation gesture is one undoable and redoable song edit");
 
+    BassPattern pattern;
+    pattern.automation.push_back({ "cutoff", { { 0, 0.0f }, { ticksPerBar, 1.0f } }, AutoLane::Interpolation::Linear });
+    pattern.publishLane(0, "cutoff", false);
+    float rackValue = -1.0f;
+    check(pattern.automatedValue(0, ticksPerBar / 2, rackValue) && std::abs(rackValue - 0.5f) < 1.0e-6f,
+          "a published Rack lane interpolates within its pattern without touching MIDI data");
+    pattern.automation[0].interpolation = AutoLane::Interpolation::Step;
+    pattern.publishLane(0, "cutoff", false);
+    check(pattern.automatedValue(0, ticksPerBar / 2, rackValue) && rackValue == 0.0f,
+          "Rack automation can hold a full-step value instead of gliding");
+
+    Track<BassPattern> automationTrack;
+    const auto beforeRackGesture = automationTrack.patterns[0].automation;
+    automationTrack.patterns[0].automation = pattern.automation;
+    automationTrack.rememberAutomationEdit(0, beforeRackGesture);
+    check(automationTrack.undoAutomation(false) == 0 && automationTrack.patterns[0].automation.empty()
+          && automationTrack.undoAutomation(true) == 0 && automationTrack.patterns[0].automation == pattern.automation,
+          "one Rack automation gesture is one undoable and redoable edit");
+    automationTrack.patterns[0].automation = { { "cutoff", { { 0, 0.25f }, { 4 * ticksPerStep, 0.75f } },
+                                                   AutoLane::Interpolation::Step } };
+    automationTrack.patterns[1].automation.clear();
+    setAutomationPoint(automationTrack.patterns[1].automation, "cutoff", { 2 * ticksPerStep, 0.5f });
+    check(automationTrack.patterns[0].automation[0].points.size() == 2
+          && automationTrack.patterns[1].automation[0].points.size() == 1
+          && automationTrack.patterns[1].automation[0].points[0].tick == 2 * ticksPerStep,
+          "Rack automation is isolated by pattern and editing one pattern leaves another untouched");
+
     Rack r;
     r.prepare(48000, 500);
     r.tempo = 120;
@@ -1446,6 +1494,22 @@ void automation()
           fmt("level %d of %d, decay %d", level, r.paramCount(Rack::M808), decay));
     r.paramSet(Rack::M808, level, 0.25f);
     check(r.channel[Rack::M808].level.load() == 0.25f && r.paramGet(Rack::M808, level) == 0.25f, "and set, and read back");
+
+    {
+        Rack patternRack;
+        patternRack.prepare(48000, 500);
+        patternRack.tempo = 120;
+        const int patternLevel = patternRack.paramIndex(Rack::M808, "mixLevel");
+        auto& rackPattern = patternRack.track(Rack::M808).pattern(0);
+        rackPattern.automation = { { patternRack.paramId(Rack::M808, patternLevel),
+                                     { { 0, 0.42f } }, AutoLane::Interpolation::Step } };
+        patternRack.publishPatternAutomation(Rack::M808, 0);
+        patternRack.mode = Mode::Pattern;
+        patternRack.playing = true;
+        play(patternRack, 2, 500, [] (int, auto&, auto&) {});
+        check(std::abs(patternRack.channel[Rack::M808].level.load() - 0.42f) < 1.0e-6f,
+              "Pattern playback applies the currently playing pattern's Rack automation");
+    }
 
     // the song: the 808's fader up over the first bar, the REVERB's decay stepping to 0.9 at the second
     Song s = defaultSong();

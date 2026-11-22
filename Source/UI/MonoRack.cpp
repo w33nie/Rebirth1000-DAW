@@ -256,19 +256,22 @@ void NoteRoll::paint(juce::Graphics& g)
 //============================================================================== MonoRack
 
 MonoRack::MonoRack(Track<BassPattern>& track, Channel& c, std::function<bool()> p,
-                   const Theme& t, std::vector<Row> layout, bool hasAccent, int rootNote, ScaleBinding scale)
+                   const Theme& t, std::vector<Row> layout, bool hasAccent, int rootNote, ScaleBinding scale,
+                   Rack& rack, int owner)
     : playing(p), theme(t), rows(std::move(layout)),
-      patterns(track, c, p), roll(track, hasAccent, rootNote, scale), scaleLock(scale), strip(c, t.name.toUpperCase())
+      patterns(track, c, p), roll(track, hasAccent, rootNote, scale), scaleLock(scale),
+      automation(rack, track, owner, false), strip(c, t.name.toUpperCase())
 {
     addAndMakeVisible(patterns);
     patterns.setTrackName(t.name);
     patterns.enableAcidGenerator(scale, rootNote, t.name);
-    patterns.onChange = [this] { roll.repaint(); };
+    patterns.onChange = [this] { roll.repaint(); automation.refresh(); };
     fold.setInk(t.ink);
-    fold.onToggle = [this] { roll.setVisible(fold.isOpen()); if (onFold) onFold(); };
+    fold.onToggle = [this] { roll.setVisible(fold.isOpen()); automation.setVisible(fold.isOpen()); if (onFold) onFold(); };
     addAndMakeVisible(fold);
     addAndMakeVisible(scaleLock);
     addAndMakeVisible(roll);
+    addAndMakeVisible(automation);
     addAndMakeVisible(strip);
 }
 
@@ -277,6 +280,7 @@ void MonoRack::setFolded(bool f)
     if (f == isFolded()) return;
     fold.setOpen(! f);
     roll.setVisible(! f);
+    automation.setVisible(! f);
 }
 
 int MonoRack::countOf(const std::vector<Row>& rs)
@@ -304,7 +308,8 @@ int MonoRack::preferredHeight() const
     // Scale Lock changes which pitches occupy the roll, not the rack unit's geometry.
     // Keeping the original full-roll allowance also keeps the mixer strip and its fader
     // exactly the same height while the visible pitch set changes.
-    return juce::jmax(PatternPanel::height, knobs + 12 + FoldBar::height + 2 + 17 * 11 + 16);
+    return juce::jmax(PatternPanel::height, knobs + 12 + FoldBar::height + 2 + 17 * 11 + 16
+                      + RackAutomationLane::melodicHeight + 4);
 }
 
 void MonoRack::follow()
@@ -319,6 +324,7 @@ void MonoRack::refresh()
     for (auto& c : controls) refreshControl(*c);
     strip.refresh();
     roll.repaint();
+    automation.refresh();
 }
 
 void MonoRack::tick(bool blinkPhase)
@@ -327,6 +333,7 @@ void MonoRack::tick(bool blinkPhase)
     strip.tick();
     scaleLock.refresh();
     roll.tick(playing());
+    automation.refresh();
 }
 
 void MonoRack::resized()
@@ -381,6 +388,8 @@ void MonoRack::resized()
     fold.setBounds(foldRow);
     if (folded) return;
     inner.removeFromTop(2);
+    automation.setBounds(inner.removeFromBottom(RackAutomationLane::melodicHeight));
+    inner.removeFromBottom(4);
     roll.setBounds(inner);
 }
 

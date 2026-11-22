@@ -242,6 +242,7 @@ Knob::Knob(const juce::String& l, float lo, float hi, float initial,
     slider.onDragStart = [this] { if (onHeld) onHeld(true); };
     slider.onDragEnd = [this] { if (onHeld) onHeld(false); };
     addAndMakeVisible(slider);
+    addMouseListener(this, true);
 
     setColours(juce::Colour(0xff1d1d1f), colours::light, colours::ink);
     refresh();
@@ -274,6 +275,24 @@ void Knob::paint(juce::Graphics& g)
     g.setColour(legendInk);
     g.setFont(fonts::bold(9.5f));
     g.drawText(legend, getLocalBounds().removeFromTop(12), juce::Justification::centred);
+    if (hasAutomation && hasAutomation())
+    {
+        g.setColour(juce::Colour(0xffe04444));
+        g.fillEllipse((float) getWidth() - 9.0f, 3.0f, 6.0f, 6.0f);
+    }
+}
+
+void Knob::mouseDown(const juce::MouseEvent& e)
+{
+    if (! onAutomation) return;
+    if (! e.mods.isPopupMenu()) { onAutomation(false); return; }
+    juce::PopupMenu menu;
+    menu.addItem(1, "Clear Automation", hasAutomation && hasAutomation());
+    juce::Component::SafePointer<Knob> safe(this);
+    menu.showMenuAsync(juce::PopupMenu::Options().withTargetComponent(this), [safe] (int result)
+    {
+        if (safe != nullptr && result == 1 && safe->onAutomation) safe->onAutomation(true);
+    });
 }
 
 //============================================================================== Switch

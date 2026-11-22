@@ -23,11 +23,12 @@ int paintDrumStepRange(DrumPattern& pattern, int row, int firstStep, int lastSte
 }
 
 DrumRack::DrumRack(Track<DrumPattern>& t, DrumEffects& effects, Channel& c, std::function<bool()> p,
-                   const Theme& th, std::vector<VoiceSpec> list, Palette pal)
-    : track(t), drumEffects(effects), playing(p), theme(th), palette(std::move(pal)),
-      patterns(t, c, p), voiceList(std::move(list)), strip(c, th.name.toUpperCase())
+                   const Theme& th, std::vector<VoiceSpec> list, Palette pal, Rack& rack, int owner)
+    : track(t), rack(rack), owner(owner), drumEffects(effects), playing(p), theme(th), palette(std::move(pal)),
+      patterns(t, c, p), voiceList(std::move(list)), automation(rack, t, owner, true), strip(c, th.name.toUpperCase())
 {
     patterns.setTrackName(th.name);
+    patterns.onChange = [this] { automation.refresh(); repaint(); };
     const int pads = (int) voiceList.size() + 1;
     for (int pad = 0; pad < pads; ++pad)
     {
@@ -62,8 +63,14 @@ DrumRack::DrumRack(Track<DrumPattern>& t, DrumEffects& effects, Channel& c, std:
     addAndMakeVisible(fold);
 
     addAndMakeVisible(patterns);
+    addAndMakeVisible(automation);
+    master.setFace(palette.selectFace, palette.selectInk);
+    master.setCentredText(true);
+    master.onPress = [this] { selectMaster(); };
+    addAndMakeVisible(master);
     addAndMakeVisible(strip);
     showRow();
+    updateAutomationContext(-2);
 }
 
 void DrumRack::configureFlSwitches()
@@ -93,6 +100,7 @@ void DrumRack::configureFlSwitches()
         }
     }
     refreshFlSwitches();
+    automation.refresh();
 }
 
 void DrumRack::selectVoice(int pad)
@@ -104,7 +112,98 @@ void DrumRack::selectVoice(int pad)
         const int column = voiceList[(size_t) voice].column;
         if (juce::isPositiveAndBelow(column, (int) columns.size())) columns[(size_t) column].activeVoice = voice;
     }
+    updateAutomationContext(pad - 1);
     showRow();
+}
+
+void DrumRack::selectMaster()
+{
+    updateAutomationContext(-1);
+    showRow();
+}
+
+void DrumRack::selectAutomationParameter(const std::string& id, bool clear)
+{
+    int context = -1;
+    if (id == "accent") context = -2;
+    else if (id.rfind("mix", 0) != 0 && id != "volume" && id != "flDepth" && id != "flSpeed")
+    {
+        context = automationVoice >= 0 ? automationVoice : 0;
+        bool resolved = false;
+        if (automationVoice >= 0 && automationVoice < (int) voiceList.size())
+        {
+            const int activeColumn = voiceList[(size_t) automationVoice].column;
+            for (int v = 0; v < (int) voiceList.size(); ++v)
+                if (voiceList[(size_t) v].column == activeColumn)
+                {
+                    std::string prefix = voiceList[(size_t) v].code;
+                    std::transform(prefix.begin(), prefix.end(), prefix.begin(), [] (unsigned char c) { return (char) std::tolower(c); });
+                    resolved |= id.rfind(prefix, 0) == 0;
+                }
+        }
+        if (! resolved)
+            for (int v = 0; v < (int) voiceList.size(); ++v)
+            {
+                std::string prefix = voiceList[(size_t) v].code;
+                std::transform(prefix.begin(), prefix.end(), prefix.begin(), [] (unsigned char c) { return (char) std::tolower(c); });
+                if (id.rfind(prefix, 0) == 0 || id == "fl" + std::string(voiceList[(size_t) v].code)) { context = v; break; }
+            }
+        else if (id.rfind("fl", 0) == 0)
+        {
+            for (int v = 0; v < (int) voiceList.size(); ++v)
+                if (id == "fl" + std::string(voiceList[(size_t) v].code)) { context = v; break; }
+        }
+    }
+    updateAutomationContext(context);
+    automation.selectParameter(id);
+    if (clear) automation.clearSelectedParameter();
+}
+
+void DrumRack::updateAutomationContext(int voice)
+{
+    automationVoice = voice;
+    std::vector<int> filtered;
+    std::string prefix;
+    int column = -1;
+    if (voice >= 0 && voice < (int) voiceList.size())
+    {
+        column = voiceList[(size_t) voice].column;
+        prefix = voiceList[(size_t) voice].code;
+        std::transform(prefix.begin(), prefix.end(), prefix.begin(), [] (unsigned char c) { return (char) std::tolower(c); });
+    }
+    for (int i = 0; i < rack.paramCount(owner); ++i)
+    {
+        const auto id = rack.paramId(owner, i);
+        bool include = false;
+        if (voice == -2) include = id.rfind("accent", 0) == 0;
+        else if (voice == -1)
+            include = id == "volume" || id == "mixLevel" || id == "mixPan" || id == "mixDelay"
+                   || id == "mixReverb" || id == "mixMute" || id == "mixDist" || id == "mixPcf"
+                   || id == "mixComp" || id == "flDepth" || id == "flSpeed";
+        else
+        {
+            include = id.rfind(prefix, 0) == 0 || id == "fl" + std::string(voiceList[(size_t) voice].code);
+            // Hardware-paired voices share their physical sound controls; show those controls
+            // in both contexts while retaining each voice's independent FL route.
+            if (! include && column >= 0)
+                for (int v = 0; v < (int) voiceList.size(); ++v)
+                    if (voiceList[(size_t) v].column == column)
+                    {
+                        std::string p = voiceList[(size_t) v].code;
+                        std::transform(p.begin(), p.end(), p.begin(), [] (unsigned char c) { return (char) std::tolower(c); });
+                        include |= id.rfind(p, 0) == 0;
+                    }
+        }
+        if (include) filtered.push_back(i);
+    }
+    automation.setParameterFilter(filtered);
+    for (const int i : filtered)
+        if (automation.parameterAutomated(rack.paramId(owner, i)))
+        {
+            automation.selectParameter(rack.paramId(owner, i));
+            break;
+        }
+    master.setLit(voice == -1);
 }
 
 void DrumRack::refreshFlSwitches()
@@ -196,7 +295,7 @@ void DrumRack::showRow()
 
     for (size_t pad = 0; pad < voices.size(); ++pad)
     {
-        voices[pad]->setLit(rowOfPad((int) pad) == row);
+        voices[pad]->setLit(automationVoice != -1 && rowOfPad((int) pad) == row);
         voices[pad]->setMarked(! pat.rowIsEmpty(rowOfPad((int) pad)));
     }
 
@@ -220,6 +319,7 @@ void DrumRack::refresh()
     strip.refresh();
     showRow();
     refreshFlSwitches();
+    automation.refresh();
 }
 
 void DrumRack::tick(bool blinkPhase)
@@ -239,7 +339,8 @@ void DrumRack::tick(bool blinkPhase)
 int DrumRack::preferredHeight() const
 {
     const int knobs = isFolded() ? 0 : maxKnobs * knobHeight + labelHeight + 4;
-    const int height = 8 + 30 + FoldBar::height + 4 + knobs + 8 + 24 + 8 + 44 + 10;
+    const int height = 8 + 30 + FoldBar::height + 4 + knobs + 8 + 24 + 8 + 44 + 4
+                     + RackAutomationLane::drumHeight + 10;
     return isFolded() ? juce::jmax(foldedMinimum, height) : height;
 }
 
@@ -302,6 +403,11 @@ void DrumRack::resized()
         const int width = juce::jmax(1, (area.getWidth() - selectGap * (count - 1)) / count);
         voices[pad]->setBounds(area.getX() + index * (width + selectGap), area.getY(), width, area.getHeight());
     }
+    if (! columns.empty())
+    {
+        auto area = columns.back().area.withY(select.getY()).withHeight(select.getHeight()).reduced(2, 0);
+        master.setBounds(area);
+    }
 
     inner.removeFromTop(8);
     auto keys = inner.removeFromTop(juce::jmin(inner.getHeight(), 44));
@@ -309,6 +415,8 @@ void DrumRack::resized()
     for (int s = 0; s < stepsPerPattern; ++s)
         steps[s].setBounds(keys.getX() + juce::roundToInt(kw * (float) s) + 1, keys.getY(),
                            juce::roundToInt(kw) - 3, keys.getHeight());
+    inner.removeFromTop(4);
+    automation.setBounds(inner.removeFromTop(RackAutomationLane::drumHeight));
 }
 
 void DrumRack::paint(juce::Graphics& g)
@@ -321,7 +429,7 @@ void DrumRack::paint(juce::Graphics& g)
     for (int c = 0; c < n; ++c)
     {
         const auto& col = columns[(size_t) c];
-        if (c == 0 || c + 1 == n)
+        if (c == 0)
         {
             auto label = col.area.withTrimmedTop(col.area.getHeight() - labelHeight).reduced(3, 0);
             g.setColour(palette.band(c, n));

@@ -608,6 +608,7 @@ namespace
             pt.setProperty("index", i, nullptr);
             pt.setProperty("length", p.len(), nullptr);
             pt.setProperty("words", wordsToText(p.*words, count), nullptr);
+            saveAutomation(pt, p.automation);
             t.appendChild(pt, nullptr);
         }
     }
@@ -649,6 +650,7 @@ namespace
             auto& p = tr.patterns[i];
             p.length = juce::jlimit(1, stepsPerPattern, (int) pt.getProperty("length", stepsPerPattern));
             textToWords(pt.getProperty("words").toString(), p.*words, count);
+            p.automation = loadAutomation(pt);
         }
     }
 
@@ -801,6 +803,8 @@ namespace
             if (lane.points.empty()) continue;
             juce::ValueTree a("Automation");
             a.setProperty("param", juce::String(lane.param), nullptr);
+            if (lane.interpolation != AutoLane::Interpolation::Automatic)
+                a.setProperty("interpolation", lane.interpolation == AutoLane::Interpolation::Step ? "step" : "linear", nullptr);
             juce::StringArray points;
             for (const auto& p : lane.points) points.add(juce::String(p.tick) + ":" + juce::String(p.value, 4));
             a.setProperty("points", points.joinIntoString(" "), nullptr);
@@ -816,6 +820,9 @@ namespace
             if (! a.hasType("Automation")) continue;
             AutoLane lane;
             lane.param = a.getProperty("param").toString().toStdString();
+            const auto interpolation = a.getProperty("interpolation").toString();
+            if (interpolation == "step") lane.interpolation = AutoLane::Interpolation::Step;
+            else if (interpolation == "linear") lane.interpolation = AutoLane::Interpolation::Linear;
             for (const auto& token : juce::StringArray::fromTokens(a.getProperty("points").toString(), " ", ""))
             {
                 const auto f = juce::StringArray::fromTokens(token, ":", "");
@@ -1041,6 +1048,15 @@ void DebirthProcessor::load(const juce::ValueTree& root)
 
     for (int m = 0; m < Rack::channels; ++m)
         rack.visit(m, [&root, m] (auto& x) { loadWhole(root, machineNames[m], x); });
+
+    // Publish the message-thread pattern lanes into their fixed, lock-free playback form.
+    for (int m = 0; m < Rack::channels; ++m)
+        for (int pattern = 0; pattern < patternsPerTrack; ++pattern)
+        {
+            auto& p = rack.track(m).pattern(pattern);
+            for (int param = 0; param < rack.paramCount(m); ++param)
+                p.publishLane(param, rack.paramId(m, param), rack.paramStepped(m, param));
+        }
 
     if (const auto effects = root.getChildWithName("Effects"); effects.isValid())
         loadKnobs(effects, rack.fx);

@@ -4,10 +4,13 @@
 #pragma once
 
 #include "AcidGenerator.h"
+#include "Song.h"
 
 #include <atomic>
 #include <algorithm>
 #include <cstdint>
+#include <array>
+#include <memory>
 #include <vector>
 
 namespace debirth
@@ -58,12 +61,115 @@ struct BassStep
 
 struct PatternBase
 {
+    static constexpr int automationParams = 64;
+    static constexpr int automationPoints = 34; // two boundaries plus two points per step
+
+    struct PublishedLane
+    {
+        std::atomic<unsigned> revision { 0 };
+        std::atomic<int> count { 0 };
+        std::atomic<int> interpolation { 0 };
+        std::atomic<int> ticks[automationPoints] {};
+        std::atomic<float> values[automationPoints] {};
+    };
+
     std::atomic<int> length { stepsPerPattern };   // 1 to 16
+    // Edited and serialized on the message thread. Audio consumes only `published`.
+    std::vector<AutoLane> automation;
+    // Keep the fixed, lock-free audio cache off the Rack object's stack. It is
+    // allocated once with the pattern and never replaced on the audio thread.
+    std::unique_ptr<std::array<PublishedLane, automationParams>> published =
+        std::make_unique<std::array<PublishedLane, automationParams>>();
 
     int len() const
     {
         const int n = length.load(std::memory_order_relaxed);
         return n < 1 ? 1 : (n > stepsPerPattern ? stepsPerPattern : n);
+    }
+
+    void publishLane(int parameter, const std::string& id, bool parameterStepped)
+    {
+        if (parameter < 0 || parameter >= automationParams) return;
+        auto& out = (*published)[(size_t) parameter];
+        out.revision.fetch_add(1, std::memory_order_acq_rel); // odd: being written
+        const auto lane = std::find_if(automation.begin(), automation.end(), [&id] (const AutoLane& l)
+        {
+            return l.param == id;
+        });
+        const int n = lane == automation.end() ? 0 : std::min((int) lane->points.size(), automationPoints);
+        for (int i = 0; i < n; ++i)
+        {
+            out.ticks[i].store(lane->points[(size_t) i].tick, std::memory_order_relaxed);
+            out.values[i].store(lane->points[(size_t) i].value, std::memory_order_relaxed);
+        }
+        int mode = parameterStepped ? 1 : 0;
+        if (lane != automation.end())
+        {
+            if (lane->interpolation == AutoLane::Interpolation::Step) mode = 1;
+            if (lane->interpolation == AutoLane::Interpolation::Linear && ! parameterStepped) mode = 0;
+        }
+        out.interpolation.store(mode, std::memory_order_relaxed);
+        out.count.store(n, std::memory_order_release);
+        out.revision.fetch_add(1, std::memory_order_release); // even: published
+    }
+
+    void clearAutomation()
+    {
+        automation.clear();
+        for (int i = 0; i < automationParams; ++i)
+        {
+            (*published)[(size_t) i].revision.fetch_add(1, std::memory_order_acq_rel);
+            (*published)[(size_t) i].count.store(0, std::memory_order_release);
+            (*published)[(size_t) i].revision.fetch_add(1, std::memory_order_release);
+        }
+    }
+
+    void copyAutomationFrom(const PatternBase& other)
+    {
+        automation = other.automation;
+        for (int p = 0; p < automationParams; ++p)
+        {
+            const auto& in = (*other.published)[(size_t) p];
+            auto& out = (*published)[(size_t) p];
+            out.revision.fetch_add(1, std::memory_order_acq_rel);
+            const int n = std::clamp(in.count.load(std::memory_order_acquire), 0, automationPoints);
+            for (int i = 0; i < n; ++i)
+            {
+                out.ticks[i].store(in.ticks[i].load(std::memory_order_relaxed), std::memory_order_relaxed);
+                out.values[i].store(in.values[i].load(std::memory_order_relaxed), std::memory_order_relaxed);
+            }
+            out.interpolation.store(in.interpolation.load(std::memory_order_relaxed), std::memory_order_relaxed);
+            out.count.store(n, std::memory_order_release);
+            out.revision.fetch_add(1, std::memory_order_release);
+        }
+    }
+
+    bool automatedValue(int parameter, double tick, float& value) const
+    {
+        if (parameter < 0 || parameter >= automationParams) return false;
+        const auto& lane = (*published)[(size_t) parameter];
+        const unsigned before = lane.revision.load(std::memory_order_acquire);
+        if ((before & 1u) != 0) return false;
+        const int n = std::clamp(lane.count.load(std::memory_order_acquire), 0, automationPoints);
+        if (n <= 0) return false;
+        int after = 0;
+        while (after < n && lane.ticks[after].load(std::memory_order_relaxed) <= tick) ++after;
+        if (after == 0) value = lane.values[0].load(std::memory_order_relaxed);
+        else if (after >= n) value = lane.values[n - 1].load(std::memory_order_relaxed);
+        else
+        {
+            const int a = after - 1;
+            const float av = lane.values[a].load(std::memory_order_relaxed);
+            if (lane.interpolation.load(std::memory_order_relaxed) != 0) value = av;
+            else
+            {
+                const int at = lane.ticks[a].load(std::memory_order_relaxed);
+                const int bt = lane.ticks[after].load(std::memory_order_relaxed);
+                const float bv = lane.values[after].load(std::memory_order_relaxed);
+                value = bt == at ? av : av + (bv - av) * (float) ((tick - at) / (double) (bt - at));
+            }
+        }
+        return before == lane.revision.load(std::memory_order_acquire);
     }
 };
 
@@ -78,12 +184,14 @@ struct BassPattern : PatternBase
     {
         for (auto& s : steps) s.store(0, std::memory_order_relaxed);
         length = stepsPerPattern;
+        clearAutomation();
     }
 
     void copyFrom(const BassPattern& o)
     {
         for (int i = 0; i < stepsPerPattern; ++i) steps[i].store(o.steps[i].load(std::memory_order_relaxed), std::memory_order_relaxed);
         length = o.len();
+        copyAutomationFrom(o);
     }
 };
 
@@ -111,12 +219,14 @@ struct GridPattern : PatternBase
     {
         for (auto& h : hits) h.store(0, std::memory_order_relaxed);
         length = stepsPerPattern;
+        this->clearAutomation();
     }
 
     void copyFrom(const GridPattern& o)
     {
         for (int r = 0; r < rows; ++r) hits[r].store(o.hits[r].load(std::memory_order_relaxed), std::memory_order_relaxed);
         length = o.len();
+        this->copyAutomationFrom(o);
     }
 };
 
@@ -158,6 +268,13 @@ struct TrackBase
     std::atomic<bool> shuffle  { true };  // whether this machine follows the shuffle
     AcidSettings acid;                    // message-thread generator state; notes remain authoritative
 
+    struct AutomationEdit
+    {
+        int pattern = 0;
+        std::vector<AutoLane> before, after;
+    };
+    std::vector<AutomationEdit> automationUndo, automationRedo;
+
     // A chain is edited on the message thread and consumed on the audio thread. Its fixed
     // atomic storage keeps pattern boundaries allocation- and lock-free. Writing length last
     // publishes a complete list; revision asks the player to begin the edited list at its
@@ -194,6 +311,27 @@ struct TrackBase
         entries.push_back(std::clamp(pattern, 0, patternsPerTrack - 1));
         setChain(entries);
         return true;
+    }
+
+    void rememberAutomationEdit(int patternIndex, std::vector<AutoLane> before)
+    {
+        auto after = pattern(patternIndex).automation;
+        if (before == after) return;
+        automationUndo.push_back({ patternIndex, std::move(before), std::move(after) });
+        if (automationUndo.size() > 100) automationUndo.erase(automationUndo.begin());
+        automationRedo.clear();
+    }
+
+    int undoAutomation(bool redo)
+    {
+        auto& from = redo ? automationRedo : automationUndo;
+        auto& to = redo ? automationUndo : automationRedo;
+        if (from.empty()) return -1;
+        auto edit = std::move(from.back());
+        from.pop_back();
+        pattern(edit.pattern).automation = redo ? edit.after : edit.before;
+        to.push_back(edit);
+        return edit.pattern;
     }
 
     void enableChain(bool enabled)

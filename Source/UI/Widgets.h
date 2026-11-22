@@ -110,9 +110,12 @@ public:
     void refresh();
 
     std::function<void(bool held)> onHeld;   // taken hold of by the mouse, and let go
+    std::function<void(bool clear)> onAutomation;
+    std::function<bool()> hasAutomation;
 
     void paint(juce::Graphics&) override;
     void resized() override;
+    void mouseDown(const juce::MouseEvent&) override;
 
 private:
     juce::String legend;
@@ -400,9 +403,13 @@ struct ControlHooks
 {
     static inline std::function<void(const void* table, int index, float value)> moved;
     static inline std::function<void(const void* table, int index, bool held)> held;
+    static inline std::function<void(const void* table, int index, bool clear)> selected;
+    static inline std::function<bool(const void* table, int index)> automated;
 
     static void move(const void* table, int index, float value) { if (moved) moved(table, index, value); }
     static void hold(const void* table, int index, bool h)      { if (held) held(table, index, h); }
+    static void select(const void* table, int index, bool clear = false) { if (selected) selected(table, index, clear); }
+    static bool hasAutomation(const void* table, int index) { return automated && automated(table, index); }
 };
 
 //
@@ -426,6 +433,8 @@ std::unique_ptr<juce::Component> makeControl(debirth::Knobs<S>& knobs, int i, co
                                     [&knobs, i] { return knobs.get(i); },
                                     [&knobs, i] (float v) { knobs.set(i, v); ControlHooks::move(&knobs, i, knobs.get(i)); });
     k->onHeld = [&knobs, i] (bool h) { ControlHooks::hold(&knobs, i, h); };
+    k->onAutomation = [&knobs, i] (bool clear) { ControlHooks::select(&knobs, i, clear); };
+    k->hasAutomation = [&knobs, i] { return ControlHooks::hasAutomation(&knobs, i); };
     k->setColours(theme.knobCap, theme.knobPointer, theme.ink);
     if (c.lo < 0.0f)
         k->setValueText([] (double v) { const int r = juce::roundToInt(v); return (r > 0 ? "+" : "") + juce::String(r); });

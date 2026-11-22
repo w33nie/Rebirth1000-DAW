@@ -103,8 +103,14 @@ struct AutoPoint
 
 struct AutoLane
 {
+    enum class Interpolation { Automatic, Step, Linear };
     std::string param;
     std::vector<AutoPoint> points;
+    Interpolation interpolation = Interpolation::Automatic;
+    bool operator==(const AutoLane& o) const
+    {
+        return param == o.param && points == o.points && interpolation == o.interpolation;
+    }
 };
 
 // a lane's value at a tick

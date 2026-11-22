@@ -185,8 +185,9 @@ private:
     double rate = 48000;
 };
 
-// A short, feedback delay swept by two phase-offset LFOs. The input replaces its dry path:
-// process() writes a calibrated dry/wet stereo result, ready to add to an unaffected bus.
+// A short, resonant feedback delay swept by two subtly phase-offset LFO taps. The input
+// replaces its dry path: process() writes a calibrated dry/wet stereo result, ready to add
+// to an unaffected bus. Parameter smoothing keeps automation and live knob moves click-free.
 class Flanger
 {
 public:

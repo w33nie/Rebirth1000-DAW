@@ -512,7 +512,9 @@ Playback compile(const Song& song, const Rack* rack)
             {
                 const int i = rack->paramIndex(owner, lane.param);
                 if (i < 0 || lane.points.empty()) continue;
-                out.automation.push_back({ owner, i, rack->paramStepped(owner, i), lane.points });
+                const bool stepped = rack->paramStepped(owner, i)
+                    || lane.interpolation == AutoLane::Interpolation::Step;
+                out.automation.push_back({ owner, i, stepped, lane.points });
             }
         };
         for (const auto& t : song.tracks)

@@ -20,14 +20,15 @@ namespace
     }
 }
 
-FmRack::FmRack(Mz7& f, Channel& c, std::function<bool()> p, const Theme& t, ScaleBinding scale)
+FmRack::FmRack(Mz7& f, Channel& c, std::function<bool()> p, const Theme& t, ScaleBinding scale,
+               Rack& rack, int owner)
     : fm(f), playing(p), theme(t), patterns(f.track, c, p), roll(f.track, scale),
-      scaleLock(scale), strip(c, t.name.toUpperCase())
+      scaleLock(scale), automation(rack, f.track, owner, false, SampleRoll::automationLabelWidth), strip(c, t.name.toUpperCase())
 {
     addAndMakeVisible(patterns);
     patterns.setTrackName(t.name);
     patterns.enableAcidGenerator(scale, 36, t.name);
-    patterns.onChange = [this] { roll.repaint(); };
+    patterns.onChange = [this] { roll.repaint(); automation.refresh(); };
 
     styleBox(bankBox);
     bankBox.setTooltip("The cartridge: one of the four Mz7 comes with, or a .syx you loaded.");
@@ -78,10 +79,11 @@ FmRack::FmRack(Mz7& f, Channel& c, std::function<bool()> p, const Theme& t, Scal
     }
 
     fold.setInk(t.ink);
-    fold.onToggle = [this] { roll.setVisible(fold.isOpen()); if (onFold) onFold(); };
+    fold.onToggle = [this] { roll.setVisible(fold.isOpen()); automation.setVisible(fold.isOpen()); if (onFold) onFold(); };
     addAndMakeVisible(fold);
     addAndMakeVisible(scaleLock);
     addAndMakeVisible(roll);
+    addAndMakeVisible(automation);
     addAndMakeVisible(strip);
 
     roll.setSpans({ { 0, NotePattern::notes - 1, "" } });   // every key plays
@@ -147,6 +149,7 @@ void FmRack::refresh()
     follow();
     showCartridge();
     scaleLock.refresh();
+    automation.refresh();
 }
 
 void FmRack::tick(bool blinkPhase)
@@ -155,6 +158,7 @@ void FmRack::tick(bool blinkPhase)
     strip.tick();
     scaleLock.refresh();
     roll.tick(playing());
+    automation.refresh();
 }
 
 void FmRack::resized()
@@ -195,6 +199,8 @@ void FmRack::resized()
     fold.setBounds(foldRow);
     if (folded) return;
     inner.removeFromTop(2);
+    automation.setBounds(inner.removeFromBottom(RackAutomationLane::melodicHeight));
+    inner.removeFromBottom(4);
     roll.setBounds(inner);
 }
 
@@ -203,6 +209,7 @@ void FmRack::setFolded(bool f)
     if (f == isFolded()) return;
     fold.setOpen(! f);
     roll.setVisible(! f);
+    automation.setVisible(! f);
 }
 
 void FmRack::paint(juce::Graphics& g)
