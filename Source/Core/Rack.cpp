@@ -85,25 +85,25 @@ const std::vector<Control<tr808::Settings>>& controls808()
     static const std::vector<Control<S>> table = {
         { "accent",   "ACCENT", 0, 10, &S::accent },
         { "bdLevel",  "LEVEL",  0, 10, &S::bdLevel },
-        { "bdTone",   "TONE",   0, 10, &S::bdTone },
-        { "bdDecay",  "DECAY",  0, 10, &S::bdDecay },
+        { "bdTone",   "TONE",   0, 10, &S::bdTone, nullptr, nullptr, 1u << tr808::Voice::BD },
+        { "bdDecay",  "DECAY",  0, 10, &S::bdDecay, nullptr, nullptr, 1u << tr808::Voice::BD },
         { "sdLevel",  "LEVEL",  0, 10, &S::sdLevel },
-        { "sdTone",   "TONE",   0, 10, &S::sdTone },
-        { "sdSnappy", "SNAPPY", 0, 10, &S::sdSnappy },
+        { "sdTone",   "TONE",   0, 10, &S::sdTone, nullptr, nullptr, 1u << tr808::Voice::SD },
+        { "sdSnappy", "SNAPPY", 0, 10, &S::sdSnappy, nullptr, nullptr, 1u << tr808::Voice::SD },
         { "ltLevel",  "LEVEL",  0, 10, &S::ltLevel },
-        { "ltTuning", "TUNING", 0, 10, &S::ltTuning },
+        { "ltTuning", "TUNING", 0, 10, &S::ltTuning, nullptr, nullptr, 1u << tr808::Voice::LT | 1u << tr808::Voice::LC },
         { "mtLevel",  "LEVEL",  0, 10, &S::mtLevel },
-        { "mtTuning", "TUNING", 0, 10, &S::mtTuning },
+        { "mtTuning", "TUNING", 0, 10, &S::mtTuning, nullptr, nullptr, 1u << tr808::Voice::MT | 1u << tr808::Voice::MC },
         { "htLevel",  "LEVEL",  0, 10, &S::htLevel },
-        { "htTuning", "TUNING", 0, 10, &S::htTuning },
+        { "htTuning", "TUNING", 0, 10, &S::htTuning, nullptr, nullptr, 1u << tr808::Voice::HT | 1u << tr808::Voice::HC },
         { "rsLevel",  "LEVEL",  0, 10, &S::rsLevel },
         { "cpLevel",  "LEVEL",  0, 10, &S::cpLevel },
         { "cbLevel",  "LEVEL",  0, 10, &S::cbLevel },
         { "cyLevel",  "LEVEL",  0, 10, &S::cyLevel },
-        { "cyTone",   "TONE",   0, 10, &S::cyTone },
-        { "cyDecay",  "DECAY",  0, 10, &S::cyDecay },
+        { "cyTone",   "TONE",   0, 10, &S::cyTone, nullptr, nullptr, 1u << tr808::Voice::CY },
+        { "cyDecay",  "DECAY",  0, 10, &S::cyDecay, nullptr, nullptr, 1u << tr808::Voice::CY },
         { "ohLevel",  "LEVEL",  0, 10, &S::ohLevel },
-        { "ohDecay",  "DECAY",  0, 10, &S::ohDecay },
+        { "ohDecay",  "DECAY",  0, 10, &S::ohDecay, nullptr, nullptr, 1u << tr808::Voice::OH },
         { "chLevel",  "LEVEL",  0, 10, &S::chLevel },
         { "volume",   "VOLUME", 0, 10, &S::volume },
     };
@@ -116,31 +116,31 @@ const std::vector<Control<tr909::Settings>>& controls909()
     static const std::vector<Control<S>> table = {
         { "accent",   "ACCENT", 0, 10, &S::accent },
         { "bdLevel",  "LEVEL",  0, 10, &S::bdLevel },
-        { "bdTune",   "TUNE",   0, 10, &S::bdTune },
-        { "bdAttack", "ATTACK", 0, 10, &S::bdAttack },
-        { "bdDecay",  "DECAY",  0, 10, &S::bdDecay },
+        { "bdTune",   "TUNE",   0, 10, &S::bdTune, nullptr, nullptr, 1u << tr909::Voice::BD },
+        { "bdAttack", "ATTACK", 0, 10, &S::bdAttack, nullptr, nullptr, 1u << tr909::Voice::BD },
+        { "bdDecay",  "DECAY",  0, 10, &S::bdDecay, nullptr, nullptr, 1u << tr909::Voice::BD },
         { "sdLevel",  "LEVEL",  0, 10, &S::sdLevel },
-        { "sdTune",   "TUNE",   0, 10, &S::sdTune },
-        { "sdTone",   "TONE",   0, 10, &S::sdTone },
-        { "sdSnappy", "SNAPPY", 0, 10, &S::sdSnappy },
+        { "sdTune",   "TUNE",   0, 10, &S::sdTune, nullptr, nullptr, 1u << tr909::Voice::SD },
+        { "sdTone",   "TONE",   0, 10, &S::sdTone, nullptr, nullptr, 1u << tr909::Voice::SD },
+        { "sdSnappy", "SNAPPY", 0, 10, &S::sdSnappy, nullptr, nullptr, 1u << tr909::Voice::SD },
         { "ltLevel",  "LEVEL",  0, 10, &S::ltLevel },
-        { "ltTune",   "TUNE",   0, 10, &S::ltTune },
-        { "ltDecay",  "DECAY",  0, 10, &S::ltDecay },
+        { "ltTune",   "TUNE",   0, 10, &S::ltTune, nullptr, nullptr, 1u << tr909::Voice::LT },
+        { "ltDecay",  "DECAY",  0, 10, &S::ltDecay, nullptr, nullptr, 1u << tr909::Voice::LT },
         { "mtLevel",  "LEVEL",  0, 10, &S::mtLevel },
-        { "mtTune",   "TUNE",   0, 10, &S::mtTune },
-        { "mtDecay",  "DECAY",  0, 10, &S::mtDecay },
+        { "mtTune",   "TUNE",   0, 10, &S::mtTune, nullptr, nullptr, 1u << tr909::Voice::MT },
+        { "mtDecay",  "DECAY",  0, 10, &S::mtDecay, nullptr, nullptr, 1u << tr909::Voice::MT },
         { "htLevel",  "LEVEL",  0, 10, &S::htLevel },
-        { "htTune",   "TUNE",   0, 10, &S::htTune },
-        { "htDecay",  "DECAY",  0, 10, &S::htDecay },
+        { "htTune",   "TUNE",   0, 10, &S::htTune, nullptr, nullptr, 1u << tr909::Voice::HT },
+        { "htDecay",  "DECAY",  0, 10, &S::htDecay, nullptr, nullptr, 1u << tr909::Voice::HT },
         { "rsLevel",  "RIM",    0, 10, &S::rsLevel },
         { "cpLevel",  "CLAP",   0, 10, &S::cpLevel },
         { "hhLevel",  "LEVEL",  0, 10, &S::hhLevel },
-        { "chDecay",  "CH DEC", 0, 10, &S::chDecay },
-        { "ohDecay",  "OH DEC", 0, 10, &S::ohDecay },
+        { "chDecay",  "CH DEC", 0, 10, &S::chDecay, nullptr, nullptr, 1u << tr909::Voice::CH },
+        { "ohDecay",  "OH DEC", 0, 10, &S::ohDecay, nullptr, nullptr, 1u << tr909::Voice::OH },
         { "crLevel",  "LEVEL",  0, 10, &S::crLevel },
-        { "crTune",   "TUNE",   0, 10, &S::crTune },
+        { "crTune",   "TUNE",   0, 10, &S::crTune, nullptr, nullptr, 1u << tr909::Voice::CC },
         { "rdLevel",  "LEVEL",  0, 10, &S::rdLevel },
-        { "rdTune",   "TUNE",   0, 10, &S::rdTune },
+        { "rdTune",   "TUNE",   0, 10, &S::rdTune, nullptr, nullptr, 1u << tr909::Voice::RC },
         { "volume",   "VOLUME", 0, 10, &S::volume },
     };
     return table;
@@ -160,7 +160,7 @@ Rack::Rack()
 {
     std::fill(std::begin(keyMachine), std::end(keyMachine), (int8_t) -1);   // no key held
 
-    snappy909 = mz909.knobs.indexOf("sdSnappy");
+
 
     // the first of each in the rack, the seconds out until they're wanted
     for (int m = 0; m < channels; ++m)
@@ -171,6 +171,11 @@ Rack::Rack()
         std::fill(std::begin(songTargets[m]), std::end(songTargets[m]), std::numeric_limits<float>::quiet_NaN());
         stepDuration[m] = 1.0;
         visit(m, [&](auto& x) { x.knobs.audioOverrides = overrides[m]; });
+        visit(m, [&](auto& x)
+        {
+            for (int i = 0; i < x.knobs.size(); ++i)
+                triggerLocal[m][i] = x.knobs.control(i).triggerMask != 0;
+        });
         track(m).onPlaybackStep = [this,m]
         {
             stepStart[m] = eventPosition;
@@ -518,8 +523,7 @@ void Rack::resolvePatternValues(int m, double fraction, int elapsed)
         const float base = paramGet(m, i);
         target = automated ? std::clamp(target, paramLo(m,i), paramHi(m,i)) : base;
         // Mixer, route and send gains have sample ramps in their processors.
-        const bool snareGain = typeOf(m) == M909 && i == snappy909;
-        const bool smooth = i < panel && !snareGain && !paramStepped(m, i) && clock.isRunning() && !held[m][i];
+        const bool smooth = i < panel && !triggerLocal[m][i] && !paramStepped(m, i) && clock.isRunning() && !held[m][i];
         if (smooth)
         {
             if (!std::isfinite(v)) v = base;

@@ -25,7 +25,8 @@ struct Control
     float lo, hi;
     float Settings::* knob = nullptr;
     int   Settings::* sw   = nullptr;    // a switch instead
-    const char* positions = nullptr;     // a switch's position names, "SAW|SQR"
+    const char* positions = nullptr;
+    unsigned triggerMask = 0;         // drum voices that latch this knob at note-on
 };
 
 //

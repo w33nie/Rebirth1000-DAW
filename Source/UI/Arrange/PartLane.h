@@ -42,7 +42,8 @@ public:
     void deleteSelection();
     void copySelection();
     void paste();
-    void repeatSelection(int times);
+    void duplicateSelection() { repeatSelection(1, true); }
+    void repeatSelection(int times, bool overwrite = false);
     bool hasAutomationSelection() const { return ! automationSelection.empty(); }
     int selectedAutomationPointCount() const { return (int) automationSelection.size(); }
     void clearAutomationPointSelection() { automationSelection.clear(); repaint(); }

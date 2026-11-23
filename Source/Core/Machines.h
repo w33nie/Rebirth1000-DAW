@@ -207,7 +207,11 @@ public:
     Track<DrumPattern> track;
 
     void prepare(double rate)      { engine.prepare(rate); flanger.prepare(rate); sendDelay.prepare(rate, 6.5); }
-    void update()                  { engine.setSettings(knobs.readAudio()); }
+    void update()
+    {
+        pending = knobs.readAudio();
+        applySettings(0);
+    }
     void render(float* left, float* right, int n)
     {
         render(left, right, n, EffectSettings{}, 6000.0);
@@ -250,8 +254,12 @@ public:
         const DrumPattern& p = track.advance(i);
         const bool accented = p.get(DrumPattern::accentRow, i);
 
+        unsigned hits = 0;
         for (int v = 0; v < voices; ++v)
-            if (p.get(v, i)) engine.trigger(v, accented);
+            if (p.get(v, i)) hits |= 1u << v;
+        if (hits != 0) applySettings(hits);
+        for (int v = 0; v < voices; ++v)
+            if (hits & (1u << v)) engine.trigger(v, accented);
     }
 
     // Played from the song: one instrument, accented at velocity 110 and up.
@@ -259,12 +267,32 @@ public:
 
     void hit(int voice, int velocity)
     {
-        if (voice >= 0 && voice < voices) engine.trigger(voice, velocity >= accentVelocity);
+        if (voice >= 0 && voice < voices)
+        {
+            applySettings(1u << voice);
+            engine.trigger(voice, velocity >= accentVelocity);
+        }
     }
 
     const Engine& view() const { return engine; }
 
 private:
+    // The engines accept one settings block for all circuits. Keep each circuit's
+    // strike parameters until its next hit, while passing live gains through.
+    Settings pending {}, latched {};
+    void applySettings(unsigned hits)
+    {
+        auto applied = pending;
+        for (int i = 0; i < knobs.size(); ++i)
+        {
+            const auto& control = knobs.control(i);
+            if (!control.triggerMask) continue;
+            if (control.triggerMask & hits) latched.*control.knob = pending.*control.knob;
+            applied.*control.knob = latched.*control.knob;
+        }
+        engine.setSettings(applied);
+    }
+
     Engine engine;
     Flanger flanger;
     StepDelay sendDelay;

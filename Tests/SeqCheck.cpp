@@ -1484,6 +1484,55 @@ void automation()
               "An empty step returns to the live fader value");
     }
 
+    auto checkDrumTail = [&](auto makeMachine, int voice, const char* id)
+    {
+        auto reference = makeMachine(), changed = makeMachine();
+        const int index = changed->knobs.indexOf(id);
+        for (auto* machine : {reference.get(), changed.get()})
+        {
+            machine->prepare(48000);
+            machine->knobs.set(index, 9.f);
+            machine->update();
+            machine->hit(voice, 127);
+        }
+        float left[256], right[256], other[256], otherRight[256];
+        auto renderPair = [&]
+        {
+            reference->render(left, right, 256);
+            changed->render(other, otherRight, 256);
+        };
+        renderPair();
+        changed->knobs.set(index, 1.f);
+        changed->update();
+        bool equal = true;
+        float peak = 0;
+        for (int block = 0; block < 12; ++block)
+        {
+            renderPair();
+            for (int n = 0; n < 256; ++n)
+            {
+                equal &= left[n] == other[n];
+                peak = std::max(peak, std::abs(left[n]));
+            }
+        }
+        reference->hit(voice, 127);
+        changed->hit(voice, 127);
+        bool different = false;
+        for (int block = 0; block < 8; ++block)
+        {
+            renderPair();
+            different |= !std::equal(left, left + 256, other);
+        }
+        check(equal && peak > 0.0001f && different, "Drum automation preserves the sounding tail and updates the next hit", id);
+    };
+    const auto tom909 = [] { return std::make_unique<Mz909>(controls909()); };
+    const auto tom808 = [] { return std::make_unique<Mz808>(controls808()); };
+    checkDrumTail(tom909, tr909::Voice::HT, "htTune");
+    checkDrumTail(tom909, tr909::Voice::HT, "htDecay");
+    checkDrumTail(tom909, tr909::Voice::SD, "sdSnappy");
+    checkDrumTail(tom808, tr808::Voice::HT, "htTuning");
+    checkDrumTail(tom808, tr808::Voice::BD, "bdDecay");
+
     // Exercise the public render path on both sides of each boundary, including Song clips.
     for (const bool songMode : {false, true})
     {

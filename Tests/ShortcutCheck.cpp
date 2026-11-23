@@ -39,6 +39,9 @@ int main()
     check(map.find(K(K::numberPadDivide), Arrange) == A::Cycle && map.find(K(K::numberPadDecimalPoint), Editor) == A::ToStart, "Cycle and start defaults preserved");
     check(map.find(K('A'), Arrange) == A::ToggleAutomation, "A toggles Arrange automation lanes by default");
     const int ctrl = juce::ModifierKeys::ctrlModifier;
+    check(map.find(K('D', ctrl, 0), Arrange) == A::Duplicate
+          && map.find(K('D', ctrl, 0), Editor) == A::Duplicate
+          && map.find(K('D', ctrl, 0), Rack) == A::None, "Duplicate shortcut is scoped to clips and notes");
     check(map.find(K('Z', ctrl, 0), Editor) == A::Undo && map.find(K('Y', ctrl, 0), Arrange) == A::Redo, "Undo/redo defaults preserved");
     check(map.find(K('C', ctrl, 0), Arrange) == A::Copy && map.find(K('V', ctrl, 0), Arrange) == A::Paste, "Copy/paste defaults preserved");
     check(map.find(K('C', ctrl, 0), Rack) == A::CopyPattern
@@ -316,6 +319,60 @@ int main()
         editor.mouseUp(event(158,51,2));
         check(test->song.song().tracks[Rack::M808].parts[0].notes.size() == 3 && test->song.undo(),
               "Select double-click deletes one note and is undoable");
+        editor.tick();
+        const auto time = juce::Time::getCurrentTime();
+        auto copyDragEvent = [&](float x, bool moved)
+        {
+            return juce::MouseEvent(juce::Desktop::getInstance().getMainMouseSource(), {x,51},
+                juce::ModifierKeys::leftButtonModifier | juce::ModifierKeys::ctrlModifier,
+                1.f, 0.f, 0.f, 0.f, 0.f, &editor, &editor, time, {158,51}, time, 1, moved);
+        };
+        editor.mouseDown(copyDragEvent(158, false));
+        editor.mouseDrag(copyDragEvent(158 + ticksPerStep, true));
+        editor.mouseUp(copyDragEvent(158 + ticksPerStep, true));
+        const auto& movedCopy = test->song.song().tracks[Rack::M808].parts[0].notes;
+        check(movedCopy.size() == 4 && std::count_if(movedCopy.begin(), movedCopy.end(), [&](const Note& n)
+            { return n.pitch == kick && n.velocity == 85; }) == 2
+            && std::any_of(movedCopy.begin(), movedCopy.end(), [&](const Note& n)
+            { return n.pitch == snare && n.velocity == 91; }), "Ctrl-drag replaces only same-pitch destination hits");
+        test->song.undo();
+        editor.tick();
+        editor.perform(A::SelectAll);
+        editor.perform(A::Duplicate);
+        editor.perform(A::Duplicate);
+        check(test->song.song().tracks[Rack::M808].parts[0].notes.size() == 12,
+              "Repeated Duplicate in Editor selects the new phrase");
+        check(test->song.undo() && test->song.song().tracks[Rack::M808].parts[0].notes.size() == 8
+              && test->song.redo(), "One Undo and Redo cover a complete duplicated phrase");
+
+        test->song.edit([&](debirth::Song& song)
+        {
+            Part source, destination;
+            source.start = 10;
+            source.length = 10;
+            source.sourceOffset = 3;
+            source.notes = {{4, 2, kick, 83}};
+            source.automation = {{"sdSnappy", {{4, 5.f}}, AutoLane::Interpolation::Step}};
+            destination.length = 50;
+            destination.notes = {{2, 2, kick, 70}, {25, 2, snare, 95}, {40, 2, kick, 80}};
+            song.tracks[Rack::M808].parts = { destination, source };
+            Part second = source;
+            second.start += 4;
+            second.length = 3;
+            song.tracks[Rack::M909].parts = { second };
+        });
+        arrange::PartLane clips(state);
+        state.selection = {{Rack::M808, 1}, {Rack::M909, 0}};
+        clips.duplicateSelection();
+        const auto& parts = test->song.song().tracks[Rack::M808].parts;
+        check(parts.size() == 4 && parts[0].length == 20 && parts[2].start == 20
+              && parts[2].sourceOffset == 3 && parts[2].automation == parts[1].automation
+              && parts[3].sourceOffset == 30 && parts[3].notes == parts[0].notes && parts[3].notes.size() == 3
+              && state.selection.count({Rack::M808, 2}) && state.selection.count({Rack::M909, 1})
+              && test->song.song().tracks[Rack::M909].parts[1].start == 24, "Duplicate splits destination while preserving source MIDI and automation");
+        clips.duplicateSelection();
+        check(state.selection.count({Rack::M808, 3}) && test->song.undo() && test->song.redo(),
+              "Repeated clip duplication follows the copied clip and is undoable");
     }
     auto processor = std::make_unique<DebirthProcessor>();
     processor->startAfresh(DebirthProcessor::Fresh::AcidDemo);
@@ -339,6 +396,18 @@ int main()
             lane.mouseDown(event);
             lane.mouseUp(event);
         };
+        const auto sendIndex = processor->rack.paramIndex(debirth::Rack::M909, "dlySD");
+        processor->rack.paramSet(debirth::Rack::M909, sendIndex, .6f);
+        click(45, 1);
+        auto image = lane.createComponentSnapshot(lane.getLocalBounds());
+        const auto red = juce::Colour(0xffe04444);
+        check(image.getPixelAt(10, 25) == red && image.getPixelAt(10, 38) != red
+              && image.getPixelAt(30, 38) == red && image.getPixelAt(30, 25) != red
+              && image.getPixelAt(50, 25) != red && image.getPixelAt(50, 38) != red
+              && pattern.automation[0].points.back().value == .6f
+              && lane.getMouseCursor() == juce::MouseCursor::NormalCursor,
+              "Rack fill is bipolar around the knob base and neutral is a stored event");
+        click(45, 2);
         click(5, 1); click(5, 2);
         check(pattern.automation[0].points.size() == 1 && pattern.automation[1].points[0].value == .6f,
               "Rack double-click clears just one step on the selected drum send");

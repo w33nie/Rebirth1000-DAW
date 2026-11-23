@@ -48,9 +48,9 @@ namespace
 
     // Where a part is now, after an edit has moved things about: the one at that start, of
     // that length and name.
-    int find(const std::vector<Part>& parts, const Part& p)
+    int find(const std::vector<Part>& parts, const Part& p, int first = 0)
     {
-        for (int i = 0; i < (int) parts.size(); ++i)
+        for (int i = first; i < (int) parts.size(); ++i)
             if (parts[(size_t) i].start == p.start && parts[(size_t) i].length == p.length
                 && parts[(size_t) i].sourceOffset == p.sourceOffset
                 && parts[(size_t) i].name == p.name && parts[(size_t) i].muted == p.muted
@@ -1344,33 +1344,49 @@ void PartLane::paste()
     state.repaintAll();
 }
 
-void PartLane::repeatSelection(int times)
+void PartLane::repeatSelection(int times, bool overwrite)
 {
-    if (state.selection.empty() || times < 1) return;
-
-    // the picked parts, as a block, copied on after themselves
     const auto& song = state.song();
-    int from = std::numeric_limits<int>::max(), to = 0;
-    for (const auto& r : state.selection)
-        if (valid(song, r)) { from = juce::jmin(from, partOf(song, r).start); to = juce::jmax(to, partOf(song, r).end()); }
-    if (to <= from) return;
-
-    const auto picked = state.selection;
-    const int span = to - from;
-    state.doc().edit([picked, span, times] (Song& s)
+    std::vector<std::pair<int, Part>> originals;
+    int first = std::numeric_limits<int>::max(), last = 0;
+    for (auto ref : state.selection)
     {
-        std::vector<std::pair<int, Part>> going;
-        for (const auto& r : picked)
-            if (valid(s, r))
-                for (int k = 1; k <= times; ++k)
-                {
-                    Part p = partOf(s, r);
-                    p.start += span * k;
-                    going.emplace_back(r.first, p);
-                }
-        for (auto& [t, p] : going) place(s.tracks[(size_t) t].parts, p);
-    });
+        if (!valid(song, ref)) continue;
+        const auto& part = partOf(song, ref);
+        originals.emplace_back(ref.first, part);
+        first = std::min(first, part.start);
+        last = std::max(last, part.end());
+    }
+    if (originals.empty() || last <= first || times < 1) return;
+    std::vector<std::pair<int, Part>> copies;
+    for (int k = 1; k <= times; ++k)
+        for (const auto& original : originals)
+        {
+            copies.push_back(original);
+            copies.back().second.start += k * (last - first);
+        }
+
     state.selection.clear();
+    automationSelection.clear();
+    state.doc().edit([&](Song& dest)
+    {
+        // Clear only occupied destination intervals, before inserting any copies.
+        if (overwrite)
+            for (const auto& [row, part] : copies)
+                clearRange(dest.tracks[(size_t) row], part.start, part.end(), true);
+        for (const auto& [row, part] : copies)
+            place(dest.tracks[(size_t) row].parts, part);
+    });
+    if (overwrite)
+    {
+        for (const auto& [row, part] : copies)
+        {
+            const auto& parts = state.song().tracks[(size_t) row].parts;
+            int i = find(parts, part);
+            while (i >= 0 && !state.selection.emplace(row, i).second)
+                i = find(parts, part, i + 1);
+        }
+    }
     state.repaintAll();
 }
 

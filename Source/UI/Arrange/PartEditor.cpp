@@ -346,6 +346,39 @@ void PartEditor::commit()
     state.repaintAll();
 }
 
+void PartEditor::duplicateNotes(const std::vector<Note>& source, const std::set<int>& selected,
+                                int tickDelta, int pitchDelta)
+{
+    notes = source;
+    picked = selected;
+    if (tickDelta == 0 && pitchDelta == 0) return;
+    const auto overlaps = [](const Note& a, const Note& b)
+    {
+        return a.pitch == b.pitch && a.tick < b.tick + b.length && b.tick < a.tick + a.length;
+    };
+    std::vector<Note> copies;
+    for (int i : selected)
+    {
+        Note copy = source[(size_t) i];
+        copy.tick += tickDelta;
+        copy.pitch += pitchDelta;
+        if (copy.tick < 0 || copy.tick > partLength - copy.length || !pitchVisible(copy.pitch)) return;
+        for (int original : selected)
+            if (overlaps(copy, source[(size_t) original])) return;
+        copies.push_back(copy);
+    }
+    notes.erase(std::remove_if(notes.begin(), notes.end(), [&](const Note& existing)
+    {
+        return std::any_of(copies.begin(), copies.end(), [&](const Note& n) { return overlaps(n, existing); });
+    }), notes.end());
+    picked.clear();
+    for (const auto& copy : copies)
+    {
+        picked.insert((int) notes.size());
+        notes.push_back(copy);
+    }
+}
+
 void PartEditor::quantize()
 {
     const bool all = picked.empty();
@@ -444,6 +477,23 @@ bool PartEditor::perform(shortcuts::Action action)
     {
         case A::CloseEditor: if (onClose) onClose(); return true;
         case A::Delete: deleteSelected(); return true;
+        case A::Duplicate:
+        {
+            if (picked.empty() || drag != Drag::None) return true;
+            int first = partLength, end = 0;
+            for (int i : picked)
+            {
+                const auto& n = notes[(size_t) i];
+                first = std::min(first, n.tick);
+                end = std::max(end, n.tick + n.length);
+            }
+            const auto original = notes;
+            const auto selected = picked;
+            duplicateNotes(original, selected, end - first, 0);
+            if (notes != original) commit();
+            else repaint();
+            return true;
+        }
         case A::Quantize: quantize(); return true;
         case A::SelectAll:
             picked.clear();
@@ -806,7 +856,12 @@ void PartEditor::mouseDown(const juce::MouseEvent& e)
         if (e.mods.isShiftDown()) { if (! picked.erase(i)) picked.insert(i); repaint(); return; }
         if (picked.count(i) == 0) picked = { i };
         dragNote = i;
-        drag = onRightEdge(e.position, i) ? Drag::Resize : Drag::Move;
+        if (e.mods.isCtrlDown())
+        {
+            copySelection = picked;
+            drag = Drag::Copy;
+        }
+        else drag = onRightEdge(e.position, i) ? Drag::Resize : Drag::Move;
     }
     else
     {
@@ -838,6 +893,7 @@ void PartEditor::mouseDrag(const juce::MouseEvent& e)
             break;
         }
 
+        case Drag::Copy:
         case Drag::Move:
         {
             if (dragNote < 0) break;
@@ -845,6 +901,12 @@ void PartEditor::mouseDrag(const juce::MouseEvent& e)
             const int dt = snap(anchor.tick + (e.position.x - downAt.x) / pxPerTick) - anchor.tick;
             const int dr = (int) std::floor((e.position.y - (float) grid().getY() + (float) scrollY) / (float) rowHeight())
                          - (int) std::floor((downAt.y - (float) grid().getY() + (float) scrollY) / (float) rowHeight());
+            if (drag == Drag::Copy)
+            {
+                const int row = std::clamp(rowOfPitch(anchor.pitch) + dr, 0, rows() - 1);
+                duplicateNotes(before, copySelection, dt, pitchOfRow(row) - anchor.pitch);
+                break;
+            }
             for (int i : picked)
             {
                 Note n = before[(size_t) i];
@@ -897,6 +959,7 @@ void PartEditor::mouseDrag(const juce::MouseEvent& e)
 
 void PartEditor::mouseUp(const juce::MouseEvent& e)
 {
+    if (drag == Drag::Copy && e.mouseWasDraggedSinceMouseDown()) mouseDrag(e);
     if (drag == Drag::Erase && e.position != lastErase) mouseDrag(e);
     if (drag == Drag::Box)
     {

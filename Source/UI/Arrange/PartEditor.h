@@ -51,7 +51,7 @@ public:
     void mouseWheelMove(const juce::MouseEvent&, const juce::MouseWheelDetails&) override;
 
 private:
-    enum class Drag { None, Move, Resize, Erase, Paint, Box, Velocity };
+    enum class Drag { None, Move, Copy, Resize, Erase, Paint, Box, Velocity };
 
     // the rows: a semitone each in KEY EDIT, top note first; an instrument each in DRUM EDIT
     int rows() const;
@@ -81,6 +81,8 @@ private:
 
     void load();                                   // the part's notes, from the song
     void commit();                                 // and back, as one undo
+    void duplicateNotes(const std::vector<debirth::Note>& source, const std::set<int>& selected,
+                        int tickDelta, int pitchDelta);
     void quantize();
     void deleteSelected();
     void chooseTool(int requested);
@@ -108,6 +110,7 @@ private:
     Drag drag = Drag::None;
     juce::Point<float> downAt, lastErase;
     float lastX = 0.0f;                            // the velocity lane: where the last drag was
+    std::set<int> copySelection;
     int dragNote = -1;
     int paintPitch = -1, paintLastTick = -1, paintLength = 1, paintVelocity = 100;
     std::vector<debirth::Note> before;             // the notes as the drag found them

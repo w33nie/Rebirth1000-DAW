@@ -406,17 +406,18 @@ void resizePartLeft(Part& p, int start)
     p.sourceOffset += delta;
 }
 
-void clearRange(SongTrack& track, int from, int to)
+void clearRange(SongTrack& track, int from, int to, bool preserveSource)
 {
     if (to <= from) return;
 
     // the piece of a part from one tick to another of it, its notes moved to match
-    auto piece = [] (const Part& p, int a, int b)
+    auto piece = [preserveSource] (const Part& p, int a, int b)
     {
         Part out = p;
         out.start = p.start + a;
         out.length = b - a;
         out.sourceOffset = p.sourceOffset + a;
+        if (preserveSource) return out;
         out.notes.clear();
         const int sourceEnd = out.sourceOffset + out.length;
         for (auto note : p.notes)
@@ -435,6 +436,9 @@ void clearRange(SongTrack& track, int from, int to)
         if (p.start < from) kept.push_back(piece(p, 0, from - p.start));
         if (p.end() > to)   kept.push_back(piece(p, to - p.start, p.length));
     }
+    // A right fragment can follow a later-starting clip that overlapped its source.
+    if (preserveSource)
+        std::stable_sort(kept.begin(), kept.end(), [](const Part& a, const Part& b) { return a.start < b.start; });
     track.parts = std::move(kept);
 }
 
@@ -488,7 +492,7 @@ Playback compile(const Song& song, const Rack* rack)
 
                 SongEvent e {};
                 e.tick = part.start + n.tick - part.sourceOffset;
-                e.endTick = e.tick + std::max(1, n.length);
+                e.endTick = std::min(part.end(), e.tick + std::max(1, n.length));
                 e.machine = (int16_t) t.machine;
                 e.key = (int16_t) key;
                 e.velocity = (uint8_t) std::clamp(n.velocity, 1, 127);
@@ -559,10 +563,16 @@ Playback compile(const Song& song, const Rack* rack)
                             continue;
                         }
                         std::vector<AutoPoint> points;
-                        for (const auto& p : lane.points)
-                            if (p.tick >= part.sourceOffset && p.tick < part.sourceOffset + part.length)
-                                points.push_back({ part.start + p.tick - part.sourceOffset, p.value });
-                        if (points.empty()) continue;
+                        // Keep the neighbours defining the curve at either trim edge.
+                        // The compiled lane only applies during the fragment's visible range.
+                        auto first = std::lower_bound(lane.points.begin(), lane.points.end(), part.sourceOffset,
+                            [](const AutoPoint& p, int tick) { return p.tick < tick; });
+                        if (first != lane.points.begin()) --first;
+                        auto last = std::lower_bound(first, lane.points.end(), part.sourceOffset + part.length,
+                            [](const AutoPoint& p, int tick) { return p.tick < tick; });
+                        if (last != lane.points.end()) ++last;
+                        for (auto it = first; it != last; ++it)
+                            points.push_back({ part.start + it->tick - part.sourceOffset, it->value });
                         const bool stepped = rack->paramStepped(t.machine, i)
                             || lane.interpolation == AutoLane::Interpolation::Step;
                         out.automation.push_back({ t.machine, i, stepped, std::move(points), part.start, part.end() });

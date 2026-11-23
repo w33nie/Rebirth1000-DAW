@@ -31,7 +31,7 @@ private:
     juce::Rectangle<float> selectorBounds() const;
     juce::Rectangle<float> graphBounds() const;
     void showParameterMenu();
-    void showClearMenu(int step);
+    void showClearMenu(int step, juce::Point<int> screen);
     void clearStep(int step);
     std::vector<int> availableParameters() const;
     int selectedIndex() const;
@@ -57,5 +57,6 @@ private:
     int insertedPattern = -1, insertedStep = -1;
     std::string insertedParameter;
     int shownPattern = -1;
+    float shownBase = 0;
     int shownPosition = -2;
 };

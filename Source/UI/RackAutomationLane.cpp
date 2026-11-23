@@ -27,7 +27,7 @@ std::unique_ptr<juce::Drawable> dot(bool present, bool selected)
 RackAutomationLane::RackAutomationLane(Rack& r, TrackBase& t, int o, bool selectorBelow, int labels)
     : rack(r), track(t), owner(o), below(selectorBelow), labelWidth(labels)
 {
-    setMouseCursor(juce::MouseCursor::CrosshairCursor);
+    setMouseCursor(juce::MouseCursor::NormalCursor);
     setTooltip("Pattern automation: paint step values; right-click to clear automation.");
     if (rack.paramCount(owner) > 0) parameter = rack.paramId(owner, 0);
 }
@@ -125,10 +125,13 @@ void RackAutomationLane::refresh()
     if (selectedIndex() < 0 && rack.paramCount(owner) > 0) parameter = rack.paramId(owner, 0);
     const int selected = std::clamp(track.selected.load(), 0, patternsPerTrack - 1);
     const int position = track.position.load();
-    if (selected != shownPattern || position != shownPosition)
+    const int index = selectedIndex();
+    const float base = index >= 0 ? rack.paramGet(owner, index) : 0;
+    if (selected != shownPattern || position != shownPosition || base != shownBase)
     {
         shownPattern = selected;
         shownPosition = position;
+        shownBase = base;
         repaint();
         if (auto* top = getTopLevelComponent()) top->repaint();
     }
@@ -171,7 +174,7 @@ void RackAutomationLane::clearStep(int step)
     publish();
 }
 
-void RackAutomationLane::showClearMenu(int step)
+void RackAutomationLane::showClearMenu(int step, juce::Point<int> screen)
 {
     juce::PopupMenu menu;
     menu.addItem(3, "Clear Step", lane() && std::any_of(lane()->points.begin(), lane()->points.end(),
@@ -180,7 +183,7 @@ void RackAutomationLane::showClearMenu(int step)
     menu.addItem(2, "Clear All Automation", ! pattern().automation.empty());
     juce::Component::SafePointer<RackAutomationLane> safe(this);
     menu.setLookAndFeel(&getLookAndFeel());
-    menu.showMenuAsync(juce::PopupMenu::Options().withTargetComponent(this), [safe, step, target = track.selected.load(), param = parameter] (int id)
+    menu.showMenuAsync(juce::PopupMenu::Options().withTargetScreenArea({screen.x, screen.y, 1, 1}), [safe, step, target = track.selected.load(), param = parameter] (int id)
     {
         if (safe == nullptr || safe->track.selected.load() != target || safe->parameter != param) return;
         if (id == 3) safe->clearStep(step);
@@ -194,7 +197,9 @@ float RackAutomationLane::valueAt(float y) const
     const auto b = graphBounds().reduced(0.0f, 5.0f);
     const int index = selectedIndex();
     const float lo = rack.paramLo(owner, index), hi = rack.paramHi(owner, index);
-    float value = lo + (1.0f - juce::jlimit(0.0f, 1.0f, (y - b.getY()) / b.getHeight())) * (hi - lo);
+    const float base = rack.paramGet(owner, index);
+    const float offset = std::clamp((b.getCentreY() - y) / (0.5f * b.getHeight()), -1.0f, 1.0f);
+    float value = base + offset * (offset > 0 ? hi - base : base - lo);
     if (rack.paramStepped(owner, index)) value = std::round(value);
     return std::clamp(value, lo, hi);
 }
@@ -224,7 +229,7 @@ void RackAutomationLane::mouseDown(const juce::MouseEvent& e)
     if (! graphBounds().contains(e.position) || selectedIndex() < 0) return;
     if (e.position.x >= graphBounds().getX() + graphBounds().getWidth() * pattern().len() / stepsPerPattern) return;
     const int step = stepAt(e.position.x);
-    if (e.mods.isPopupMenu()) { showClearMenu(step); return; }
+    if (e.mods.isPopupMenu()) { showClearMenu(step, e.getScreenPosition()); return; }
     if (e.getNumberOfClicks() == 2)
     {
         // A first click on an empty cell painted a point. Cancel that click without
@@ -255,7 +260,7 @@ void RackAutomationLane::mouseDown(const juce::MouseEvent& e)
     gesturePattern = std::clamp(track.selected.load(), 0, patternsPerTrack - 1);
     beforeGesture = pattern().automation;
     lastPaintedStep = stepAt(e.position.x);
-    float value = (rack.paramLo(owner, selectedIndex()) + rack.paramHi(owner, selectedIndex())) * 0.5f;
+    float value = rack.paramGet(owner, selectedIndex());
     if (rack.paramStepped(owner, selectedIndex())) value = std::round(value);
     if (const auto* l = lane())
         for (const auto& p : l->points) if (p.tick == lastPaintedStep * ticksPerStep) value = p.value;
@@ -342,6 +347,8 @@ void RackAutomationLane::paint(juce::Graphics& g)
         g.fillRect(x, graph.getY(), graph.getWidth() / stepsPerPattern, graph.getHeight());
     }
 
+    g.setColour(grid);
+    g.drawHorizontalLine(juce::roundToInt(graph.getCentreY()), graph.getX(), graph.getRight());
     const auto* l = lane();
     if (l == nullptr || l->points.empty() || index < 0) return;
     const auto b = graph.reduced(0.0f, 5.0f);
@@ -352,8 +359,12 @@ void RackAutomationLane::paint(juce::Graphics& g)
         if (step < 0 || step >= length || p.tick != step * ticksPerStep) continue;
         const float x0 = graph.getX() + graph.getWidth() * step / (float) stepsPerPattern;
         const float x1 = graph.getX() + graph.getWidth() * (step + 1) / (float) stepsPerPattern;
-        const float y = b.getBottom() - b.getHeight() * (p.value - lo) / std::max(1.0e-6f, hi - lo);
+        const float base = rack.paramGet(owner, index);
+        const float delta = std::clamp(p.value, lo, hi) - base;
+        if (delta == 0) continue;
+        const float mid = b.getCentreY();
+        const float y = mid - 0.5f * b.getHeight() * delta / (delta > 0 ? hi - base : base - lo);
         g.setColour(curve);
-        g.fillRoundedRectangle(x0 + 3.0f, y - 2.0f, juce::jmax(1.0f, x1 - x0 - 6.0f), 4.0f, 1.5f);
+        g.fillRect(x0 + 1, std::min(y, mid), x1 - x0 - 2, std::abs(y - mid));
     }
 }

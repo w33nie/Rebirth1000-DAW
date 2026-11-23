@@ -285,7 +285,7 @@ private:
     bool songTargetActive[channels] {};
     double stepStart[channels] {}, stepDuration[channels] {}, eventPosition = 0, eventDuration = 1;
     int previousChunk = 0;
-    int snappy909 = -1;
+    bool triggerLocal[channels][maxParams] {};
     void applyPatternAutomation(); // the current Rack pattern's relative automation
     void renderBlock(float* left, float* right, int n);
     void renderMachines(int from, int to);   // MIDI in on its samples between

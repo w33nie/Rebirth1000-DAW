@@ -32,6 +32,7 @@ std::vector<Binding> Map::defaults()
         { Action::Cycle, "cycle", "Song: Toggle cycle", Song, { key(K::numberPadDivide) } },
         { Action::Undo, "undo", "Edit: Undo", Everywhere, { key('Z', ctrl) } },
         { Action::Redo, "redo", "Edit: Redo", Everywhere, { key('Y', ctrl) } },
+        { Action::Duplicate, "duplicate", "Edit: Duplicate selected clips / notes", Song, { key('D', ctrl) } },
         { Action::Copy, "copy", "Arrange: Copy parts", Arrange, { key('C', ctrl) } },
         { Action::Paste, "paste", "Arrange: Paste parts", Arrange, { key('V', ctrl) } },
         { Action::CopyPattern, "copyPattern", "Rack: Copy selected pattern", Rack, { key('C', ctrl) } },
@@ -179,6 +180,16 @@ bool Map::load()
                 binding.keys.erase(std::remove(binding.keys.begin(), binding.keys.end(),
                                                keyCombination({ juce::KeyPress::numberPad0, 0, 0 })),
                                    binding.keys.end());
+    }
+    // Older maps may already assign Ctrl+D to a different song command.
+    if (std::find(seen.begin(), seen.end(), "duplicate") == seen.end())
+    {
+        auto& duplicate = *std::find_if(candidate.begin(), candidate.end(),
+            [](const Binding& b) { return b.action == Action::Duplicate; });
+        for (const auto& binding : candidate)
+            if (binding.action != Action::Duplicate && (binding.contexts & duplicate.contexts))
+                for (const auto& key : binding.keys)
+                    duplicate.keys.erase(std::remove(duplicate.keys.begin(), duplicate.keys.end(), key), duplicate.keys.end());
     }
     for (size_t i = 0; i < candidate.size(); ++i)
         for (size_t j = i + 1; j < candidate.size(); ++j)

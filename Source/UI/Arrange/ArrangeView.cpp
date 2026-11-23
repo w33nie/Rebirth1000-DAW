@@ -306,6 +306,7 @@ bool ArrangeView::perform(shortcuts::Action action)
     if (editor != nullptr) return editor->perform(action);
     switch (action)
     {
+        case A::Duplicate: lane.duplicateSelection(); return true;
         case A::Copy: lane.copySelection(); return true;
         case A::Paste: lane.paste(); return true;
         case A::Delete:
