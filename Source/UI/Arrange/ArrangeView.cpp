@@ -347,11 +347,7 @@ bool ArrangeView::perform(shortcuts::Action action)
             update(); return true;
         case A::MuteTrack:
             if (selectedMachine() < 0) return false;
-            state.doc().edit([row = state.track, action] (Song& song)
-            {
-                auto& track = song.tracks[(size_t) row];
-                track.mute = ! track.mute;
-            });
+            state.processor.setTrackMuted(selectedMachine(), !state.processor.trackMuted(selectedMachine()));
             update(); return true;
         default: break;
     }

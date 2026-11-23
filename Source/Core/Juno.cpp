@@ -183,7 +183,7 @@ void Mz106::update()
         }
     }
 
-    knobsNow = knobs.read();
+    knobsNow = knobs.readAudio();
     apply();
 }
 

@@ -1431,7 +1431,8 @@ void automation()
           "a published Rack lane interpolates within its pattern without touching MIDI data");
     pattern.automation[0].interpolation = AutoLane::Interpolation::Step;
     pattern.publishLane(0, "cutoff", false);
-    check(pattern.automatedValue(0, ticksPerBar / 2, rackValue) && rackValue == 0.0f,
+    check(!pattern.automatedValue(0, ticksPerBar / 2, rackValue)
+          && pattern.automatedValue(0, ticksPerStep - 1, rackValue) && rackValue == 0.0f,
           "Rack automation can hold a full-step value instead of gliding");
 
     Track<BassPattern> automationTrack;
@@ -1475,8 +1476,50 @@ void automation()
         patternRack.mode = Mode::Pattern;
         patternRack.playing = true;
         play(patternRack, 2, 500, [] (int, auto&, auto&) {});
-        check(std::abs(patternRack.channel[Rack::M808].level.load() - 0.42f) < 1.0e-6f,
+        check(std::abs(patternRack.effectiveValue(Rack::M808, patternLevel) - 0.42f) < 1.0e-6f
+              && patternRack.paramGet(Rack::M808, patternLevel) != 0.42f,
               "Pattern playback applies the currently playing pattern's Rack automation");
+        play(patternRack, 14, 500, [] (int, auto&, auto&) {});
+        check(patternRack.effectiveValue(Rack::M808, patternLevel) == patternRack.paramGet(Rack::M808, patternLevel),
+              "An empty step returns to the live fader value");
+    }
+
+    // Exercise the public render path on both sides of each boundary, including Song clips.
+    for (const bool songMode : {false, true})
+    {
+        Rack rack;
+        rack.prepare(48000, songMode ? 127 : 511);
+        rack.tempo = 120;
+        const int owner = Rack::M909, index = rack.paramIndex(owner, "sdSnappy");
+        rack.paramSet(owner, index, 5.f);
+        auto& p = rack.mz909.track.patterns[0];
+        p.automation = {{"sdSnappy", {{0,9.f},{3*ticksPerStep,2.f}}, AutoLane::Interpolation::Step}};
+        rack.publishPatternAutomation(owner, 0);
+        rack.mode = songMode ? Mode::Song : Mode::Pattern;
+        if (songMode)
+        {
+            Song arrangement = defaultSong();
+            arrangement.tracks[owner].parts = {partFromPattern(rack, owner, 0, 1)};
+            publish(rack,arrangement);
+        }
+        rack.playing = true;
+        float l[511], rbuf[511];
+        int samples = 0;
+        bool matched = true;
+        const float expected[] = {9,5,5,2,5};
+        for (int step = 0; step < 5; ++step)
+        {
+            const int until = step * 6000 + 1;
+            while (samples < until)
+            {
+                int n = std::min(until - samples, songMode ? 127 : 511);
+                rack.render(l,rbuf,n);
+                samples += n;
+            }
+            matched &= rack.effectiveValue(owner,index) == expected[step] && rack.paramGet(owner,index) == 5.f;
+        }
+        check(matched, songMode ? "Recorded Rack steps release SNAPPY in Song playback at the note boundary"
+                                : "Rack SNAPPY follows 90/base/base/20/base with the knob fixed at 50 percent");
     }
 
     // the song: the 808's fader up over the first bar, the REVERB's decay stepping to 0.9 at the second

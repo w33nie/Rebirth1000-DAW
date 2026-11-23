@@ -81,10 +81,49 @@ bool DebirthProcessor::trackSoloed(int machine) const
     return false;
 }
 
+bool DebirthProcessor::recordEligible(int owner) const
+{
+    if (owner == Rack::FX) return true;
+    if (!rack.channel[owner].inRack || rack.channel[owner].mute) return false;
+    for (const auto& channel : rack.channel)
+        if (channel.inRack && channel.solo) return rack.channel[owner].solo.load();
+    return true;
+}
+
+void DebirthProcessor::markRecordingEligibility(int tick)
+{
+    for (int m = 0; m < Rack::channels; ++m)
+        take.setEligible(m, tick, recordEligible(m));
+    for (auto& tweak : tweaks)
+        if (tweak.open && !recordEligible(tweak.owner)) tweak.open = false;
+}
+
+void DebirthProcessor::editMixer(const std::function<void(Song&)>& change)
+{
+    if (!taking()) { song.edit(change); return; }
+    drainTake();
+    if (!taking()) { song.edit(change); return; }
+    const int at = std::max(take.start(), (int)std::ceil(takeTick()));
+    if (takeShown) song.adjust(change);
+    else song.edit(change);
+    for (auto& old : beforeTake.tracks)
+        for (const auto& current : song.song().tracks)
+            if (current.machine == old.machine)
+            {
+                old.mute = current.mute;
+                old.solo = current.solo;
+                break;
+            }
+    markRecordingEligibility(at);
+    takeShown = true;
+    takeVersion = song.version();
+    tweaksChanged = true;
+}
+
 void DebirthProcessor::setTrackMuted(int machine, bool muted)
 {
     if (machine < 0 || machine >= Rack::channels || trackMuted(machine) == muted) return;
-    song.edit([machine, muted] (Song& s)
+    editMixer([machine, muted] (Song& s)
     {
         for (auto& track : s.tracks) if (track.machine == machine) track.mute = muted;
     });
@@ -93,7 +132,7 @@ void DebirthProcessor::setTrackMuted(int machine, bool muted)
 void DebirthProcessor::setTrackSoloed(int machine, bool soloed)
 {
     if (machine < 0 || machine >= Rack::channels || trackSoloed(machine) == soloed) return;
-    song.edit([machine, soloed] (Song& s)
+    editMixer([machine, soloed] (Song& s)
     {
         for (auto& track : s.tracks) if (track.machine == machine) track.solo = soloed;
     });
@@ -103,7 +142,7 @@ void DebirthProcessor::toggleTrackSolo(int machine, bool additive)
 {
     if (machine < 0 || machine >= Rack::channels) return;
     const bool wasSolo = trackSoloed(machine);
-    song.edit([=](Song& s)
+    editMixer([=](Song& s)
     {
         bool otherSolo = false;
         for (const auto& t : s.tracks)
@@ -248,6 +287,7 @@ void DebirthProcessor::play()
         tweaksChanged = false;
         modeAfterTake = rack.mode.load();
         rack.mode = Mode::Pattern;
+        markRecordingEligibility(take.start());
         rack.recording = true;
     }
     rack.playing = true;
@@ -375,7 +415,7 @@ void DebirthProcessor::controlMoved(const void* table, int index, float value)
     int owner = 0, param = 0;
     if (! controlOf(table, index, owner, param)) return;
     const double at = takeTick();
-    if (at < 0.0) return;
+    if (at < 0.0 || !recordEligible(owner)) return;
     const int tick = (int) at;
 
     // on with the run this control is in, if a hand is on it; or a run of its own, a moment long
@@ -401,7 +441,7 @@ void DebirthProcessor::controlHeld(const void* table, int index, bool held)
     rack.held[owner][param] = held;
 
     const double at = takeTick();
-    if (at < 0.0) return;
+    if (at < 0.0 || !recordEligible(owner)) return;
     const int tick = (int) at;
     const float value = rack.paramGet(owner, param);
 
@@ -491,6 +531,7 @@ void DebirthProcessor::rec()
     tweaksChanged = false;
     overdubEnding = false;
     recordReady = false;
+    markRecordingEligibility(0);
     rack.recording = true;
 }
 
@@ -825,6 +866,7 @@ namespace
             if (lane.points.empty()) continue;
             juce::ValueTree a("Automation");
             a.setProperty("param", juce::String(lane.param), nullptr);
+            if (lane.rackSteps) a.setProperty("rackSteps", true, nullptr);
             if (lane.interpolation != AutoLane::Interpolation::Automatic)
                 a.setProperty("interpolation", lane.interpolation == AutoLane::Interpolation::Step ? "step" : "linear", nullptr);
             juce::StringArray points;
@@ -843,6 +885,7 @@ namespace
             AutoLane lane;
             lane.param = a.getProperty("param").toString().toStdString();
             const auto interpolation = a.getProperty("interpolation").toString();
+            lane.rackSteps = (bool)a.getProperty("rackSteps", false);
             if (interpolation == "step") lane.interpolation = AutoLane::Interpolation::Step;
             else if (interpolation == "linear") lane.interpolation = AutoLane::Interpolation::Linear;
             for (const auto& token : juce::StringArray::fromTokens(a.getProperty("points").toString(), " ", ""))
@@ -1130,6 +1173,7 @@ void DebirthProcessor::startAfresh(Fresh fresh)
 
     for (int m = 0; m < Rack::channels; ++m)
     {
+        rack.clearFlangerRoutes(m);
         auto& t = rack.track(m);
         for (int i = 0; i < patternsPerTrack; ++i) t.clear(i);
         t.selected = 0;

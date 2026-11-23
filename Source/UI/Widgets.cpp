@@ -290,6 +290,7 @@ void Knob::mouseDown(const juce::MouseEvent& e)
     juce::PopupMenu menu;
     menu.addItem(1, "Clear Automation", hasAutomation && hasAutomation());
     juce::Component::SafePointer<Knob> safe(this);
+    menu.setLookAndFeel(&getLookAndFeel());
     menu.showMenuAsync(juce::PopupMenu::Options().withTargetComponent(this), [safe] (int result)
     {
         if (safe != nullptr && result == 1 && safe->onAutomation) safe->onAutomation(true);

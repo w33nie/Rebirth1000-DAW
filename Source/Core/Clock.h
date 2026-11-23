@@ -4,6 +4,7 @@
 #pragma once
 
 #include <cmath>
+#include <algorithm>
 #include <cstdint>
 
 namespace debirth
@@ -61,6 +62,22 @@ public:
 
     // the next straight step to begin
     int64_t nextStep() const { return lanes[0].next; }
+
+    int untilNextStep(int limit) const
+    {
+        for (int lane = 0; lane < 2; ++lane)
+        {
+            auto step = lanes[lane].next;
+            auto samplesTo = [&](int64_t s)
+            {
+                return (int) std::ceil((s + delay(lane, s) - phase) * samplesPerStep() - 1.e-6);
+            };
+            int distance = samplesTo(step);
+            if (distance <= 0) distance = samplesTo(step + 1);
+            if (distance > 0) limit = std::min(limit, distance);
+        }
+        return limit;
+    }
 
     void stop()            { running = false; }
     bool isRunning() const { return running; }

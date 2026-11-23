@@ -8,11 +8,17 @@ juce::Font fonts::digits(float size)
     return juce::FontOptions(juce::Font::getDefaultMonospacedFontName(), size, juce::Font::bold);
 }
 
+void Look::setMenuColours(juce::LookAndFeel& look)
+{
+    look.setColour(juce::PopupMenu::backgroundColourId, colours::menuBackground);
+    look.setColour(juce::PopupMenu::textColourId, colours::menuText);
+    look.setColour(juce::PopupMenu::highlightedBackgroundColourId, colours::menuHover);
+    look.setColour(juce::PopupMenu::highlightedTextColourId, colours::menuText);
+}
+
 Look::Look()
 {
-    setColour(juce::PopupMenu::backgroundColourId, colours::rail);
-    setColour(juce::PopupMenu::textColourId, colours::light);
-    setColour(juce::PopupMenu::highlightedBackgroundColourId, colours::stepRed);
+    setMenuColours(*this);
     setColour(juce::BubbleComponent::backgroundColourId, colours::rail);
     setColour(juce::BubbleComponent::outlineColourId, colours::screw);
     setColour(juce::TooltipWindow::textColourId, colours::light);

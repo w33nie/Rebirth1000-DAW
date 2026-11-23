@@ -2,6 +2,7 @@
 // Free software under the GNU AGPL v3; see LICENSE.
 
 #include "Processor.h"
+#include "UI/Look.h"
 
 #include <juce_audio_plugin_client/Standalone/juce_StandaloneFilterWindow.h>
 
@@ -103,11 +104,20 @@ namespace
         {
             const bool firstRun = properties.getUserSettings()->getXmlValue("audioSetup") == nullptr;
 
+            Look::setMenuColours(juce::LookAndFeel::getDefaultLookAndFeel());
+            auto scheme = windowLook.getCurrentColourScheme();
+            scheme.setUIColour(juce::LookAndFeel_V4::ColourScheme::widgetBackground, colours::menuBackground);
+            scheme.setUIColour(juce::LookAndFeel_V4::ColourScheme::defaultText, colours::menuText);
+            windowLook.setColourScheme(scheme);
+            windowLook.setColour(juce::TextButton::buttonColourId, colours::menuBackground);
+            windowLook.setColour(juce::TextButton::textColourOffId, colours::menuText);
             window = std::make_unique<Window>(getApplicationName(),
-                juce::LookAndFeel::getDefaultLookAndFeel().findColour(juce::ResizableWindow::backgroundColourId),
+                colours::menuBackground,
                 std::make_unique<juce::StandalonePluginHolder>(properties.getUserSettings(), false, preferredDefaultDevice(),
                                                                nullptr, juce::Array<juce::StandalonePluginHolder::PluginInOuts>(),
                                                                false));
+            window->setLookAndFeel(&windowLook);
+            window->setColour(juce::DocumentWindow::textColourId, colours::menuText);
             if (firstRun) shortenBuffer(window->pluginHolder->deviceManager);
             window->setVisible(true);
         }
@@ -178,6 +188,7 @@ namespace
 
     private:
         juce::ApplicationProperties properties;
+        Look windowLook;
         std::unique_ptr<Window> window;
     };
 }

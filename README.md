@@ -296,6 +296,7 @@ Double-click a part to edit it:
 - **DRUM EDIT**, for the Mz808 and Mz909: the instruments down the side. The brush paints
   hits on the grid; start with Alt held to paint accented hits, or use Eraser to remove them.
 - **Both editors:**
+  - drag Eraser across notes or hits to erase a whole stroke in one Undo. Double-click an existing note with Arrow or Brush to erase just that note.
   - brush and Eraser are toggles; click the active tool again to return to Arrow behavior.
     Arrange and Editor remember their tool choices independently while the app is open;
   - with the brush active, click for one note or drag horizontally to paint notes at every
@@ -452,6 +453,16 @@ of the song, stay as they were. STOP ends an overdub too, and one **Ctrl+Z** tak
 of it back.
 
 ### Automation
+
+In Rack playback a drawn step temporarily takes control of its parameter. At an empty step
+the sound returns to the current knob setting. An explicit linear ramp spans its two
+points. A knob held by hand takes priority. When a Rack pattern is inserted or recorded
+into Arrange, its automation travels with the clip. While the clip has an active value it
+takes precedence over the track lane. In a gap, the track lane or the knob supplies the value.
+
+During Song recording, Mute and Solo determine which tracks print notes and automation.
+The take keeps running. Unmuting a track resumes recording at the current song position.
+
 
 While a take or an overdub is recording, every knob and switch you move is recorded too, as
 ReBirth recorded its tweaks. That covers each machine's panel, its mixer strip (fader, pan,

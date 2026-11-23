@@ -73,14 +73,18 @@ public:
         for (int i = 0; i < size(); ++i) set(i, defaultOf(i));
     }
 
-    Settings read() const
+    // Audio-thread-only overrides. An empty slot reads the live panel value.
+    const float* audioOverrides = nullptr;
+    Settings readAudio() const { return read(audioOverrides); }
+    Settings read(const float* overrides = nullptr) const
     {
         Settings s;
         for (int i = 0; i < size(); ++i)
         {
             const auto& c = control(i);
-            if (c.knob != nullptr) s.*(c.knob) = get(i);
-            else                   s.*(c.sw) = (int) get(i);
+            const float value = overrides && std::isfinite(overrides[i]) ? overrides[i] : get(i);
+            if (c.knob != nullptr) s.*(c.knob) = value;
+            else                   s.*(c.sw) = (int) std::round(value);
         }
         return s;
     }

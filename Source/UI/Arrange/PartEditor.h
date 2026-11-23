@@ -51,7 +51,7 @@ public:
     void mouseWheelMove(const juce::MouseEvent&, const juce::MouseWheelDetails&) override;
 
 private:
-    enum class Drag { None, Move, Resize, Paint, Box, Velocity };
+    enum class Drag { None, Move, Resize, Erase, Paint, Box, Velocity };
 
     // the rows: a semitone each in KEY EDIT, top note first; an instrument each in DRUM EDIT
     int rows() const;
@@ -106,7 +106,7 @@ private:
     int scrollY = 0;
 
     Drag drag = Drag::None;
-    juce::Point<float> downAt;
+    juce::Point<float> downAt, lastErase;
     float lastX = 0.0f;                            // the velocity lane: where the last drag was
     int dragNote = -1;
     int paintPitch = -1, paintLastTick = -1, paintLength = 1, paintVelocity = 100;

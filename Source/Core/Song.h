@@ -111,9 +111,10 @@ struct AutoLane
     std::string param;
     std::vector<AutoPoint> points;
     Interpolation interpolation = Interpolation::Automatic;
+    bool rackSteps = false; // clip lane copied from a Rack pattern
     bool operator==(const AutoLane& o) const
     {
-        return param == o.param && points == o.points && interpolation == o.interpolation;
+        return param == o.param && points == o.points && interpolation == o.interpolation && rackSteps == o.rackSteps;
     }
 };
 
@@ -221,12 +222,15 @@ struct PlayLane
     bool stepped;     // a switch, holding each value
     std::vector<AutoPoint> points;
     int start = 0, end = std::numeric_limits<int>::max();
+    bool temporary = false;
+    int stepOrigin = 0;
 };
 
 struct Playback
 {
     std::vector<SongEvent> events;   // by tick, then machine, then key
     std::vector<PlayLane> automation;
+    std::vector<int> rackBoundaries; // sorted ticks where a recorded Rack override can change
     int left = 0, right = 0;
     bool cycle = false;
     int cursor = 0;                  // where PLAY starts from

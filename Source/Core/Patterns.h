@@ -91,6 +91,7 @@ struct PatternBase
     void publishLane(int parameter, const std::string& id, bool parameterStepped)
     {
         if (parameter < 0 || parameter >= automationParams) return;
+        hasAutomation.store(!automation.empty(), std::memory_order_relaxed);
         auto& out = (*published)[(size_t) parameter];
         out.revision.fetch_add(1, std::memory_order_acq_rel); // odd: being written
         const auto lane = std::find_if(automation.begin(), automation.end(), [&id] (const AutoLane& l)
@@ -103,7 +104,7 @@ struct PatternBase
             out.ticks[i].store(lane->points[(size_t) i].tick, std::memory_order_relaxed);
             out.values[i].store(lane->points[(size_t) i].value, std::memory_order_relaxed);
         }
-        int mode = parameterStepped ? 1 : 0;
+        int mode = 1;
         if (lane != automation.end())
         {
             if (lane->interpolation == AutoLane::Interpolation::Step) mode = 1;
@@ -117,6 +118,7 @@ struct PatternBase
     void clearAutomation()
     {
         automation.clear();
+        hasAutomation = false;
         for (int i = 0; i < automationParams; ++i)
         {
             (*published)[(size_t) i].revision.fetch_add(1, std::memory_order_acq_rel);
@@ -128,6 +130,7 @@ struct PatternBase
     void copyAutomationFrom(const PatternBase& other)
     {
         automation = other.automation;
+        hasAutomation = !automation.empty();
         for (int p = 0; p < automationParams; ++p)
         {
             const auto& in = (*other.published)[(size_t) p];
@@ -145,6 +148,8 @@ struct PatternBase
         }
     }
 
+    std::atomic<bool> hasAutomation {false};
+
     bool automatedValue(int parameter, double tick, float& value) const
     {
         if (parameter < 0 || parameter >= automationParams) return false;
@@ -155,8 +160,11 @@ struct PatternBase
         if (n <= 0) return false;
         int after = 0;
         while (after < n && lane.ticks[after].load(std::memory_order_relaxed) <= tick) ++after;
-        if (after == 0) value = lane.values[0].load(std::memory_order_relaxed);
-        else if (after >= n) value = lane.values[n - 1].load(std::memory_order_relaxed);
+        if (after == 0) return false;
+        const int lastTick = lane.ticks[after - 1].load(std::memory_order_relaxed);
+        if ((after == n || lane.interpolation.load(std::memory_order_relaxed) != 0)
+            && lastTick / ticksPerStep != (int)tick / ticksPerStep) return false;
+        if (after == n) value = lane.values[n - 1].load(std::memory_order_relaxed);
         else
         {
             const int a = after - 1;
@@ -362,6 +370,7 @@ struct TrackBase
         chainRevision.fetch_add(1, std::memory_order_release);
     }
 
+    std::function<void()> onPlaybackStep;
     virtual ~TrackBase() = default;
     virtual PatternBase& pattern(int index) = 0;
     virtual void clear(int index) = 0;
@@ -412,6 +421,7 @@ struct Track final : TrackBase
         const P& p = patterns[current.load()];
         step = pos;
         position = pos;
+        if (onPlaybackStep) onPlaybackStep();
         if (++pos >= p.len()) pos = 0;
         return p;
     }

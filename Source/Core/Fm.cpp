@@ -149,7 +149,7 @@ void Mz7::update()
         }
     }
 
-    const FmSettings s = knobs.read();
+    const FmSettings s = knobs.readAudio();
     engine.controller(1, (int) s.wheel);
 
     if (! dirty && s.bright == applied.bright && s.attack == applied.attack

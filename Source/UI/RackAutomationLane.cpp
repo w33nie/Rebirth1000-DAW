@@ -148,6 +148,7 @@ void RackAutomationLane::showParameterMenu()
         menu.addItem(std::move(item));
     }
     juce::Component::SafePointer<RackAutomationLane> safe(this);
+    menu.setLookAndFeel(&getLookAndFeel());
     menu.showMenuAsync(juce::PopupMenu::Options().withTargetComponent(this), [safe] (int id)
     {
         if (safe == nullptr || id <= 0 || id > safe->rack.paramCount(safe->owner)) return;
@@ -178,6 +179,7 @@ void RackAutomationLane::showClearMenu(int step)
     menu.addItem(1, "Clear Parameter", lane() != nullptr && ! lane()->points.empty());
     menu.addItem(2, "Clear All Automation", ! pattern().automation.empty());
     juce::Component::SafePointer<RackAutomationLane> safe(this);
+    menu.setLookAndFeel(&getLookAndFeel());
     menu.showMenuAsync(juce::PopupMenu::Options().withTargetComponent(this), [safe, step, target = track.selected.load(), param = parameter] (int id)
     {
         if (safe == nullptr || safe->track.selected.load() != target || safe->parameter != param) return;

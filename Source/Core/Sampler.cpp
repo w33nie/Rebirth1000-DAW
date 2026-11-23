@@ -189,7 +189,7 @@ void Mz950::update(bool running, double quarters, double bpm)
 
     trySongProgram();   // a song's change the last block couldn't make
 
-    const SamplerSettings s = knobs.read();
+    const SamplerSettings s = knobs.readAudio();
     auto& t = engine->trims;
     t.cutoff.store(s.cutoff, std::memory_order_relaxed);
     t.resonance.store(s.resonance, std::memory_order_relaxed);

@@ -75,7 +75,7 @@ public:
 
     void update(bool playing, double quarters, double bpm)
     {
-        voice.setSettings(knobs.read());
+        voice.setSettings(knobs.readAudio());
         voice.setClock(playing, quarters, bpm);
     }
 
@@ -207,7 +207,7 @@ public:
     Track<DrumPattern> track;
 
     void prepare(double rate)      { engine.prepare(rate); flanger.prepare(rate); sendDelay.prepare(rate, 6.5); }
-    void update()                  { engine.setSettings(knobs.read()); }
+    void update()                  { engine.setSettings(knobs.readAudio()); }
     void render(float* left, float* right, int n)
     {
         render(left, right, n, EffectSettings{}, 6000.0);
@@ -215,16 +215,25 @@ public:
 
     void render(float* left, float* right, int n, const EffectSettings& fx, double stepSamples)
     {
+        const float* overrides = knobs.audioOverrides ? knobs.audioOverrides + knobs.size() : nullptr;
+        auto effective = [overrides](int i, float base)
+        {
+            return overrides && std::isfinite(overrides[i]) ? overrides[i] : base;
+        };
         float gains[voices];
-        for (int v = 0; v < voices; ++v) gains[v] = effects.send[v].load();
-        const auto mask = effects.mask(voices);
+        uint32_t mask = 0;
+        for (int v = 0; v < voices; ++v)
+        {
+            gains[v] = effective(2 + voices + v, effects.send[v].load());
+            if (effective(2 + v, effects.fl[v].load()) >= 0.5f) mask |= 1u << v;
+        }
         const double time = stepSamples * fx.sendSteps * (fx.sendTriplet ? 2.0 / 3.0 : 1.0);
         float send[256];
         while (n > 0)
         {
             const int count = std::min(n, 256);
             engine.renderRouted(left, right, count, mask, send, gains);
-            flanger.process(left, right, count, effects.depth.load(), effects.speed.load());
+            flanger.process(left, right, count, effective(0, effects.depth.load()), effective(1, effects.speed.load()));
             sendDelay.process(send, left, right, count, time, fx.sendFeedback, fx.sendPan);
             left += count;
             right += count;

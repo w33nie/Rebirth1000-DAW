@@ -16,8 +16,19 @@ void Recorder::begin(int start, const bool arm[Rack::channels], bool over)
     {
         armed[m] = arm[m];
         runs[m].clear();
+        eligibility[m].clear();
     }
     lastStep = -1;
+}
+
+void Recorder::setEligible(int machine, int tick, bool audible)
+{
+    auto& changes = eligibility[machine];
+    auto at = std::lower_bound(changes.begin(), changes.end(), tick,
+                               [](const auto& change, int t) { return change.first < t; });
+    if (at != changes.end() && at->first == tick) at->second = audible;
+    else if ((at == changes.begin() || std::prev(at)->second) != audible)
+        changes.insert(at, {tick, audible});
 }
 
 void Recorder::add(Rack& rack, const Rack::Played& p)
@@ -51,12 +62,19 @@ void Recorder::add(Rack& rack, const Rack::Played& p)
     for (const auto& lane : sourceAutomation)
     {
         if (lane.points.empty()) continue;
-        const bool stepped = lane.interpolation == AutoLane::Interpolation::Step;
-        setAutomationPoint(run.automation, lane.param,
-                           { runTick, automationAt(lane.points, sourceTick, stepped) });
+        for (auto point : lane.points)
+        {
+            if (point.tick < sourceTick || point.tick >= sourceTick + ticksPerStep) continue;
+            point.tick += runTick - sourceTick;
+            setAutomationPoint(run.automation, lane.param, point);
+        }
         auto found = std::find_if(run.automation.begin(), run.automation.end(),
                                   [&] (const AutoLane& l) { return l.param == lane.param; });
-        if (found != run.automation.end()) found->interpolation = lane.interpolation;
+        if (found != run.automation.end())
+        {
+            found->interpolation = lane.interpolation;
+            found->rackSteps = true;
+        }
     }
 }
 
@@ -107,8 +125,50 @@ void Recorder::apply(Rack& rack, Song& song, std::function<bool(int, int, int)> 
                     n.length = std::max(1, std::min(n.length, part.length - n.tick));
 
             part.sortNotes();
-            if (overdub) clearRange(*t, part.start, part.end());   // round a cycle, the later pass wins
-            t->parts.push_back(std::move(part));
+            int from = part.start;
+            bool audible = true;
+            auto print = [&](int to)
+            {
+                if (!audible || to <= from) return;
+                Part slice;
+                slice.name = part.name;
+                slice.start = from;
+                slice.sourceOffset = from - part.start;
+                slice.length = to - from;
+                const auto excluded = std::find_if(eligibility[m].begin(), eligibility[m].end(),
+                    [from](const auto& change) { return change.first > from && !change.second; });
+                for (auto note : part.notes)
+                {
+                    const int onset = part.start + note.tick;
+                    if (onset < from || onset >= to) continue;
+                    if (to < part.end() || !joined) note.length = std::min(note.length, to - onset);
+                    if (excluded != eligibility[m].end())
+                        note.length = std::min(note.length, excluded->first - onset);
+                    slice.notes.push_back(note);
+                }
+                for (const auto& lane : part.automation)
+                {
+                    auto copy = lane;
+                    copy.points.clear();
+                    for (auto p : lane.points)
+                        if (p.tick >= slice.sourceOffset && p.tick < slice.sourceOffset + slice.length)
+                            copy.points.push_back(p);
+                    if (!copy.points.empty()) slice.automation.push_back(std::move(copy));
+                }
+                if (!slice.notes.empty() || !slice.automation.empty()
+                    || (hasLiveAutomation && hasLiveAutomation(m, from, to)))
+                {
+                    if (overdub) clearRange(*t, from, to);
+                    t->parts.push_back(std::move(slice));
+                }
+            };
+            for (const auto& [tick, state] : eligibility[m])
+            {
+                if (tick >= part.end()) break;
+                if (tick > from) { print(tick); from = tick; }
+                audible = state;
+            }
+            print(part.end());
         }
 
         std::stable_sort(t->parts.begin(), t->parts.end(), [] (const Part& a, const Part& b) { return a.start < b.start; });

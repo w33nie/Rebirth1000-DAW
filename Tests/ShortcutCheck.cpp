@@ -226,6 +226,97 @@ int main()
     check(! drumPatterns.patterns[3].rowIsEmpty(4) && drumPatterns.patterns[2].rowIsEmpty(4),
           "Drum painting changes only the currently selected pattern");
 
+    {
+        using namespace debirth;
+        auto test = std::make_unique<DebirthProcessor>();
+        test->rack.mz808.effects.fl[0] = true;
+        test->rack.mz909b.effects.fl[1] = true;
+        test->startAfresh(DebirthProcessor::Fresh::Empty);
+        check(test->rack.mz808.effects.mask(Mz808::voices) == 0 && test->rack.mz909b.effects.mask(Mz909::voices) == 0,
+              "New clears first and second machine FL routes");
+        auto& rack = test->rack;
+        rack.channel[Rack::M808].inRack = rack.channel[Rack::M909].inRack = true;
+        auto& bd = rack.mz808.track.patterns[0];
+        auto& sd = rack.mz909.track.patterns[0];
+        for (int step = 0; step < 16; ++step) { bd.set(0, step, true); sd.set(0, step, true); }
+        sd.automation = {{"dlyBD", {{0, .3f}, {ticksPerStep, .9f}, {3*ticksPerStep, .1f}}, AutoLane::Interpolation::Step}};
+        rack.publishPatternAutomation(Rack::M909, 0);
+        test->prepareToPlay(48000, 500);
+        test->rec();
+        test->play();
+        auto advance = [&](int blocks)
+        {
+            float left[500], right[500];
+            for (int i = 0; i < blocks; ++i) rack.render(left, right, 500);
+        };
+        auto tweakSend = [&](float value)
+        {
+            const auto* table = &rack.mz909.effects;
+            const int send = 2 + Mz909::voices;
+            test->controlHeld(table, send, true);
+            test->controlMoved(table, send, value);
+            test->controlHeld(table, send, false);
+        };
+        advance(6); // halfway through step 1
+        test->setTrackMuted(Rack::M909, true);
+        tweakSend(.99f);
+        advance(13);
+        test->setTrackMuted(Rack::M909, false);
+        advance(6);
+        test->toggleTrackSolo(Rack::M808, false);
+        advance(12);
+        test->toggleTrackSolo(Rack::M909, true);
+        advance(14);
+        tweakSend(.8f);
+        check(test->taking() && rack.playing, "Mute, exclusive Solo and additive Solo keep the take running");
+        test->endTake();
+        std::vector<int> drumTicks, autoTicks;
+        for (const auto& p : test->song.song().tracks[Rack::M909].parts)
+        {
+            for (const auto& n : p.notes) drumTicks.push_back(p.start + n.tick - p.sourceOffset);
+            for (const auto& l : p.automation)
+                for (const auto& point : l.points) autoTicks.push_back(p.start + point.tick - p.sourceOffset);
+        }
+        check(drumTicks == std::vector<int>{0, 2*ticksPerStep, 4*ticksPerStep}
+              && autoTicks.size() == 2 && autoTicks.front() == 0 && autoTicks.back() > 4*ticksPerStep,
+              "Muted and solo-excluded intervals print neither notes nor step automation; resumed notes keep their ticks");
+        rack.playing = false;
+
+        // Drum editor at one pixel per tick: 150px keyboard, 8px inset, 12px scrollbar.
+        arrange::State state(*test);
+        const int kick = tr808::voiceInfo(0).note, snare = tr808::voiceInfo(1).note;
+        test->song.edit([&](debirth::Song& song)
+        {
+            Part p;
+            p.notes = {{0,12,kick,85},{ticksPerStep,12,kick,77},{ticksPerStep,12,snare,91},{2*ticksPerStep,12,kick,99}};
+            song.tracks[Rack::M808].parts = {p};
+        });
+        arrange::PartEditor editor(state, {Rack::M808, 0});
+        editor.setBounds(0,0,ticksPerBar + 178,480);
+        auto event = [&](float x, float y, int clicks)
+        {
+            const juce::Point<float> point{x,y};
+            const auto time = juce::Time::getCurrentTime();
+            return juce::MouseEvent(juce::Desktop::getInstance().getMainMouseSource(), point,
+                juce::ModifierKeys::leftButtonModifier, 1.f, 0.f, 0.f, 0.f, 0.f,
+                &editor,&editor,time,point,time,clicks,false);
+        };
+        state.editorTool = arrange::Tool::Eraser;
+        editor.mouseDown(event(158 + 2*ticksPerStep,51,1));
+        editor.mouseDrag(event(158,51,1));
+        editor.mouseUp(event(158,51,1));
+        const auto& left = test->song.song().tracks[Rack::M808].parts[0].notes;
+        check(left.size() == 1 && left.front().pitch == snare && left.front().velocity == 91,
+              "Fast reverse Eraser stroke preserves notes on the adjacent row");
+        check(test->song.undo() && test->song.song().tracks[Rack::M808].parts[0].notes.size() == 4,
+              "One Undo restores every erased note");
+        editor.tick();
+        state.editorTool = arrange::Tool::Arrow;
+        editor.mouseDown(event(158,51,2));
+        editor.mouseUp(event(158,51,2));
+        check(test->song.song().tracks[Rack::M808].parts[0].notes.size() == 3 && test->song.undo(),
+              "Select double-click deletes one note and is undoable");
+    }
     auto processor = std::make_unique<DebirthProcessor>();
     processor->startAfresh(DebirthProcessor::Fresh::AcidDemo);
     {

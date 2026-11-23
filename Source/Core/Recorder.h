@@ -31,6 +31,7 @@ public:
     // and it records over only the bars each machine played, leaving the rest of its track.
     //
     void begin(int startTick, const bool armed[Rack::channels], bool overdub = false);
+    void setEligible(int machine, int tick, bool audible);
     bool overdubbing() const { return overdub; }
 
     // a step the rack logged; the notes are read from its pattern now
@@ -63,6 +64,7 @@ private:
 
     int startTick = 0;
     bool overdub = false;
+    std::vector<std::pair<int, bool>> eligibility[Rack::channels];
     bool armed[Rack::channels] {};
     std::vector<Run> runs[Rack::channels];
     int64_t lastStep = -1;

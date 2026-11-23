@@ -691,6 +691,7 @@ MainPanel::MainPanel(DebirthProcessor& p)
                 const int t = id - 1;
                 auto& ch = safe->processor.rack.channel;
                 const int slot = ! ch[t].inRack.load() ? t : t + Rack::types;
+                safe->processor.rack.clearFlangerRoutes(slot);
                 ch[slot].inRack = true;
                 safe->rack.refresh();
                 safe->resized();

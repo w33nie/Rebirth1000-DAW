@@ -7,6 +7,7 @@
 
 namespace colours
 {
+    const juce::Colour menuBackground { 0xff080808 }, menuText { 0xffffffff }, menuHover { 0xff444444 };
     // the rack
     const juce::Colour wood      { 0xff5b3a21 };
     const juce::Colour woodGrain { 0xff4a2f1a };
@@ -54,6 +55,7 @@ class Look final : public juce::LookAndFeel_V4
 {
 public:
     Look();
+    static void setMenuColours(juce::LookAndFeel&);
 
     void drawRotarySlider(juce::Graphics&, int x, int y, int width, int height,
                           float sliderPos, float startAngle, float endAngle, juce::Slider&) override;

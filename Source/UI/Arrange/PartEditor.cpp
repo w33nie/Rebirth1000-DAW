@@ -754,7 +754,7 @@ void PartEditor::mouseDown(const juce::MouseEvent& e)
     paintPitch = paintLastTick = -1;
 
     // the velocity lane: drawn across
-    if (velocityLane().contains(e.getPosition()))
+    if (velocityLane().contains(e.getPosition()) && state.editorTool != Tool::Eraser)
     {
         drag = Drag::Velocity;
         mouseDrag(e);
@@ -765,13 +765,22 @@ void PartEditor::mouseDown(const juce::MouseEvent& e)
     const int i = noteAt(e.position);
     const int row = rowAt(e.position.y);
 
-    if (state.editorTool == Tool::Eraser || (state.editorTool == Tool::Pencil && e.getNumberOfClicks() == 2))
+    if (!e.mods.isLeftButtonDown()) return;
+    if (state.editorTool == Tool::Eraser)
+    {
+        picked.clear();
+        drag = Drag::Erase;
+        lastErase = e.position;
+        mouseDrag(e);
+        return;
+    }
+    if ((state.editorTool == Tool::Arrow || state.editorTool == Tool::Pencil) && e.getNumberOfClicks() == 2)
     {
         if (i >= 0)
         {
             notes.erase(notes.begin() + i);
             picked.clear();
-            commit();
+            repaint(grid());
         }
         return;
     }
@@ -858,6 +867,20 @@ void PartEditor::mouseDrag(const juce::MouseEvent& e)
             break;
         }
 
+        case Drag::Erase:
+        {
+            const juce::Line<float> path(lastErase, e.position);
+            notes.erase(std::remove_if(notes.begin(), notes.end(), [&](const Note& note)
+            {
+                if (!pitchVisible(note.pitch)) return false;
+                const auto bounds = grid().toFloat().getIntersection(noteBounds(note));
+                return !bounds.isEmpty() && (bounds.contains(lastErase) || bounds.contains(e.position)
+                                             || bounds.intersects(path));
+            }), notes.end());
+            lastErase = e.position;
+            repaint(grid());
+            return;
+        }
         case Drag::Paint:
             paintTo(e.position.x);
             repaint(grid());
@@ -872,8 +895,9 @@ void PartEditor::mouseDrag(const juce::MouseEvent& e)
     repaint();
 }
 
-void PartEditor::mouseUp(const juce::MouseEvent&)
+void PartEditor::mouseUp(const juce::MouseEvent& e)
 {
+    if (drag == Drag::Erase && e.position != lastErase) mouseDrag(e);
     if (drag == Drag::Box)
     {
         for (int i = 0; i < (int) notes.size(); ++i)

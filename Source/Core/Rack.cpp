@@ -160,11 +160,26 @@ Rack::Rack()
 {
     std::fill(std::begin(keyMachine), std::end(keyMachine), (int8_t) -1);   // no key held
 
+    snappy909 = mz909.knobs.indexOf("sdSnappy");
+
     // the first of each in the rack, the seconds out until they're wanted
     for (int m = 0; m < channels; ++m)
     {
         channel[m].inRack = copyOf(m) == 0;
         wasInRack[m] = copyOf(m) == 0;
+        std::fill(std::begin(overrides[m]), std::end(overrides[m]), std::numeric_limits<float>::quiet_NaN());
+        std::fill(std::begin(songTargets[m]), std::end(songTargets[m]), std::numeric_limits<float>::quiet_NaN());
+        stepDuration[m] = 1.0;
+        visit(m, [&](auto& x) { x.knobs.audioOverrides = overrides[m]; });
+        track(m).onPlaybackStep = [this,m]
+        {
+            stepStart[m] = eventPosition;
+            stepDuration[m] = eventDuration;
+            if (playingMode != Mode::Pattern) return;
+            const bool previous = overriding[m];
+            resolvePatternValues(m, 0.0, 0);
+            if (previous || overriding[m]) updateMachine(m);
+        };
     }
 }
 
@@ -406,6 +421,15 @@ void Rack::paramSet(int owner, int i, float v)
     }
 }
 
+void Rack::clearFlangerRoutes(int owner)
+{
+    visit(owner, [](auto& machine)
+    {
+        if constexpr (isDrums<std::decay_t<decltype(machine)>>)
+            for (auto& route : machine.effects.fl) route = false;
+    });
+}
+
 void Rack::publishPatternAutomation(int owner, int pattern)
 {
     if (owner < 0 || owner >= channels || pattern < 0 || pattern >= patternsPerTrack) return;
@@ -422,36 +446,102 @@ void Rack::applyAutomation()
 {
     if (! clock.isRunning() || playingMode != Mode::Song || playback == nullptr) return;
 
-    const double tick = clock.position() * ticksPerStep;
+    for (int m = 0; m < channels; ++m)
+        if (songTargetActive[m])
+        {
+            std::fill(std::begin(songTargets[m]), std::end(songTargets[m]), std::numeric_limits<float>::quiet_NaN());
+            songTargetActive[m] = false;
+        }
+    const double tick = clock.position() * ticksPerStep + 1.e-8;
     for (const auto& lane : playback->automation)
     {
         if (lane.owner < 0 || lane.owner >= owners || lane.index < 0 || lane.index >= maxParams) continue;
         if (held[lane.owner][lane.index].load(std::memory_order_relaxed)) continue;
         if (tick < lane.start || tick >= lane.end) continue;
-        paramSet(lane.owner, lane.index, automationAt(lane.points, tick, lane.stepped));
+        if (lane.temporary && lane.owner < channels)
+        {
+            auto next = std::upper_bound(lane.points.begin(), lane.points.end(), tick,
+                [](double time, const AutoPoint& p) { return time < p.tick; });
+            if (next == lane.points.begin()) continue;
+            const auto& prev = *std::prev(next);
+            if ((lane.stepped || next == lane.points.end())
+                && (prev.tick - lane.stepOrigin) / ticksPerStep != (int)(tick - lane.stepOrigin) / ticksPerStep) continue;
+            songTargets[lane.owner][lane.index] = lane.stepped || next == lane.points.end() ? prev.value
+                : prev.value + (next->value - prev.value) * (float)((tick - prev.tick) / (next->tick - prev.tick));
+            songTargetActive[lane.owner] = true;
+        }
+        else
+        {
+            if (lane.owner < channels) songTargets[lane.owner][lane.index] = std::numeric_limits<float>::quiet_NaN();
+            paramSet(lane.owner, lane.index, automationAt(lane.points, tick, lane.stepped));
+        }
     }
 }
 
 void Rack::applyPatternAutomation()
 {
-    if (! clock.isRunning() || playingMode != Mode::Pattern) return;
-    const double clockStep = clock.position();
-    const double withinStep = clockStep - std::floor(clockStep);
-    for (int owner = 0; owner < channels; ++owner)
+    for (int m = 0; m < channels; ++m)
+        resolvePatternValues(m, std::clamp((clock.position() - stepStart[m]) / stepDuration[m], 0.0, 0.999999), previousChunk);
+}
+
+float Rack::effectiveValue(int owner, int param) const
+{
+    const float v = overrides[owner][param];
+    return std::isfinite(v) ? v : paramGet(owner, param);
+}
+
+void Rack::resolvePatternValues(int m, double fraction, int elapsed)
+{
+    auto& t = track(m);
+    const int step = t.position.load();
+    const auto& pattern = t.pattern(t.current.load());
+    const bool active = clock.isRunning() && playingMode == Mode::Pattern && channel[m].inRack
+                        && step >= 0 && pattern.hasAutomation;
+    const bool songActive = clock.isRunning() && playingMode == Mode::Song && songTargetActive[m] && channel[m].inRack;
+    if (!active && !songActive && !overriding[m]) return;
+    if (!clock.isRunning())
     {
-        auto& t = track(owner);
-        const int step = t.position.load(std::memory_order_relaxed);
-        const int pattern = std::clamp(t.current.load(std::memory_order_relaxed), 0, patternsPerTrack - 1);
-        if (step < 0) continue;
-        const double tick = ((double) step + withinStep) * ticksPerStep;
-        const auto& p = t.pattern(pattern);
-        for (int param = 0; param < paramCount(owner); ++param)
-        {
-            if (held[owner][param].load(std::memory_order_relaxed)) continue;
-            float value = 0.0f;
-            if (p.automatedValue(param, tick, value)) paramSet(owner, param, value);
-        }
+        std::fill(std::begin(overrides[m]), std::end(overrides[m]), std::numeric_limits<float>::quiet_NaN());
+        overriding[m] = false;
+        return;
     }
+    bool any = false;
+    const int count = paramCount(m);
+    const int panel = panelKnobCount(*this, m);
+    for (int i = 0; i < count; ++i)
+    {
+        float target = songActive ? songTargets[m][i] : std::numeric_limits<float>::quiet_NaN();
+        float& v = overrides[m][i];
+        const bool automated = !held[m][i] && (std::isfinite(target)
+            || (active && pattern.automatedValue(i, (step + fraction) * ticksPerStep, target)));
+        if (!automated && !std::isfinite(v)) continue;
+        const float base = paramGet(m, i);
+        target = automated ? std::clamp(target, paramLo(m,i), paramHi(m,i)) : base;
+        // Mixer, route and send gains have sample ramps in their processors.
+        const bool snareGain = typeOf(m) == M909 && i == snappy909;
+        const bool smooth = i < panel && !snareGain && !paramStepped(m, i) && clock.isRunning() && !held[m][i];
+        if (smooth)
+        {
+            if (!std::isfinite(v)) v = base;
+            const float blend = (float)-std::expm1(-elapsed / (0.002 * clock.getRate()));
+            v += (target - v) * blend;
+            if (std::abs(v - target) <= 0.0001f * (paramHi(m,i) - paramLo(m,i))) v = target;
+        }
+        else v = target;
+        if (!automated && v == base) v = std::numeric_limits<float>::quiet_NaN();
+        any |= std::isfinite(v);
+    }
+    overriding[m] = any;
+}
+
+void Rack::updateMachine(int m)
+{
+    visit(m, [&](auto& x)
+    {
+        using T = std::decay_t<decltype(x)>;
+        if constexpr (isMono<T> || std::is_same_v<T, Mz950>) x.update(clock.isRunning(), clock.quarters(), clock.getTempo());
+        else x.update();
+    });
 }
 
 void Rack::prepare(double sampleRate, int maxBlock)
@@ -511,6 +601,7 @@ void Rack::render(float* left, float* right, int n, const MidiIn* midi, int coun
     {
         const int chunk = beginBlock(n < blockSize ? n : blockSize);
         renderBlock(left, right, chunk);
+        previousChunk = chunk;
         endBlock();
         if (nudging != 0) nudgeHeld += chunk;
         left += chunk;
@@ -798,6 +889,7 @@ int Rack::beginBlock(int n)
         modeNow = playingMode;
         songTick = -1;
         locateTo = -1;
+        applyPatternAutomation();
 
         // no bar to wait for, stopped: a machine's STOP is as wanted at once, so PLAY starts
         // without it
@@ -841,6 +933,34 @@ int Rack::beginBlock(int n)
     modeNow = playingMode;
     applyAutomation();
     applyPatternAutomation();
+    if (playingMode == Mode::Pattern)
+    {
+        for (int m = 0; m < channels; ++m)
+        {
+            auto& t = track(m);
+            if (t.chainEnabled && channel[m].inRack) n = clock.untilNextStep(n);
+            if (overriding[m] || (channel[m].inRack && (t.pattern(t.current.load()).hasAutomation
+                                                       || t.pattern(t.selected.load()).hasAutomation)))
+            {
+                n = clock.untilNextStep(std::min(n, 32));
+                break;
+            }
+        }
+    }
+
+    if (playingMode == Mode::Song && std::any_of(std::begin(overriding), std::end(overriding), [](bool v) { return v; }))
+        n = std::min(n, 32);
+
+    if (playingMode == Mode::Song && playback != nullptr)
+    {
+        const auto& boundaries = playback->rackBoundaries;
+        auto next = std::upper_bound(boundaries.begin(), boundaries.end(), clock.position() * ticksPerStep + 1.e-8);
+        if (next != boundaries.end())
+        {
+            const int distance = samplesTo((double)*next / ticksPerStep);
+            if (distance > 0) n = std::min(n, distance);
+        }
+    }
 
     if (playingMode == Mode::Song && playback != nullptr && playback->cycle)
     {
@@ -910,17 +1030,8 @@ void Rack::renderBlock(float* left, float* right, int n)
 {
     const bool running = clock.isRunning();
     const bool song = running && playingMode == Mode::Song;
-    const double quarters = clock.quarters(), bpm = clock.getTempo();
     for (int m = 0; m < channels; ++m)
-    {
-        if (! channel[m].inRack.load(std::memory_order_relaxed)) continue;
-        visit(m, [&] (auto& x)
-        {
-            using T = std::decay_t<decltype(x)>;
-            if constexpr (isMono<T> || std::is_same_v<T, Mz950>) x.update(running, quarters, bpm);
-            else                                                  x.update();
-        });
-    }
+        if (channel[m].inRack.load(std::memory_order_relaxed)) updateMachine(m);
 
     // a machine just taken out of the rack lets go of its notes, so none hang on its return
     for (int m = 0; m < channels; ++m)
@@ -956,6 +1067,9 @@ void Rack::renderBlock(float* left, float* right, int n)
             renderMachines(pos, at);
             pos = at > pos ? at : pos;
 
+            const double swing = l == 1 ? clock.getShuffle() * Clock::maxSwing : 0.0;
+            eventPosition = (double)step + ((step & 1) ? swing : 0.0);
+            eventDuration = 1.0 + ((step & 1) ? -swing : swing);
             const bool isStep = e == Clock::Event::Step;
             if (isStep && l == 0 && step % stepsPerPattern == 0) applyStops();   // a bar begins
 
@@ -1004,6 +1118,9 @@ void Rack::renderBlock(float* left, float* right, int n)
                 }
             };
             dueBefore(false);
+            const double swing = l == 1 ? clock.getShuffle() * Clock::maxSwing : 0.0;
+            eventPosition = (double)step + ((step & 1) ? swing : 0.0);
+            eventDuration = 1.0 + ((step & 1) ? -swing : swing);
             const bool isStep = e == Clock::Event::Step;
             if (isStep && l == 0 && step % stepsPerPattern == 0)
             {
@@ -1068,23 +1185,24 @@ void Rack::renderBlock(float* left, float* right, int n)
         float* srcL = buffers[c].data();
         float* srcR = visit(c, [] (auto& x) { return isStereo<std::decay_t<decltype(x)>>; }) ? rights[c].data() : nullptr;
 
+        const int mixer = knobCount(c);
         Inserts& in = inserts[c];
-        if (ch.dist.load())
+        if (effectiveValue(c, mixer + 5))
         {
             in.dist[0].process(srcL, n, settings.distAmount, settings.distShape);
             if (srcR != nullptr) in.dist[1].process(srcR, n, settings.distAmount, settings.distShape);
         }
-        if (ch.pcf.load())  in.pcf.process(srcL, srcR, envelope.data(), n, pcfPanel);
+        if (effectiveValue(c, mixer + 6))  in.pcf.process(srcL, srcR, envelope.data(), n, pcfPanel);
         else                in.pcf.reset();   // switched back in, it starts from rest
-        if (ch.comp.load()) in.comp.process(srcL, srcR, n, settings.compThreshold, settings.compRatio);
+        if (effectiveValue(c, mixer + 7)) in.comp.process(srcL, srcR, n, settings.compThreshold, settings.compRatio);
 
-        const bool silent = ch.mute.load() || (anySolo && ! ch.solo.load());
-        const float level = silent ? 0.0f : ch.level.load() * ch.level.load();
-        const float angle = (ch.pan.load() + 1.0f) * 0.25f * 3.14159265f;
+        const bool silent = effectiveValue(c, mixer + 4) || (anySolo && ! ch.solo.load());
+        const float level = silent ? 0.0f : effectiveValue(c, mixer + 0) * effectiveValue(c, mixer + 0);
+        const float angle = (effectiveValue(c, mixer + 1) + 1.0f) * 0.25f * 3.14159265f;
         const float toL = level * std::cos(angle) * 1.41421356f;
         const float toR = level * std::sin(angle) * 1.41421356f;
-        const float toSend = level * ch.delay.load();
-        const float reverbAmount = ch.reverb.load();
+        const float toSend = level * effectiveValue(c, mixer + 2);
+        const float reverbAmount = effectiveValue(c, mixer + 3);
         // Spring's louder, characterful IR gets a perceptual send taper. Stored values and
         // automation remain unchanged, and standard REVERB keeps its established response.
         const float toReverb = level * (settings.reverbType != 0

@@ -314,6 +314,7 @@ void TrackList::automationMenu(int row)
     }
 
     juce::Component::SafePointer<TrackList> self(this);
+    m.setLookAndFeel(&getLookAndFeel());
     m.showMenuAsync(juce::PopupMenu::Options().withTargetComponent(this).withMousePosition(), [self, owner, params] (int id)
     {
         if (self == nullptr || id == 0) return;
@@ -374,7 +375,7 @@ void TrackList::mouseDown(const juce::MouseEvent& e)
 
     switch (hit)
     {
-        case Hit::Mute:    toggle(&SongTrack::mute); break;
+        case Hit::Mute:    state.processor.setTrackMuted(state.song().tracks[(size_t)row].machine, !state.song().tracks[(size_t)row].mute); break;
         case Hit::Solo:    state.processor.toggleTrackSolo(state.song().tracks[(size_t)row].machine, e.mods.isCtrlDown()); break;
         case Hit::Shuffle: toggle(&SongTrack::shuffle); break;
         case Hit::Rack:
@@ -475,6 +476,7 @@ void TrackList::menu(int row)
     m.addItem(3, "Clear automation", ! t.automation.empty());
 
     juce::Component::SafePointer<TrackList> self(this);
+    m.setLookAndFeel(&getLookAndFeel());
     m.showMenuAsync(juce::PopupMenu::Options().withTargetComponent(this).withMousePosition(), [self, row, machine] (int id)
     {
         if (self == nullptr || id == 0) return;
@@ -504,6 +506,7 @@ void TrackList::fxMenu()
     m.addItem(1, "Clear automation", ! state.song().fx.empty());
 
     juce::Component::SafePointer<TrackList> self(this);
+    m.setLookAndFeel(&getLookAndFeel());
     m.showMenuAsync(juce::PopupMenu::Options().withTargetComponent(this).withMousePosition(), [self] (int id)
     {
         if (self == nullptr || id != 1) return;

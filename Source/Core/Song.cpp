@@ -236,6 +236,19 @@ Part partFromPattern(Rack& rack, int machine, int pattern, int repeats)
         else                           samplerNotes(part, x.track, pattern, repeats, std::is_same_v<T, Mz950>);
     });
 
+    const auto& source = rack.track(machine).pattern(pattern);
+    part.automation = source.automation;
+    for (auto& lane : part.automation)
+    {
+        lane.rackSteps = true;
+        const auto points = lane.points;
+        for (int repeat = 1; repeat < repeats; ++repeat)
+            for (auto point : points)
+            {
+                point.tick += repeat * source.len() * ticksPerStep;
+                lane.points.push_back(point);
+            }
+    }
     part.sortNotes();
     return part;
 }
@@ -527,6 +540,24 @@ Playback compile(const Song& song, const Rack* rack)
                     {
                         const int i = rack->paramIndex(t.machine, lane.param);
                         if (i < 0 || lane.points.empty() || part.muted) continue;
+                        if (lane.rackSteps)
+                        {
+                            const bool hold = rack->paramStepped(t.machine, i)
+                                           || lane.interpolation != AutoLane::Interpolation::Linear;
+                            const int origin = part.start - part.sourceOffset;
+                            PlayLane compiled {t.machine, i, hold, lane.points, part.start, part.end(), true, origin};
+                            out.rackBoundaries.push_back(part.start);
+                            out.rackBoundaries.push_back(part.end());
+                            for (auto& point : compiled.points)
+                            {
+                                const int stepEnd = origin + (point.tick / ticksPerStep + 1) * ticksPerStep;
+                                point.tick += origin;
+                                if (point.tick > part.start && point.tick < part.end()) out.rackBoundaries.push_back(point.tick);
+                                if (stepEnd > part.start && stepEnd < part.end()) out.rackBoundaries.push_back(stepEnd);
+                            }
+                            out.automation.push_back(std::move(compiled));
+                            continue;
+                        }
                         std::vector<AutoPoint> points;
                         for (const auto& p : lane.points)
                             if (p.tick >= part.sourceOffset && p.tick < part.sourceOffset + part.length)
@@ -538,6 +569,9 @@ Playback compile(const Song& song, const Rack* rack)
                     }
             }
         add(Rack::FX, song.fx);
+        auto& boundaries = out.rackBoundaries;
+        std::sort(boundaries.begin(), boundaries.end());
+        boundaries.erase(std::unique(boundaries.begin(), boundaries.end()), boundaries.end());
     }
 
     return out;

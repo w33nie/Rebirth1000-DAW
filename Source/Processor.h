@@ -154,6 +154,9 @@ private:
     bool tweaksChanged = false;
     bool controlOf(const void* table, int index, int& owner, int& param) const;
     double takeTick() const;   // where in the song a take or an overdub is; -1 if nowhere
+    void editMixer(const std::function<void(debirth::Song&)>&);
+    bool recordEligible(int owner) const;
+    void markRecordingEligibility(int tick);
     void putTweaks(debirth::Song&) const;
 
     debirth::Recorder take;

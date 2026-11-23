@@ -1462,6 +1462,7 @@ void PartLane::toolbox(const juce::MouseEvent& e)
     }
 
     juce::Component::SafePointer<PartLane> self(this);
+    m.setLookAndFeel(&getLookAndFeel());
     m.showMenuAsync(juce::PopupMenu::Options().withTargetComponent(this).withMousePosition(),
                     [self, ref, row, at] (int id)
     {
