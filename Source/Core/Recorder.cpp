@@ -66,7 +66,7 @@ int Recorder::end() const
     return startTick + (int) (bars * ticksPerBar);
 }
 
-void Recorder::apply(Rack& rack, Song& song) const
+void Recorder::apply(Rack& rack, Song& song, std::function<bool(int, int, int)> hasLiveAutomation) const
 {
     if (empty()) return;
 
@@ -94,6 +94,8 @@ void Recorder::apply(Rack& rack, Song& song) const
             part.name = std::string(1, (char) ('A' + run.pattern / patternsPerBank)) + std::to_string(run.pattern % patternsPerBank + 1);
             part.start = startTick + (int) run.first * ticksPerStep;
             part.length = (int) (run.last - run.first + 1) * ticksPerStep;
+            if (run.notes.empty() && run.automation.empty()
+                && !(hasLiveAutomation && hasLiveAutomation(m, part.start, part.end()))) continue;
             part.notes = run.notes;
             part.automation = run.automation;
 

@@ -846,6 +846,19 @@ void effects()
         check(finite && stereo > 0.01 && changed > 0.01, "the shared drum FLANGER makes only its routed voice a stable stereo sweep");
         check(untouched < 1.0e-4, "enabling FL on another voice leaves an unrouted kick unchanged", fmt("off by %.2e", untouched));
 
+        Mz808 sent(controls808());
+        sent.prepare(rate);
+        sent.update();
+        sent.effects.send[tr808::Voice::BD] = 1.0f;
+        sent.hit(tr808::Voice::BD, 100);
+        EffectSettings delaySettings;
+        delaySettings.sendSteps = 1;
+        sent.render(wetL.data(), wetR.data(), (int)wetL.size(), delaySettings, 3000.0);
+        double earlyDifference = 0.0, echoes = 0.0;
+        for (int i = 0; i < (int)wetL.size(); ++i)
+            (i < 3000 ? earlyDifference : echoes) += std::abs(wetL[i] - dryL[i]);
+        check(earlyDifference < 1.0e-5 && echoes > 0.1, "drum send preserves the dry attack and returns its delayed echo");
+
         // The DJ-style feedback sweep must be clearly resonant, bounded and mono-safe.
         Flanger effect;
         effect.prepare(rate);
@@ -1119,81 +1132,6 @@ void keys()
     check(mixes.size() == 4 && mixes[1].code() == "11A" && mixes[2].code() == "1A" && mixes[3].code() == "12B",
           "12A mixes with 11A, 1A and 12B", mixes[1].code() + " " + mixes[2].code() + " " + mixes[3].code());
 
-    // the factory banks' keys, found from their notes
-    Rack r;
-    writeGrooves(r);
-    std::string found;
-    int right = 0;
-    for (int b = 0; b < banks; ++b)
-    {
-        const Key k = detectKey(r, b);
-        found += std::string(1, (char) ('A' + b)) + " " + k.code() + "  ";
-        right += k == factoryKey(b) ? 1 : 0;
-    }
-    check(right == banks, "every factory bank's key is found from its notes", found);
-
-    // C minor into C major, degree for degree: E flat becomes E, C stays C
-    auto pitchesOf = [] (Track<BassPattern>& t, int root, int index)
-    {
-        std::vector<int> v;
-        const auto& p = t.patterns[index];
-        for (int s = 0; s < stepsPerPattern; ++s)
-            if (const BassStep st = p.get(s); st.gate) v.push_back(root + st.note + 12 * st.octave);
-        return v;
-    };
-    const auto before = pitchesOf(r.mz303.track, r.mz303.rootNote, 0);
-    transposeBank(r, 0, a5, Key { 8, true });
-    const auto after = pitchesOf(r.mz303.track, r.mz303.rootNote, 0);
-    bool degreeForDegree = before.size() == after.size();
-    for (size_t i = 0; i < before.size() && degreeForDegree; ++i)
-    {
-        const int pc = before[i] % 12, moved = after[i] - before[i];
-        degreeForDegree &= (pc == 3 || pc == 8 || pc == 10) ? moved == 1 : moved == 0;   // Eb, Ab, Bb up a semitone
-    }
-    check(degreeForDegree && r.bankKey[0] == Key { 8, true }.index(), "5A into 8B keeps the tonic and raises the third");
-
-    // and into A minor, every note down three semitones
-    Rack r2;
-    writeGrooves(r2);
-    transposeBank(r2, 0, a5, a8);
-    const auto down = pitchesOf(r2.mz303.track, r2.mz303.rootNote, 0);
-    bool allDown = down.size() == before.size();
-    for (size_t i = 0; i < down.size() && allDown; ++i) allDown &= before[i] - down[i] == 3 || before[i] - down[i] == -9;
-    check(allDown, "5A into 8A moves every note down a minor third");
-
-    // GENERATE, in every key and every style: every note of the bass and lead in the key,
-    // something in every groove, and the bank marked with its key
-    int outside = 0, silent = 0, wrongKey = 0;
-    for (int i = 0; i < 24; ++i)
-        for (int style = 0; style < Style::count; ++style)
-        {
-            const Key k = Key::fromIndex(i);
-            generateBank(r, 2, k, style, (unsigned) (i * 7 + style));
-            wrongKey += r.bankKey[2] == k.index() ? 0 : 1;
-            for (int n = 0; n < patternsPerBank; ++n)
-            {
-                const int index = 2 * patternsPerBank + n;
-                int notes = 0;
-                auto look = [&] (const std::vector<int>& pitches)
-                {
-                    for (int p : pitches) { ++notes; outside += k.contains(p % 12) ? 0 : 1; }
-                };
-                look(pitchesOf(r.mz303.track, r.mz303.rootNote, index));
-                look(pitchesOf(r.mz101.track, r.mz101.rootNote, index));
-                silent += notes == 0 ? 1 : 0;
-            }
-        }
-    check(outside == 0, "GENERATE writes only the key's notes, in all 24 keys and 4 styles", fmt("%d outside", outside));
-    check(silent == 0 && wrongKey == 0, "and every pattern has a part, the bank its key", fmt("%d silent", silent));
-
-    // the same seed, the same bank
-    Rack x, y;
-    generateBank(x, 1, a8, Style::Acid, 1234);
-    generateBank(y, 1, a8, Style::Acid, 1234);
-    bool same = true;
-    for (int s = 0; s < stepsPerPattern; ++s)
-        same &= x.mz303.track.patterns[8].steps[s].load() == y.mz303.track.patterns[8].steps[s].load();
-    check(same, "the same seed writes the same bank");
 }
 
 //============================================================================== the song
@@ -1357,6 +1295,25 @@ void recording()
     }
     check(take.end() == 7 * ticksPerBar, "the take covers the bar it stopped in", fmt("to bar %d", take.end() / ticksPerBar));
     check(s.tracks[Rack::M909].parts.size() == 1, "a machine left out of the take keeps its track");
+
+    Song gapSong = defaultSong();
+    for (auto& track : gapSong.tracks) track.parts.clear();
+    std::fill_n(armed, Rack::channels, true);
+    Recorder gaps;
+    gaps.begin(ticksPerBar, armed);
+    for (int m = 0; m < Rack::channels; ++m)
+    {
+        auto lane = AutoLane { "mixLevel", {{0, 0.7f}}, AutoLane::Interpolation::Step };
+        r.track(m).pattern(4).automation = {lane};
+        r.track(m).pattern(6).automation = {lane};
+        for (int step = 0; step < 48; ++step)
+            gaps.add(r, {step, (int8_t)m, (int8_t)(4 + step / 16), (int8_t)(step % 16)});
+    }
+    gaps.apply(r, gapSong);
+    for (const auto& track : gapSong.tracks)
+        check(track.parts.size() == 2 && track.parts[0].start == ticksPerBar
+              && track.parts[1].start == 3 * ticksPerBar && !track.parts[1].automation.empty(),
+              "automation-only runs survive with a full empty bar between them", fmt("machine %d", track.machine));
 
     // and the song plays it back as the rack played it
     Rack back;
@@ -2387,7 +2344,6 @@ void songPatches()
         const auto song = render(c.panel, c.other, true);       // A on the other, B the panel's
         const auto onOther = render(c.other, -1, false);         // the panel on the other all along
         const auto onPanel = render(c.panel, -1, true);          // no patches at all
-        const auto otherAll = render(c.other, -1, true);         // the panel on the other, both parts
         const size_t bar = (size_t) (48000 * 2);                  // 120 bpm
 
         // How far apart two renders are over a stretch: their loudness, 10 ms at a time, compared.
@@ -2413,7 +2369,12 @@ void songPatches()
         // B's note with A silent: a DX7 voice struck again starts its envelopes from where the
         // last patch left them, as the machine's do, which is the voice's history, not its patch
         const auto songB = render(c.panel, c.other, true, false);
-        const double second = apartBy(songB, onPanel, 3 * bar + settle, 4 * bar), secondApart = apartBy(onPanel, otherAll, 3 * bar + settle, 4 * bar);
+        // Match the note history as well as the clock: each synth rotates its voice
+        // allocator, so sounding A in only one render compares different voices on B.
+        const auto panelB = render(c.panel, -1, true, false);
+        const auto otherB = render(c.other, -1, true, false);
+        const double second = apartBy(songB, panelB, 3 * bar + settle, 4 * bar);
+        const double secondApart = apartBy(panelB, otherB, 3 * bar + settle, 4 * bar);
 
         check(firstApart > 1.0e-3 && first < 0.2 * firstApart,
               fmt("the %s plays a part on its own patch from its first note", c.name).c_str(),

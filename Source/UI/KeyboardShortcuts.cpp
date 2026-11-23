@@ -43,7 +43,7 @@ std::vector<Binding> Map::defaults()
         { Action::CloseEditor, "closeEditor", "Editor: Return to Arrange", Editor, { key(K::escapeKey) } },
         { Action::Quantize, "quantize", "Editor: Quantize notes", Editor, { key('Q') } },
         { Action::Arrow, "arrow", "Tool: Return to Arrow", Song, {} },
-        { Action::Pencil, "pencil", "Tool: Toggle brush / drum stick", Song, {} },
+        { Action::Pencil, "pencil", "Tool: Toggle brush / drum stick", Song, { key('B') } },
         { Action::Eraser, "eraser", "Tool: Eraser", Song, {} },
         { Action::Scissors, "scissors", "Arrange tool: Scissors", Arrange, {} },
         { Action::Glue, "glue", "Arrange tool: Glue", Arrange, {} },

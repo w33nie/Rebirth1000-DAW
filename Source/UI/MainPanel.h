@@ -6,7 +6,6 @@
 #include "Arrange/ArrangeView.h"
 #include "DrumRack.h"
 #include "EffectsBar.h"
-#include "KeyPanel.h"
 #include "MonoRack.h"
 #include "FmRack.h"
 #include "JunoRack.h"
@@ -49,7 +48,6 @@ private:
     Pad drag, push;
     int padNudge = 0, keyNudge = 0;
     Knob shuffle, master;
-    KeyPanel keyPanel;
     Pad fresh { "NEW" }, open { "LOAD" }, save { "SAVE" };
 };
 

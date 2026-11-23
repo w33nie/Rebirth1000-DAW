@@ -96,6 +96,9 @@ private:
     int automationPart = -1;
     std::string automationParam;
     std::vector<debirth::AutoPoint> automationOriginal, automationDraft;
+    debirth::AutoPoint lastPaint { -1, 0 };
+    bool paintStepped = false;
+    void previewAutomation(std::vector<debirth::AutoLane>&, int row, int part) const;
     std::vector<AutoRef> automationSelection;
     std::vector<AutoRef> automationSelectionBeforeBox;
     std::vector<AutoDragPoint> automationDragPoints;

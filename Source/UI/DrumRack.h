@@ -87,6 +87,7 @@ private:
         std::vector<juce::Component*> controls;
         juce::Rectangle<int> area;
         std::unique_ptr<Pad> fl;
+        std::unique_ptr<Knob> send;
         int activeVoice = -1;
     };
 

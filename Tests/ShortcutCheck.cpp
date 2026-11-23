@@ -48,6 +48,8 @@ int main()
     check(map.find(K('A', ctrl, 0), Editor) == A::SelectAll, "Editor select all preserved");
     check(map.find(K(K::deleteKey), Editor) == A::Delete && map.find(K(K::backspaceKey), Arrange) == A::Delete, "Both delete aliases preserved");
     check(map.find(K('Q'), Editor) == A::Quantize && map.find(K(K::escapeKey), Editor) == A::CloseEditor, "Editor Q and Escape defaults preserved");
+    check(map.find(K('B'), Arrange) == A::Pencil && map.find(K('B'), Editor) == A::Pencil,
+          "B toggles Brush in both editing views");
     check(map.assign(A::SoloTrack, K(K::spaceKey)).isNotEmpty(), "Global conflicts are rejected");
     check(map.assign(A::SoloTrack, K('Q')).isEmpty(), "Q may be reused in Arrange separately from editor");
     check(map.find(K('Q'), Arrange) == A::SoloTrack && map.find(K('Q'), Editor) == A::Quantize, "Shared keys dispatch by context");
@@ -226,6 +228,39 @@ int main()
 
     auto processor = std::make_unique<DebirthProcessor>();
     processor->startAfresh(DebirthProcessor::Fresh::AcidDemo);
+    {
+        auto& drum = processor->rack.mz909.track;
+        const int selected = drum.selected.load();
+        auto& pattern = drum.edited();
+        auto original = pattern.automation;
+        pattern.automation = {{"dlySD", {{0, .8f}, {debirth::ticksPerStep, .3f}}},
+                              {"dlyBD", {{0, .6f}}}};
+        RackAutomationLane lane(processor->rack, drum, debirth::Rack::M909, true);
+        lane.setBounds(0, 0, 320, 90);
+        lane.selectParameter("dlySD");
+        auto click = [&](float x, int clicks)
+        {
+            juce::Point<float> point{x, 10.f};
+            const auto now = juce::Time::getCurrentTime();
+            juce::MouseEvent event(juce::Desktop::getInstance().getMainMouseSource(), point,
+                juce::ModifierKeys::leftButtonModifier, 1.f, 0.f, 0.f, 0.f, 0.f,
+                &lane, &lane, now, point, now, clicks, false);
+            lane.mouseDown(event);
+            lane.mouseUp(event);
+        };
+        click(5, 1); click(5, 2);
+        check(pattern.automation[0].points.size() == 1 && pattern.automation[1].points[0].value == .6f,
+              "Rack double-click clears just one step on the selected drum send");
+        check(drum.undoAutomation(false) == selected && pattern.automation[0].points.size() == 2,
+              "Undo restores the cleared send step");
+        click(85, 1); click(85, 2);
+        check(pattern.automation[0].points.size() == 2,
+              "Double-clicking an empty send step leaves it empty");
+        pattern.automation = original;
+        drum.automationUndo.clear();
+        drum.automationRedo.clear();
+        processor->rack.publishPatternAutomation(debirth::Rack::M909, selected);
+    }
     EffectsBar effectsLayout(processor->rack);
     effectsLayout.setBounds(0, 0, 1244, 92);
     check(effectsLayout.layoutIsContained(), "Every Effects-row control remains inside its content-sized box");
@@ -271,6 +306,15 @@ int main()
           && processor->rack.channel[debirth::Rack::M303].solo.load()
           && ! processor->trackMuted(debirth::Rack::M808),
           "Shared Solo supports several tracks without altering explicit Mute");
+    processor->toggleTrackSolo(debirth::Rack::M303, false);
+    check(processor->trackSoloed(debirth::Rack::M303) && !processor->trackSoloed(debirth::Rack::M808),
+          "Clicking one member of a solo group keeps only that member");
+    processor->toggleTrackSolo(debirth::Rack::M808, true);
+    processor->toggleTrackSolo(debirth::Rack::M303, true);
+    check(processor->trackSoloed(debirth::Rack::M808) && !processor->trackSoloed(debirth::Rack::M303),
+          "Ctrl-click adds and removes individual solo members");
+    processor->toggleTrackSolo(debirth::Rack::M808, false);
+    check(!processor->trackSoloed(debirth::Rack::M808), "Clicking the only soloed track releases Solo");
     processor->setTrackSoloed(debirth::Rack::M808, false);
     processor->setTrackSoloed(debirth::Rack::M303, false);
     {
@@ -389,6 +433,32 @@ int main()
         check(afterDelete != layout.song().tracks[(size_t) automationRow].automation.end()
               && afterDelete->points.size() == 2 && processor->song.undo(),
               "Deleting a pasted automation selection is one undoable edit");
+
+        processor->song.edit([&] (debirth::Song& song)
+        {
+            auto& track = song.tracks[(size_t)automationRow];
+            track.parts.clear();
+            debirth::replaceAutomation(track.automation, automationParam,
+                                       {{0, 0.25f}, {8 * debirth::ticksPerStep, 0.75f}});
+        });
+        layout.arrangeTool = arrange::Tool::Pencil;
+        const int step = debirth::ticksPerStep;
+        const juce::Point<float> strokeStart {(float)layout.xOf(2 * step), automationY};
+        const juce::Point<float> strokeEnd {(float)layout.xOf(6 * step), automationTop};
+        automationLane.mouseDown(automationEvent(strokeStart, strokeStart, juce::ModifierKeys::leftButtonModifier, downTime));
+        automationLane.mouseDrag(automationEvent(strokeEnd, strokeStart, juce::ModifierKeys::leftButtonModifier, downTime));
+        automationLane.mouseUp(automationEvent(strokeEnd, strokeStart, 0, downTime));
+        const auto& drawn = layout.song().tracks[(size_t)automationRow].automation;
+        const auto strokeLane = std::find_if(drawn.begin(), drawn.end(), [&] (const auto& lane) { return lane.param == automationParam; });
+        bool filled = strokeLane != drawn.end();
+        for (int cell = 2; filled && cell <= 6; ++cell)
+            filled = std::any_of(strokeLane->points.begin(), strokeLane->points.end(),
+                                 [=] (const auto& point) { return point.tick == cell * step; });
+        check(filled && strokeLane->points.front().value == 0.25f && strokeLane->points.back().value == 0.75f,
+              "A fast Pencil movement fills intermediate steps and retains the surrounding curve");
+        check(processor->song.undo(), "The entire Pencil stroke can be undone together");
+        processor->song.undo(); // restore the original track fixture
+        layout.arrangeTool = arrange::Tool::Arrow;
 
         layout.automationVisible = false;
         check(layout.rowTop(second) - layout.rowTop(first) == arrange::trackHeight
@@ -606,9 +676,15 @@ int main()
                                       { { 0, 0.2f }, { debirth::ticksPerBar, 0.8f } },
                                       debirth::AutoLane::Interpolation::Linear } };
     processor->rack.publishPatternAutomation(debirth::Rack::M303, 2);
+    processor->rack.mz950.track.patterns[5].velocities[4] = 37;
+    processor->rack.mz106.knobs.set(processor->rack.mz106.knobs.indexOf("freq"), -2.25f);
     const auto savedRack = processor->save();
     auto loaded = std::make_unique<DebirthProcessor>();
     loaded->load(savedRack);
+    check(loaded->rack.mz950.track.patterns[5].velocityAt(4, 100, 127) == 37,
+          "Mz950 step velocities survive project reload");
+    check(loaded->rack.mz106.currentFactory() && loaded->rack.mz106.knobs.read().freq == -2.25f,
+          "Factory-bank revision and edited Mz106 cutoff survive project reload");
     check(loaded->trackMuted(debirth::Rack::M808)
           && loaded->rack.channel[debirth::Rack::M808].mute.load()
           && loaded->trackSoloed(debirth::Rack::M303)

@@ -31,6 +31,8 @@ public:
     std::function<void()> onRelease;   // for a pad that works while it is held
 
     void setText(const juce::String&);
+    void setTextHeight(float h) { textHeight = h; repaint(); }
+    juce::ModifierKeys clickModifiers() const { return pressModifiers; }
     void setLit(bool);
     void setMarked(bool);
     void setFace(juce::Colour face, juce::Colour text);
@@ -52,6 +54,8 @@ public:
 
 private:
     juce::String text;
+    float textHeight = 11.f;
+    juce::ModifierKeys pressModifiers;
     juce::Colour face { colours::pad }, ink { colours::light }, led { colours::ledRed };
     juce::Colour ledOff, markedColour { colours::light };
     bool lit = false, marked = false, pressed = false, showsLed = true, litFace = false;

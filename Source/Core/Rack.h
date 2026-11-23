@@ -191,13 +191,6 @@ public:
     // the effects units' knobs
     Knobs<EffectSettings> fx { controlsFx() };
 
-    // The key the panel's KEY is set to (a Key::index()), the style GENERATE writes in, and
-    // the key each bank was written or moved into: -1 where nobody knows - a bank written by
-    // hand - and TRANSPOSE has to work it out from the notes.
-    std::atomic<int> key   { Key { 8, false }.index() };   // 8A, A minor
-    std::atomic<int> style { 0 };
-    std::atomic<int> bankKey[banks] { -1, -1, -1, -1 };
-
     // any thread: the PCF's step, for its lights; -1 stopped
     int pcfStep() const { return pcfPosition.load(std::memory_order_relaxed); }
 
@@ -251,7 +244,7 @@ public:
     // mixer channel's (level, pan, the sends, MUTE and the inserts); the effects units' as
     // their table lists them. A control is saved by its id.
     //
-    static constexpr int FX = channels, owners = channels + 1, maxParams = 64;
+    static constexpr int FX = channels, owners = channels + 1, maxParams = 96;
 
     int knobCount(int owner) const;   // a machine's own, before its mixer channel's
     int paramCount(int owner) const;

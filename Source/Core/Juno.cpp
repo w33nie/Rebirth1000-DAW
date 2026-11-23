@@ -2,6 +2,7 @@
 // Free software under the GNU AGPL v3; see LICENSE.
 
 #include "Juno.h"
+#include "JunoFactory.h"
 
 #include "J106/Banks.h"
 
@@ -31,13 +32,21 @@ const std::vector<Control<JunoSettings>>& controls106()
 Mz106::Mz106() : knobs(controls106())
 {
     loadFactory();
+    resetControls();
 }
 
 //============================================================================== the bank
 
-void Mz106::loadFactory()
+void Mz106::resetControls()
 {
-    memory = j106::factoryBank();
+    knobs.reset();
+    if (currentFactory()) knobs.set(knobs.indexOf("freq"), 5.f);
+}
+
+void Mz106::loadFactory(bool current)
+{
+    revisedFactory = current;
+    memory = current ? currentJunoFactory() : j106::factoryBank();
     name = "FACTORY";
     path.clear();
     factory = true;
@@ -78,6 +87,7 @@ void Mz106::setBank(const j106::Bank& b, const std::string& title)
     name = title;
     path.clear();
 
+    revisedFactory = false;
     factory = true;
     const auto& f = j106::factoryBank();
     for (size_t i = 0; factory && i < b.patches.size(); ++i) factory = b.patches[i].sameSound(f.patches[i]);
@@ -210,7 +220,9 @@ void Mz106::apply()
         patch.applyTo(s);
 
     auto nudge = [] (float v, float by) { return std::clamp(v + by, 0.0f, 10.0f); };
-    s.cutoff  = nudge(s.cutoff, k.freq);
+    // New factory recalls span the entire cutoff slider. Original and imported
+    // banks keep the patch-relative offset used by existing projects and automation.
+    s.cutoff = currentFactory() ? 5.f + k.freq : nudge(s.cutoff, k.freq);
     s.res     = nudge(s.res, k.res);
     s.vcfEnv  = nudge(s.vcfEnv, k.env);
     s.attack  = nudge(s.attack, k.attack);

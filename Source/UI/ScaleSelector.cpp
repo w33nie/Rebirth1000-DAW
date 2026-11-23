@@ -9,21 +9,25 @@ using namespace debirth;
 
 ScaleSelector::ScaleSelector(DebirthProcessor& p) : processor(p)
 {
+    rootButton.setShowsLed(false);
+    rootButton.setTooltip("Master root note");
+    rootButton.onPress = [this] { showMenu(true); };
+    addAndMakeVisible(rootButton);
     button.setShowsLed(false);
     button.setTooltip("Master Key/Scale: Scale Lock filters melodic note grids to these notes. "
                       "Changing it never changes or removes MIDI notes.");
-    button.onPress = [this] { showMenu(); };
+    button.onPress = [this] { showMenu(false); };
     addAndMakeVisible(button);
     refresh();
 }
 
 void ScaleSelector::refresh()
 {
-    button.setText(juce::String(pitchClassName(processor.masterRoot())) + " "
-                   + scaleDefinition(processor.masterScale()).name + "  v");
+    rootButton.setText(pitchClassName(processor.masterRoot()));
+    button.setText(scaleDefinition(processor.masterScale()).name);
 }
 
-void ScaleSelector::showMenu()
+void ScaleSelector::showMenu(bool chooseRoot)
 {
     juce::PopupMenu roots, scales, menu;
     for (int root = 0; root < 12; ++root)
@@ -31,11 +35,10 @@ void ScaleSelector::showMenu()
     for (int scale = 0; scale < scaleTypeCount; ++scale)
         scales.addItem(200 + scale, scaleDefinition((ScaleType) scale).name, true,
                        scale == (int) processor.masterScale());
-    menu.addSubMenu("Root note", roots);
-    menu.addSubMenu("Scale", scales);
+    menu = chooseRoot ? roots : scales;
 
     juce::Component::SafePointer<ScaleSelector> safe(this);
-    menu.showMenuAsync(juce::PopupMenu::Options().withTargetComponent(&button), [safe] (int choice)
+    menu.showMenuAsync(juce::PopupMenu::Options().withTargetComponent(chooseRoot ? &rootButton : &button), [safe] (int choice)
     {
         if (safe == nullptr || choice == 0) return;
         if (choice >= 100 && choice < 112) safe->processor.setMasterRoot(choice - 100);
@@ -47,5 +50,8 @@ void ScaleSelector::showMenu()
 
 void ScaleSelector::resized()
 {
-    button.setBounds(getLocalBounds());
+    auto area = getLocalBounds();
+    rootButton.setBounds(area.removeFromLeft(38));
+    area.removeFromLeft(3);
+    button.setBounds(area);
 }

@@ -33,6 +33,8 @@ struct EffectSettings
     int   pcfMode    = 0;        // pcf::Mode: LP or BP
 
     // DELAY - a send
+    int sendSteps = 3, sendTriplet = 0;
+    float sendFeedback = 0.4f, sendPan = 0.0f;
     int   delaySteps    = 3;     // 1 to 16 sixteenths
     int   delayTriplet  = 0;     // and two thirds of that
     float delayFeedback = 0.4f;  // 0 to 1

@@ -33,6 +33,7 @@ void Pad::setFace(juce::Colour f, juce::Colour t)
 
 void Pad::mouseDown(const juce::MouseEvent& e)
 {
+    pressModifiers = e.mods;
     if (e.mods.isPopupMenu()) return;
     pressed = true;
     repaint();
@@ -190,7 +191,7 @@ void Pad::paint(juce::Graphics& g)
     {
         if (centredText) inside = fullInside;
         g.setColour(ink);
-        g.setFont(fonts::bold(juce::jmin(11.0f, inside.getHeight() - 1.0f)));
+        g.setFont(fonts::bold(juce::jmin(textHeight, inside.getHeight() - 1.0f)));
         g.drawFittedText(text, inside.toNearestInt(), juce::Justification::centred, 1, 0.8f);
     }
 }
@@ -928,6 +929,7 @@ namespace
         int root = 36;
         uint32_t steps[debirth::stepsPerPattern] {};
         uint32_t hits[debirth::NotePattern::rows] {};
+        debirth::NotePattern::Velocities velocities {};
         std::vector<debirth::AutoLane> automation;
     };
     Clip clip;
@@ -957,7 +959,10 @@ void PatternPanel::copyOut()
     if (auto* mono = dynamic_cast<Track<BassPattern>*>(&track))
         for (int i = 0; i < stepsPerPattern; ++i) clip.steps[i] = mono->patterns[index].steps[i].load();
     else if (auto* notes = dynamic_cast<Track<NotePattern>*>(&track))
+    {
+        clip.velocities = notes->patterns[index].velocitySnapshot();
         for (int r = 0; r < NotePattern::rows; ++r) clip.hits[r] = notes->patterns[index].hits[r].load();
+    }
     else if (auto* drums = dynamic_cast<Track<DrumPattern>*>(&track))
         for (int r = 0; r < DrumPattern::rows; ++r) clip.hits[r] = drums->patterns[index].hits[r].load();
 }
@@ -1004,6 +1009,7 @@ void PatternPanel::pasteIn()
         auto& p = notes->patterns[index];
         if (clip.kind == Clip::Notes)
         {
+            p.restoreVelocities(clip.velocities);
             for (int r = 0; r < NotePattern::rows; ++r) p.hits[r].store(clip.hits[r]);
             p.length = clip.length;
             p.automation = clip.automation;
@@ -1404,12 +1410,12 @@ MixerStrip::MixerStrip(debirth::Channel& c, const juce::String& n)
     addAndMakeVisible(mute);
 
     solo.setLedColour(colours::stepYellow);
-    solo.setTooltip("Solo this machine. Several machines may be soloed together.");
+    solo.setTooltip("Solo this machine. Ctrl-click to add or remove this machine from a solo group.");
     solo.onPress = [this]
     {
         const bool next = ! (isSoloed ? isSoloed(channel) : channel.solo.load());
-        if (setSoloed) setSoloed(channel, next); else channel.solo = next;
-        solo.setLit(next);
+        if (setSoloed) setSoloed(channel, solo.clickModifiers().isCtrlDown()); else channel.solo = next;
+        solo.setLit(isSoloed ? isSoloed(channel) : channel.solo.load());
     };
     addAndMakeVisible(solo);
 

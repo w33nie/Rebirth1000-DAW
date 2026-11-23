@@ -48,6 +48,10 @@ const std::vector<Control<EffectSettings>>& controlsFx()
         { "springTension", "TENSION",  0,   1, &S::springTension },
         { "springPre",     "PRE",      0,   1, &S::springPre },
         { "limiter",       "LIMIT",    0,   1, nullptr, &S::limiter, "OFF|ON" },
+        { "sendSteps", "STEPS", 1, 16, nullptr, &S::sendSteps },
+        { "sendTriplet", "TRIPLET", 0, 1, nullptr, &S::sendTriplet, "OFF|ON" },
+        { "sendFeedback", "F.BACK", 0, 1, &S::sendFeedback },
+        { "sendPan", "PAN", -1, 1, &S::sendPan },
     };
     return table;
 }

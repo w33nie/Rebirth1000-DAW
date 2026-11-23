@@ -156,15 +156,32 @@ void RackAutomationLane::showParameterMenu()
     });
 }
 
-void RackAutomationLane::showClearMenu()
+void RackAutomationLane::clearStep(int step)
+{
+    auto* active = lane();
+    if (!active) return;
+    auto points = active->points;
+    points.erase(std::remove_if(points.begin(), points.end(), [step](const auto& p)
+        { return p.tick / ticksPerStep == step; }), points.end());
+    if (points.size() == active->points.size()) return;
+    const auto before = pattern().automation;
+    replaceAutomation(pattern().automation, parameter, points);
+    track.rememberAutomationEdit(track.selected.load(), before);
+    publish();
+}
+
+void RackAutomationLane::showClearMenu(int step)
 {
     juce::PopupMenu menu;
+    menu.addItem(3, "Clear Step", lane() && std::any_of(lane()->points.begin(), lane()->points.end(),
+        [step](const auto& p) { return p.tick / ticksPerStep == step; }));
     menu.addItem(1, "Clear Parameter", lane() != nullptr && ! lane()->points.empty());
     menu.addItem(2, "Clear All Automation", ! pattern().automation.empty());
     juce::Component::SafePointer<RackAutomationLane> safe(this);
-    menu.showMenuAsync(juce::PopupMenu::Options().withTargetComponent(this), [safe] (int id)
+    menu.showMenuAsync(juce::PopupMenu::Options().withTargetComponent(this), [safe, step, target = track.selected.load(), param = parameter] (int id)
     {
-        if (safe == nullptr) return;
+        if (safe == nullptr || safe->track.selected.load() != target || safe->parameter != param) return;
+        if (id == 3) safe->clearStep(step);
         if (id == 1) safe->clearSelectedParameter();
         if (id == 2) safe->clearAll();
     });
@@ -203,7 +220,36 @@ void RackAutomationLane::mouseDown(const juce::MouseEvent& e)
 {
     if (selectorBounds().contains(e.position)) { showParameterMenu(); return; }
     if (! graphBounds().contains(e.position) || selectedIndex() < 0) return;
-    if (e.mods.isPopupMenu()) { showClearMenu(); return; }
+    if (e.position.x >= graphBounds().getX() + graphBounds().getWidth() * pattern().len() / stepsPerPattern) return;
+    const int step = stepAt(e.position.x);
+    if (e.mods.isPopupMenu()) { showClearMenu(step); return; }
+    if (e.getNumberOfClicks() == 2)
+    {
+        // A first click on an empty cell painted a point. Cancel that click without
+        // leaving an undo operation that could resurrect it.
+        if (insertedStep == step && insertedPattern == track.selected.load() && insertedParameter == parameter
+            && !track.automationUndo.empty())
+        {
+            const auto& edit = track.automationUndo.back();
+            if (edit.pattern == insertedPattern && !edit.applyVelocity && edit.after == pattern().automation)
+            {
+                pattern().automation = edit.before;
+                track.automationUndo.pop_back();
+                publish();
+            }
+        }
+        insertedStep = -1;
+        clearStep(step);
+        return;
+    }
+    insertedStep = -1;
+    if (!lane() || std::none_of(lane()->points.begin(), lane()->points.end(),
+                                [step](const auto& p) { return p.tick / ticksPerStep == step; }))
+    {
+        insertedStep = step;
+        insertedPattern = track.selected.load();
+        insertedParameter = parameter;
+    }
     gesturePattern = std::clamp(track.selected.load(), 0, patternsPerTrack - 1);
     beforeGesture = pattern().automation;
     lastPaintedStep = stepAt(e.position.x);
@@ -216,13 +262,15 @@ void RackAutomationLane::mouseDown(const juce::MouseEvent& e)
 
 void RackAutomationLane::mouseDrag(const juce::MouseEvent& e)
 {
-    if (gesturePattern >= 0 && track.selected.load() != gesturePattern)
+    if (gesturePattern < 0) return;
+    if (track.selected.load() != gesturePattern)
     {
         mouseUp(e);
         return;
     }
     if (! graphBounds().contains(e.position)) return;
     const int step = stepAt(e.position.x);
+    insertedStep = -1;
     const float value = valueAt(e.position.y);
     if (step == lastPaintedStep) { putStep(step, value); return; }
     const int from = std::min(step, lastPaintedStep), to = std::max(step, lastPaintedStep);

@@ -375,7 +375,7 @@ void TrackList::mouseDown(const juce::MouseEvent& e)
     switch (hit)
     {
         case Hit::Mute:    toggle(&SongTrack::mute); break;
-        case Hit::Solo:    toggle(&SongTrack::solo); break;
+        case Hit::Solo:    state.processor.toggleTrackSolo(state.song().tracks[(size_t)row].machine, e.mods.isCtrlDown()); break;
         case Hit::Shuffle: toggle(&SongTrack::shuffle); break;
         case Hit::Rack:
             if (state.showMachine) state.showMachine(state.song().tracks[(size_t) row].machine);
@@ -397,7 +397,9 @@ void TrackList::openTrackMenu(int row)
 void TrackList::mouseDoubleClick(const juce::MouseEvent& e)
 {
     int row = -1;
-    if (hitAt(e.getPosition(), row) == Hit::Name && row >= 0 && state.showMachine)
+    const auto hit = hitAt(e.getPosition(), row);
+    if ((hit == Hit::Name || hit == Hit::Colour || hit == Hit::Machine || hit == Hit::None)
+        && ! e.mods.isPopupMenu() && juce::isPositiveAndBelow(row, (int) state.song().tracks.size()) && state.showMachine)
         state.showMachine(state.song().tracks[(size_t) row].machine);
 }
 
@@ -440,9 +442,22 @@ void TrackList::menu(int row)
     juce::PopupMenu colourMenu;
     for (int c = 0; c < trackColours; ++c)
     {
-        juce::PopupMenu::Item item("        ");
+        juce::PopupMenu::Item item("Colour " + juce::String(c + 1));
+        juce::Image swatch(juce::Image::ARGB, 16, 16, true);
+        juce::Graphics g(swatch);
+        g.setColour(trackColour(c));
+        g.fillRoundedRectangle(1.f, 1.f, 14.f, 14.f, 2.f);
+        if (t.colour == c)
+        {
+            g.setColour(trackColour(c).contrasting());
+            g.drawLine(4.f, 8.f, 7.f, 11.f, 2.f);
+            g.drawLine(7.f, 11.f, 12.f, 5.f, 2.f);
+        }
+        auto icon = std::make_unique<juce::DrawableImage>();
+        icon->setImage(swatch);
+        item.image = std::move(icon);
         item.itemID = 200 + c;
-        item.colour = trackColour(c);
+        // Leave text and hover colours to the menu theme.
         item.isTicked = t.colour == c;
         colourMenu.addItem(item);
     }

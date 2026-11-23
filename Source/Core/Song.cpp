@@ -184,7 +184,7 @@ namespace
 
     // The 950's: a tied step carries on a note the step before had, so a run of them is one
     // note, from the step that struck it to half way through the last.
-    void samplerNotes(Part& part, const Track<NotePattern>& t, int pattern, int repeats)
+    void samplerNotes(Part& part, const Track<NotePattern>& t, int pattern, int repeats, bool useVelocity)
     {
         const NotePattern& p = t.patterns[pattern];
         const int len = p.len();
@@ -200,7 +200,8 @@ namespace
                 n.tick = from * ticksPerStep;
                 n.length = (last - from) * ticksPerStep + half;
                 n.pitch = k;
-                n.velocity = p.get(NotePattern::accentRow, from % len) ? accented : plain;
+                n.velocity = useVelocity ? p.velocityAt(from % len, plain, accented)
+                                         : p.get(NotePattern::accentRow, from % len) ? accented : plain;
                 part.notes.push_back(n);
                 from = -1;
             };
@@ -232,7 +233,7 @@ Part partFromPattern(Rack& rack, int machine, int pattern, int repeats)
         using T = std::decay_t<decltype(x)>;
         if constexpr (isMono<T>)       monoNotes(part, x, pattern, repeats);
         else if constexpr (isDrums<T>) drumNotes(part, x, machine, pattern, repeats);
-        else                           samplerNotes(part, x.track, pattern, repeats);
+        else                           samplerNotes(part, x.track, pattern, repeats, std::is_same_v<T, Mz950>);
     });
 
     part.sortNotes();

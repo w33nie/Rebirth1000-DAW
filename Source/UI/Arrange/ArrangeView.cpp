@@ -342,13 +342,15 @@ bool ArrangeView::perform(shortcuts::Action action)
                 for (int i = 0; i < (int) state.song().tracks[(size_t) t].parts.size(); ++i) state.selection.insert({ t, i });
             update(); return true;
         case A::SoloTrack:
+            if (selectedMachine() < 0) return false;
+            state.processor.toggleTrackSolo(selectedMachine(), false);
+            update(); return true;
         case A::MuteTrack:
             if (selectedMachine() < 0) return false;
             state.doc().edit([row = state.track, action] (Song& song)
             {
                 auto& track = song.tracks[(size_t) row];
-                if (action == A::SoloTrack) track.solo = ! track.solo;
-                else track.mute = ! track.mute;
+                track.mute = ! track.mute;
             });
             update(); return true;
         default: break;

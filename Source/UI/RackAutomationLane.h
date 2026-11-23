@@ -31,7 +31,8 @@ private:
     juce::Rectangle<float> selectorBounds() const;
     juce::Rectangle<float> graphBounds() const;
     void showParameterMenu();
-    void showClearMenu();
+    void showClearMenu(int step);
+    void clearStep(int step);
     std::vector<int> availableParameters() const;
     int selectedIndex() const;
     debirth::PatternBase& pattern() const;
@@ -53,6 +54,8 @@ private:
     int lastPaintedStep = -1;
     std::vector<debirth::AutoLane> beforeGesture;
     int gesturePattern = -1;
+    int insertedPattern = -1, insertedStep = -1;
+    std::string insertedParameter;
     int shownPattern = -1;
     int shownPosition = -2;
 };

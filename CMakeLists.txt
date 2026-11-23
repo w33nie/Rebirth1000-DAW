@@ -152,7 +152,6 @@ target_sources(Rebirth1000 PRIVATE
     Source/UI/MonoRack.cpp
     Source/UI/DrumRack.cpp
     Source/UI/EffectsBar.cpp
-    Source/UI/KeyPanel.cpp
     Source/UI/SamplerRack.cpp
     Source/UI/ScaleSelector.cpp
     Source/UI/FmRack.cpp
@@ -219,3 +218,9 @@ target_sources(ShortcutCheck PRIVATE Tests/ShortcutCheck.cpp)
 target_include_directories(ShortcutCheck PRIVATE ${CORE_INCLUDES})
 target_link_libraries(ShortcutCheck PRIVATE Rebirth1000 juce::juce_audio_utils)
 add_test(NAME shortcuts COMMAND ShortcutCheck)
+
+add_executable(JunoPresetCheck Tests/JunoPresetCheck.cpp
+    "${MZ106_PATH}/Source/J106/Engine.cpp" "${MZ106_PATH}/Source/J106/Banks.cpp"
+    "${MZ106_PATH}/Source/J106/Patch.cpp")
+target_include_directories(JunoPresetCheck PRIVATE Source "${MZ106_PATH}/Source")
+add_test(NAME juno-presets COMMAND JunoPresetCheck)

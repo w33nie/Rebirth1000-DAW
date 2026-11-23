@@ -40,8 +40,7 @@ TransportBar::TransportBar(DebirthProcessor& p)
       shuffle("SHUFFLE", 0.0f, 1.0f, 0.0f,
               [&p] { return p.rack.shuffle.load(); }, [&p] (float v) { p.rack.shuffle = v; }),
       master("MASTER", 0.0f, 1.0f, 0.8f,
-             [&p] { return p.rack.master.load(); }, [&p] (float v) { p.rack.master = v; }),
-      keyPanel(p)
+             [&p] { return p.rack.master.load(); }, [&p] (float v) { p.rack.master = v; })
 {
     toStart.setShowsLed(false);
     toStart.setTooltip("Return to the start of the song (the keypad's . key).");
@@ -105,7 +104,7 @@ TransportBar::TransportBar(DebirthProcessor& p)
     addAndMakeVisible(shuffle);
     addAndMakeVisible(master);
 
-    fresh.setTooltip("Start again: the factory grooves in every bank, or an empty rack.");
+    fresh.setTooltip("Start a new Empty Rack project.");
     open.setTooltip("Load a rack saved before.");
     save.setTooltip("Save the rack - every pattern, knob and fader - to a file.");
     fresh.onPress = [this] { if (onNew) onNew(); };
@@ -117,7 +116,6 @@ TransportBar::TransportBar(DebirthProcessor& p)
         addAndMakeVisible(*b);
     }
 
-    addAndMakeVisible(keyPanel);
 }
 
 void TransportBar::start()
@@ -132,7 +130,6 @@ void TransportBar::tick()
 
     play.setLit(playing);
     scaleSelector.refresh();
-    keyPanel.tick();
     stop.setLit(! playing);
     const bool blink = (juce::Time::getMillisecondCounter() / 250) % 2 == 0;
     rec.setLit(recording ? (! processor.overdubEnding || blink) : (processor.recordReady && blink));
@@ -161,7 +158,6 @@ void TransportBar::refresh()
     shuffle.refresh();
     master.refresh();
     scaleSelector.refresh();
-    keyPanel.refresh();
     tempo.repaint();
 }
 
@@ -177,7 +173,7 @@ void TransportBar::resized()
     rec.setBounds(r.removeFromLeft(44));
     r.removeFromLeft(12);
 
-    scaleSelector.setBounds(r.removeFromLeft(112).withSizeKeepingCentre(112, 30).translated(0, 6));
+    scaleSelector.setBounds(r.removeFromLeft(166).withSizeKeepingCentre(166, 30).translated(0, 6));
     r.removeFromLeft(6);
     tempo.setBounds(r.removeFromLeft(88).withSizeKeepingCentre(88, 34).translated(0, 6));
     r.removeFromLeft(6);
@@ -195,7 +191,6 @@ void TransportBar::resized()
     r.removeFromRight(6);
     fresh.setBounds(r.removeFromRight(52).withSizeKeepingCentre(52, 30));
 
-    keyPanel.setBounds(r.reduced(8, 0));
 }
 
 void TransportBar::paint(juce::Graphics& g)
@@ -513,7 +508,7 @@ RackView::RackView(DebirthProcessor& p)
     MixerStrip::isMuted = [this, machineOf] (const Channel& c) { return processor.trackMuted(machineOf(c)); };
     MixerStrip::isSoloed = [this, machineOf] (const Channel& c) { return processor.trackSoloed(machineOf(c)); };
     MixerStrip::setMuted = [this, machineOf] (const Channel& c, bool on) { processor.setTrackMuted(machineOf(c), on); };
-    MixerStrip::setSoloed = [this, machineOf] (const Channel& c, bool on) { processor.setTrackSoloed(machineOf(c), on); };
+    MixerStrip::setSoloed = [this, machineOf] (const Channel& c, bool on) { processor.toggleTrackSolo(machineOf(c), on); };
 }
 
 void RemoveButton::paint(juce::Graphics& g)
@@ -657,24 +652,16 @@ MainPanel::MainPanel(DebirthProcessor& p)
 
     transport.onNew = [this]
     {
-        // the factory grooves with one demo song or the other, an empty rack, or neither
         using Fresh = DebirthProcessor::Fresh;
-        enum { cancel, acid, ambient, empty };
-        auto* ask = new juce::AlertWindow("Start again?",
-            "Every pattern and knob will be replaced - with the factory grooves (four banks: acid, "
-            "techno, electro and deep house) and a demo song, or with an empty rack to write your own.\n\n"
-            "The acid demo is a rave tune at 132 bpm. The ambient demo is something to fall asleep "
-            "to: the sea and whales, a pad and a slow melody, at 72.",
-            juce::MessageBoxIconType::QuestionIcon, this);
-        ask->addButton("Acid demo", acid);
-        ask->addButton("Ambient demo", ambient);
-        ask->addButton("Empty rack", empty);
+        enum { cancel, empty };
+        auto* ask = new juce::AlertWindow("New Project", {}, juce::MessageBoxIconType::NoIcon, this);
+        ask->addButton("Empty Rack", empty);
         ask->addButton("Cancel", cancel, juce::KeyPress(juce::KeyPress::escapeKey));
         ask->enterModalState(true, juce::ModalCallbackFunction::create([this] (int choice)
         {
             if (choice == cancel) return;
             processor.rack.playing = false;
-            processor.startAfresh(choice == acid ? Fresh::AcidDemo : choice == ambient ? Fresh::AmbientDemo : Fresh::Empty);
+            processor.startAfresh(Fresh::Empty);
             processor.rackFile = juce::File();   // a new rack, not saved anywhere yet
         }), true);
     };

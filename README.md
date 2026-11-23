@@ -237,7 +237,7 @@ disk.
   PLAY in the Arrange window turns it on.
 - **Getting started:** right-click a track's lane and *Insert a pattern* from the rack. It
   becomes a part that plays exactly as the pattern did - slides, accents, ties and shuffle
-  and all - so the factory grooves, GENERATE and TRANSPOSE all feed the song. Or play the
+  and all. Or play the
   rack into the song live - see [Recording a song](#recording-a-song).
 - **The toolbox** is along the top, and on the right mouse button as on the ST:
   - With no tool button selected, the default **ARROW** behavior picks, moves (to another track of the same kind too), copies with Alt-drag, and
@@ -366,14 +366,13 @@ under ALSA, or use JACK.
   or **LOAD .SYX** for any DX7 cartridge, then a voice. **BRIGHT** moves the voice's
   modulators, **ATTACK**, **DECAY** and **RELEASE** lengthen or shorten every envelope, and
   **MOD** is the mod wheel, so whatever vibrato the voice gives it. Its steps are a grid of
-  notes like the Mz950's - chords, accents and ties. GENERATE gives it chords in the key.
+  notes like the Mz950's - chords, accents and ties.
 - **Mz106** - a Juno-106, from [Mz106](https://github.com/simozzer/Mz106): pick a patch from
   the 128 it comes with, numbered as a 106 numbers them, A11 to B88 - or **LOAD .SYX** for
   Juno-106 patches, a bank or a single one. **FREQ**, **RES**, **ENV**, **A** and **R** move
   the patch's own sliders, **CHORUS** overrides its chorus, and **VOLUME** is the plugin's:
   a single-note line wants it up, a chord doesn't. A 106 has no velocity, so accents play as
-  any other note. Its steps are a grid of notes like the Mz7's. GENERATE gives it an
-  arpeggio of the chords; its chorus hisses as a real one does. **MORPH TO** picks a second
+  any other note. Its steps are a grid of notes like the Mz7's. Its chorus hisses as a real one does. **MORPH TO** picks a second
   patch, and **MORPH** moves from one to the other. The sliders go step by step, as the 106
   reads them, and the switches (waveforms, range, chorus, HPF) flip half way. Automate MORPH
   in a song to sweep slowly from one sound to another.
@@ -516,20 +515,9 @@ with. Its light is green while it waits and orange while it is taking something 
 is orange much of the time, turn the MASTER or a fader down. Racks saved by 0.9 or before open
 with it on.
 
-## Keys, for harmonic mixing
+## Root note and scale
 
-The **KEY** section names the key as Mixed In Key does, on the Camelot wheel: **1A-12A**
-are minor, **1B-12B** major. Drag it or use the wheel to go round; click to swap A and B. It
-shows the keys that mix with it, and the key of the bank the Mz303 is showing.
-
-- **GENERATE** fills that bank, on every machine, with eight new grooves in the key and the
-  **STYLE** - acid, techno, electro or deep - laid out as the factory banks are: bass lines
-  and leads from the key's scale over a progression of its chords, drums varied from the
-  style's factory patterns, and the Mz950 playing a kit's percussion or a tuned programme's
-  chords. Every press writes new ones.
-- **TRANSPOSE** moves that bank's bass lines and leads into the key, degree for degree - so
-  C minor sent to 8B becomes C major, not just a different pitch. A bank written by hand has
-  its key worked out from its notes. The drums are left as they are.
+Use the two adjacent top-bar selectors to choose the global root note and scale. Enable Scale Lock for a melodic track to use that scale when editing its notes.
 
 ## Troubleshooting
 

@@ -287,18 +287,31 @@ void PartLane::updateAutomationDraft(int row, juce::Point<float> position)
         && automationPart < (int) state.song().tracks[(size_t) row].parts.size())
     {
         const auto& part = state.song().tracks[(size_t) row].parts[(size_t) automationPart];
-        point.tick = part.sourceOffset + point.tick - part.start;
+        point.tick = part.sourceOffset + juce::jlimit(0, part.length - 1, point.tick - part.start);
     }
-    if (drag == Drag::AutomationMove)
+    if (lastPaint.tick < 0) lastPaint = point;
+    auto first = lastPaint, last = point;
+    if (first.tick > last.tick) std::swap(first, last);
+    auto atTick = [&](int tick) { return std::lower_bound(automationDraft.begin(), automationDraft.end(), tick,
+        [](const AutoPoint& p, int t) { return p.tick < t; }); };
+    std::vector<AutoPoint> stroke;
+    if (!automationOriginal.empty() && first.tick > 0)
+        stroke.push_back({first.tick - 1, automationAt(automationDraft, first.tick - 1, paintStepped)});
+    const int owner = automationOwner(row);
+    const bool discrete = state.processor.rack.paramStepped(owner, state.processor.rack.paramIndex(owner, automationParam));
+    const int stride = juce::jmax(1, state.grid());
+    for (int tick = first.tick; tick < last.tick; tick += stride)
     {
-        automationDraft = automationOriginal;
-        if (automationPointIndex >= 0 && automationPointIndex < (int) automationDraft.size())
-            automationDraft.erase(automationDraft.begin() + automationPointIndex);
+        const float fraction = float(tick - first.tick) / float(last.tick - first.tick);
+        const float value = first.value + fraction * (last.value - first.value);
+        stroke.push_back({tick, discrete ? std::round(value) : value});
     }
-    auto at = std::lower_bound(automationDraft.begin(), automationDraft.end(), point.tick,
-                               [] (const AutoPoint& p, int tick) { return p.tick < tick; });
-    if (at != automationDraft.end() && at->tick == point.tick) *at = point;
-    else automationDraft.insert(at, point);
+    stroke.push_back(first.tick == last.tick ? point : last);
+    if (!automationOriginal.empty())
+        stroke.push_back({last.tick + 1, automationAt(automationDraft, last.tick + 1, paintStepped)});
+    auto pos = automationDraft.erase(atTick(stroke.front().tick), atTick(stroke.back().tick + 1));
+    automationDraft.insert(pos, stroke.begin(), stroke.end());
+    lastPaint = point;
 }
 
 void PartLane::commitAutomationDraft()
@@ -442,6 +455,27 @@ void PartLane::paintPart(juce::Graphics& g, juce::Rectangle<float> r, const Part
 // A row's automation in its own lane under the parts: held before its first point and after
 // its last, with steps for switches and straight interpolation for continuous controls.
 //
+void PartLane::previewAutomation(std::vector<AutoLane>& lanes, int row, int part) const
+{
+    if (row != automationRow) return;
+    if (drag == Drag::AutomationDraw && part == automationPart)
+        replaceAutomation(lanes, automationParam, automationDraft);
+    if (drag != Drag::AutomationMove) return;
+    for (auto& lane : lanes)
+    {
+        if (lane.param != automationParam) continue;
+        for (auto& point : lane.points)
+            for (const auto& moving : automationDragPoints)
+                if (moving.ref.part == part && moving.ref.tick == point.tick)
+                {
+                    point.tick += automationMoveTicks;
+                    point.value += automationMoveValue;
+                    break;
+                }
+        std::stable_sort(lane.points.begin(), lane.points.end(), [](auto a, auto b) { return a.tick < b.tick; });
+    }
+}
+
 void PartLane::paintAutomation(juce::Graphics& g, int row, int owner, const std::vector<AutoLane>& lanes) const
 {
     if (! state.automationVisible) return;
@@ -454,21 +488,17 @@ void PartLane::paintAutomation(juce::Graphics& g, int row, int owner, const std:
     const auto& rack = state.processor.rack;
     const float top = bounds.getY() + 5.0f, height = bounds.getHeight() - 10.0f;
     const float width = (float) getWidth();
-    std::vector<AutoLane> visibleLanes = lanes;
-    if (row == automationRow && ! automationParam.empty()
-        && std::none_of(visibleLanes.begin(), visibleLanes.end(), [this] (const AutoLane& lane) { return lane.param == automationParam; }))
-        visibleLanes.push_back({ automationParam, automationDraft });
+    const auto& visibleLanes = lanes;
 
     for (size_t l = 0; l < visibleLanes.size(); ++l)
     {
         const auto& lane = visibleLanes[l];
         const int param = rack.paramIndex(owner, lane.param);
         if (param < 0 || lane.points.empty() || ! state.shows(owner, lane.param)) continue;
-        const auto& points = (row == automationRow && lane.param == automationParam
-                              && (drag == Drag::AutomationDraw || drag == Drag::AutomationMove)) ? automationDraft : lane.points;
+        const auto& points = lane.points;
         if (points.empty()) continue;
         const float lo = rack.paramLo(owner, param), hi = rack.paramHi(owner, param);
-        const bool stepped = rack.paramStepped(owner, param);
+        const bool stepped = rack.paramStepped(owner, param) || lane.interpolation == AutoLane::Interpolation::Step;
         auto yOf = [&] (float v) { return top + height * (1.0f - juce::jlimit(0.0f, 1.0f, (v - lo) / juce::jmax(1.0e-6f, hi - lo))); };
 
         juce::Path path;
@@ -579,8 +609,20 @@ void PartLane::paint(juce::Graphics& g)
         if (state.shown(t))
         {
             auto shown = tracks[(size_t) t].automation;
-            for (const auto& part : tracks[(size_t) t].parts)
-                for (const auto& lane : part.automation)
+            previewAutomation(shown, t, -1);
+            const auto& parts = tracks[(size_t) t].parts;
+            for (const auto& part : parts)
+            {
+                std::vector<AutoLane> preview;
+                const int index = int(&part - parts.data());
+                const bool editing = t == automationRow && (drag == Drag::AutomationMove
+                    || (drag == Drag::AutomationDraw && index == automationPart));
+                if (editing)
+                {
+                    preview = part.automation;
+                    previewAutomation(preview, t, index);
+                }
+                for (const auto& lane : editing ? preview : part.automation)
                     for (const auto& point : lane.points)
                         if (point.tick >= part.sourceOffset && point.tick < part.sourceOffset + part.length)
                         {
@@ -588,9 +630,12 @@ void PartLane::paint(juce::Graphics& g)
                             auto found = std::find_if(shown.begin(), shown.end(), [&] (const AutoLane& l) { return l.param == lane.param; });
                             if (found != shown.end()) found->interpolation = lane.interpolation;
                         }
+            }
             paintAutomation(g, t, tracks[(size_t) t].machine, shown);
         }
-    paintAutomation(g, fxRow(song), Rack::FX, song.fx);
+    auto fx = song.fx;
+    previewAutomation(fx, fxRow(song), -1);
+    paintAutomation(g, fxRow(song), Rack::FX, fx);
 
     // what a drag would do
     const auto mouse = getMouseXYRelative().toFloat();
@@ -781,12 +826,25 @@ void PartLane::mouseDown(const juce::MouseEvent& e)
         {
             automationRow = autoRow;
             automationParam = param;
+            if (partIndex < 0 && autoRow < (int) state.song().tracks.size())
+            {
+                const int tick = (int) state.tickAt(e.position.x);
+                const auto& parts = state.song().tracks[(size_t) autoRow].parts;
+                for (int i = 0; i < (int) parts.size(); ++i)
+                    if (tick >= parts[i].start && tick < parts[i].end()
+                        && std::any_of(parts[i].automation.begin(), parts[i].automation.end(),
+                            [&](const AutoLane& l) { return l.param == param; })) partIndex = i;
+            }
             automationPart = partIndex;
+            lastPaint.tick = -1;
+            paintStepped = state.processor.rack.paramStepped(owner, paramIndex)
+                || (lane != lanes.end() && lane->interpolation == AutoLane::Interpolation::Step);
             if (partIndex >= 0)
             {
                 const auto& partLanes = state.song().tracks[(size_t) autoRow].parts[(size_t) partIndex].automation;
                 const auto partLane = std::find_if(partLanes.begin(), partLanes.end(), [&] (const AutoLane& l) { return l.param == param; });
                 automationOriginal = partLane == partLanes.end() ? std::vector<AutoPoint>() : partLane->points;
+                if (partLane != partLanes.end()) paintStepped = state.processor.rack.paramStepped(owner, paramIndex) || partLane->interpolation == AutoLane::Interpolation::Step;
             }
             else automationOriginal = lane == lanes.end() ? std::vector<AutoPoint>() : lane->points;
             automationDraft = automationOriginal;

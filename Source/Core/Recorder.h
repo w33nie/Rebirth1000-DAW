@@ -50,7 +50,7 @@ public:
     // The take into the song. Each armed machine's track is wiped over the take and its
     // parts put in; its SHUFFLE is set as the machine's was, so they swing as they did.
     //
-    void apply(Rack&, Song&) const;
+    void apply(Rack&, Song&, std::function<bool(int, int, int)> hasLiveAutomation = {}) const;
 
 private:
     struct Run

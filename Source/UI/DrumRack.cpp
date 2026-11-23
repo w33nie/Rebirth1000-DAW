@@ -97,6 +97,20 @@ void DrumRack::configureFlSwitches()
                 refreshFlSwitches();
             };
             addAndMakeVisible(*pad);
+            auto voiceIndex = [this, column] { return columns[(size_t) column].activeVoice; };
+            auto param = [this, voiceIndex] { return 2 + (int) voiceList.size() + voiceIndex(); };
+            col.send = std::make_unique<Knob>("DLY", 0.f, 1.f, 0.f,
+                [this, voiceIndex] { return drumEffects.send[voiceIndex()].load(); },
+                [this, voiceIndex, param] (float value)
+                {
+                    drumEffects.send[voiceIndex()] = value;
+                    ControlHooks::move(&drumEffects, param(), value);
+                });
+            col.send->setColours(colours::pad, colours::stepOrange, theme.ink);
+            col.send->onHeld = [this, param] (bool held) { ControlHooks::hold(&drumEffects, param(), held); };
+            col.send->onAutomation = [this, param] (bool clear) { ControlHooks::select(&drumEffects, param(), clear); };
+            col.send->hasAutomation = [this, param] { return ControlHooks::hasAutomation(&drumEffects, param()); };
+            addAndMakeVisible(*col.send);
         }
     }
     refreshFlSwitches();
@@ -125,7 +139,12 @@ void DrumRack::selectMaster()
 void DrumRack::selectAutomationParameter(const std::string& id, bool clear)
 {
     int context = -1;
-    if (id == "accent") context = -2;
+    if (id.rfind("dly", 0) == 0)
+    {
+        for (int v = 0; v < (int)voiceList.size(); ++v)
+            if (id == "dly" + std::string(voiceList[v].code)) { context = v; break; }
+    }
+    else if (id == "accent") context = -2;
     else if (id.rfind("mix", 0) != 0 && id != "volume" && id != "flDepth" && id != "flSpeed")
     {
         context = automationVoice >= 0 ? automationVoice : 0;
@@ -182,7 +201,7 @@ void DrumRack::updateAutomationContext(int voice)
                    || id == "mixComp" || id == "flDepth" || id == "flSpeed";
         else
         {
-            include = id.rfind(prefix, 0) == 0 || id == "fl" + std::string(voiceList[(size_t) voice].code);
+            include = id == "dly" + std::string(voiceList[(size_t) voice].code) || id.rfind(prefix, 0) == 0 || id == "fl" + std::string(voiceList[(size_t) voice].code);
             // Hardware-paired voices share their physical sound controls; show those controls
             // in both contexts while retaining each voice's independent FL route.
             if (! include && column >= 0)
@@ -210,7 +229,10 @@ void DrumRack::refreshFlSwitches()
 {
     for (auto& col : columns)
         if (col.fl != nullptr && col.activeVoice >= 0)
+        {
             col.fl->setLit(drumEffects.fl[col.activeVoice].load());
+            col.send->refresh();
+        }
 }
 
 // which pattern row each select pad shows: AC first, then the instruments
@@ -338,7 +360,7 @@ void DrumRack::tick(bool blinkPhase)
 
 int DrumRack::preferredHeight() const
 {
-    const int knobs = isFolded() ? 0 : maxKnobs * knobHeight + labelHeight + 4;
+    const int knobs = isFolded() ? 0 : maxKnobs * knobHeight + labelHeight + 4 + 36;
     const int height = 8 + 30 + FoldBar::height + 4 + knobs + 8 + 24 + 8 + 44 + 4
                      + RackAutomationLane::drumHeight + 10;
     return isFolded() ? juce::jmax(foldedMinimum, height) : height;
@@ -382,12 +404,15 @@ void DrumRack::resized()
         if (col.fl != nullptr)
         {
             col.fl->setVisible(! folded);
+            col.send->setVisible(! folded);
+            col.send->setBounds(col.area.withY(col.area.getBottom()).withHeight(36).withSizeKeepingCentre(34, 36));
             auto band = col.area.withTrimmedTop(col.area.getHeight() - labelHeight);
             if (! folded) col.fl->setBounds(band.withSizeKeepingCentre(34, 18));
         }
     }
 
     inner.removeFromTop(8);
+    if (! folded) inner.removeFromTop(36);
     auto select = inner.removeFromTop(24);
     for (size_t pad = 0; pad < voices.size(); ++pad)
     {

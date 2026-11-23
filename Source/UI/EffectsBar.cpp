@@ -115,6 +115,8 @@ EffectsBar::EffectsBar(Rack& r)
 
     auto header = std::make_unique<Pad>("REVERB");
     reverbHeader = header.get(); reverbHeader->setShowsLed(false);
+    reverbHeader->setTextHeight(9.f);
+    reverbHeader->setCentredText(true);
     reverbHeader->setTooltip("Choose the room or spring reverb algorithm.");
     reverbHeader->onPress = [this] { chooseReverbType(); };
     addAndMakeVisible(*reverbHeader); owned.push_back(std::move(header));
@@ -131,6 +133,11 @@ EffectsBar::EffectsBar(Rack& r)
         [&fx] (int v) { const int i = fx.indexOf("delaySteps"); fx.set(i, (float) v); ControlHooks::move(&fx, i, fx.get(i)); });
     delaySteps->setTooltip("The delay's time, in sixteenths at the rack's tempo. Drag up or down, or use the wheel.");
     addAndMakeVisible(*delaySteps);
+    const int sendStepIndex = fx.indexOf("sendSteps");
+    sendSteps = std::make_unique<LedNumber>(1, stepsPerPattern, 3, 2,
+        [&fx, sendStepIndex] { return (int) fx.get(sendStepIndex); },
+        [&fx, sendStepIndex](int value) { fx.set(sendStepIndex, (float)value); ControlHooks::move(&fx, sendStepIndex, (float)value); });
+    addAndMakeVisible(*sendSteps);
 
     compMaster = toggle("compMaster", "", "Enable the master COMP while preserving its settings.");
     units = {
@@ -140,6 +147,8 @@ EffectsBar::EffectsBar(Rack& r)
         { "DELAY", { delaySteps.get(), toggle("delayTriplet", "3", "Triplet: two thirds of the steps."),
                      control("delayFeedback"), control("delayPan") }, {}, 0 },
         { "REVERB", { reverbDecay, reverbMiddle, reverbPre }, {}, 0 },
+        { "DLY SEND", {sendSteps.get(), toggle("sendTriplet", "3", "Triplet drum delay time"),
+                       control("sendFeedback"), control("sendPan")}, {}, 0 },
         { "FLANGER", { flTarget, flDepth, flSpeed }, {}, 0 },
         { "COMP", { control("compRatio"), control("compThreshold"), compMaster }, {}, 0 },
     };
@@ -193,6 +202,8 @@ void EffectsBar::refreshDynamicControls()
 {
     const bool spring = rack.fx.get(rack.fx.indexOf("reverbType")) > 0.5f;
     reverbHeader->setText(spring ? "SPRING REVERB" : "REVERB");
+    reverbHeader->setSize(juce::GlyphArrangement::getStringWidthInt(fonts::bold(9.f), spring ? "SPRING REVERB" : "REVERB") + 12,
+                          reverbHeader->getHeight());
     reverbMiddle->setLegend(spring ? "TENSION" : "TONE");
     const int copy = flangerMachine / Rack::types;
     flTarget->setText(juce::String(Rack::typeOf(flangerMachine) == Rack::M808 ? "808" : "909") + (copy ? " 2" : ""));
@@ -259,6 +270,7 @@ void EffectsBar::tick()
     pcfDisplay.tick();
     pcfPattern->repaint();
     delaySteps->repaint();
+    sendSteps->repaint();
 }
 
 void EffectsBar::follow()
@@ -306,6 +318,8 @@ void EffectsBar::resized()
         if (count > 1) content += controlGap * (count - 1);
         int header = 60;
         const juce::String name(u.name);
+        if (name == "DELAY") return 2 * padX + 40 + 2 * (controlGap + knobWidth);
+        if (name == "DLY SEND") return 2 * padX + 40 + controlGap + knobWidth;
         if (name == "REVERB") header = 100;
         else if (name == "FLANGER") header = 60 + 4 + 42;
         else if (name == "COMP") header = 60 + 4 + 26;
@@ -323,11 +337,27 @@ void EffectsBar::resized()
         auto inner = u.area.reduced(padX, padY);
         auto header = inner.removeFromTop(headerHeight);
         const juce::String name(u.name);
-        if (name == "REVERB") reverbHeader->setBounds(header.withWidth(100));
-        else if (name == "FLANGER") flTarget->setBounds(header.withTrimmedLeft(64).withWidth(42));
-        else if (name == "COMP") compMaster->setBounds(header.withTrimmedLeft(64).withWidth(26));
+        if (name == "REVERB") reverbHeader->setBounds(header.withWidth(reverbHeader->getWidth()));
+        else if (name == "FLANGER") flTarget->setBounds(header.withTrimmedLeft(juce::GlyphArrangement::getStringWidthInt(fonts::bold(9.f), name) + 12).withWidth(42));
+        else if (name == "COMP") compMaster->setBounds(header.withTrimmedLeft(juce::GlyphArrangement::getStringWidthInt(fonts::bold(9.f), name) + 12).withWidth(26));
         const int y = inner.getY(), h = inner.getHeight();
 
+        if (name == "DELAY" || name == "DLY SEND")
+        {
+            auto steps = inner.removeFromLeft(40);
+            u.parts[0]->setBounds(steps.getX(), y + 12, 40, 23);
+            u.parts[1]->setBounds(steps.getX(), y + 38, 26, 18);
+            inner.removeFromLeft(controlGap);
+            if (name == "DLY SEND")
+                u.parts[2]->setBounds(inner.removeFromTop(h / 2));
+            else
+            {
+                u.parts[2]->setBounds(inner.removeFromLeft(knobWidth));
+                inner.removeFromLeft(controlGap);
+            }
+            u.parts[3]->setBounds(inner);
+            continue;
+        }
         int x = inner.getX();
         for (auto* p : u.parts)
         {
@@ -351,8 +381,13 @@ void EffectsBar::paint(juce::Graphics& g)
     for (const auto& u : units)
     {
         theme.drawFace(g, u.area);
+        if (juce::String(u.name) == "FLANGER" || juce::String(u.name) == "DLY SEND")
+        {
+            g.setColour(juce::Colour(0xff263a32));
+            g.fillRoundedRectangle(u.area.reduced(2).toFloat(), 3.0f);
+        }
 
-        auto tag = u.area.reduced(8, 6).removeFromTop(18).withWidth(juce::String(u.name) == "REVERB" ? 100 : 60);
+        auto tag = u.area.reduced(8, 6).removeFromTop(18).withWidth(juce::roundToInt(juce::GlyphArrangement::getStringWidth(fonts::bold(9.f), u.name)) + 8);
         if (juce::String(u.name) == "REVERB")
         {
             continue;
@@ -360,13 +395,13 @@ void EffectsBar::paint(juce::Graphics& g)
         g.setColour(colours::mixerEdge);
         g.fillRoundedRectangle(tag.toFloat(), 2.0f);
         g.setColour(colours::light);
-        g.setFont(fonts::bold(10.5f));
+        g.setFont(fonts::bold(9.f));
         g.drawText(u.name, tag, juce::Justification::centred);
 
 
-        if (juce::String(u.name) == "PCF" || juce::String(u.name) == "DELAY")
+        if (juce::String(u.name) == "PCF" || juce::String(u.name) == "DELAY" || juce::String(u.name) == "DLY SEND")
         {
-            const auto* led = juce::String(u.name) == "PCF" ? (juce::Component*) pcfPattern.get() : delaySteps.get();
+            const auto* led = u.parts.front();
             g.setColour(colours::light.withAlpha(0.75f));
             g.setFont(fonts::bold(9.0f));
             g.drawText(juce::String(u.name) == "PCF" ? "PATTERN" : "STEPS",

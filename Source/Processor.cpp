@@ -99,6 +99,21 @@ void DebirthProcessor::setTrackSoloed(int machine, bool soloed)
     });
 }
 
+void DebirthProcessor::toggleTrackSolo(int machine, bool additive)
+{
+    if (machine < 0 || machine >= Rack::channels) return;
+    const bool wasSolo = trackSoloed(machine);
+    song.edit([=](Song& s)
+    {
+        bool otherSolo = false;
+        for (const auto& t : s.tracks)
+            if (t.machine != machine && rack.channel[t.machine].inRack && t.solo) otherSolo = true;
+        for (auto& t : s.tracks)
+            if (t.machine == machine) t.solo = !wasSolo || (!additive && otherSolo);
+            else if (!additive) t.solo = false;
+    });
+}
+
 void DebirthProcessor::setMasterRoot(int root)
 {
     root = ((root % 12) + 12) % 12;
@@ -164,33 +179,6 @@ void DebirthProcessor::writeFactoryGrooves()
 }
 
 //============================================================================== the KEY section
-
-void DebirthProcessor::generateInKey()
-{
-    const int bank = keyBank();
-    generateBank(rack, bank, Key::fromIndex(rack.key.load()), rack.style.load(),
-                 (unsigned) juce::Random::getSystemRandom().nextInt());
-
-    // every machine to the same slot of that bank, so they play the new grooves together
-    const int slot = bank * patternsPerBank + rack.mz303.track.selected.load() % patternsPerBank;
-    for (int m = 0; m < Rack::channels; ++m)
-    {
-        auto& t = rack.track(m);
-        t.selected = slot;
-        if (! rack.playing.load()) t.current = slot;
-    }
-
-    ++loads;
-}
-
-void DebirthProcessor::transposeToKey()
-{
-    const int bank = keyBank();
-    const int known = rack.bankKey[bank].load();
-    const Key from = known >= 0 ? Key::fromIndex(known) : detectKey(rack, bank);
-    transposeBank(rack, bank, from, Key::fromIndex(rack.key.load()));
-    ++loads;
-}
 
 // the 950s' programmes the song's parts change to, built ahead so each lands on its beat
 void DebirthProcessor::prepareSongPatches()
@@ -292,7 +280,14 @@ void DebirthProcessor::drainTake()
     auto put = [this] (debirth::Song& s)
     {
         s = beforeTake;
-        take.apply(rack, s);
+        take.apply(rack, s, [this] (int machine, int start, int end)
+        {
+            for (const auto& tweak : tweaks)
+                if (tweak.owner == machine)
+                    for (const auto& point : tweak.points)
+                        if (point.tick >= start && point.tick < end) return true;
+            return false;
+        });
         putTweaks(s);
     };
     if (takeShown) song.adjust(put);
@@ -624,6 +619,8 @@ namespace
             pt.setProperty("index", i, nullptr);
             pt.setProperty("length", p.len(), nullptr);
             pt.setProperty("words", wordsToText(p.*words, count), nullptr);
+            if constexpr (std::is_same_v<P, NotePattern>)
+                pt.setProperty("velocities", wordsToText(p.velocities, stepsPerPattern), nullptr);
             saveAutomation(pt, p.automation);
             t.appendChild(pt, nullptr);
         }
@@ -632,6 +629,8 @@ namespace
     template <class P, class Owner, class Words>
     void loadTrack(const juce::ValueTree& t, Track<P>& tr, Words Owner::* words, int count)
     {
+        tr.automationUndo.clear();
+        tr.automationRedo.clear();
         tr.selected = juce::jlimit(0, patternsPerTrack - 1, (int) t.getProperty("selected", 0));
         tr.current = tr.selected.load();
         tr.shuffle = (bool) t.getProperty("shuffle", true);
@@ -666,6 +665,8 @@ namespace
             auto& p = tr.patterns[i];
             p.length = juce::jlimit(1, stepsPerPattern, (int) pt.getProperty("length", stepsPerPattern));
             textToWords(pt.getProperty("words").toString(), p.*words, count);
+            if constexpr (std::is_same_v<P, NotePattern>)
+                textToWords(pt.getProperty("velocities").toString(), p.velocities, stepsPerPattern);
             p.automation = loadAutomation(pt);
         }
     }
@@ -686,6 +687,8 @@ namespace
         save(t, m.track);
         if constexpr (isDrums<Machine>)
         {
+            for (int i = 0; i < Machine::voices; ++i)
+                t.setProperty("dlySend" + juce::String(i), m.effects.send[i].load(), nullptr);
             t.setProperty("flDepth", m.effects.depth.load(), nullptr);
             t.setProperty("flSpeed", m.effects.speed.load(), nullptr);
             juce::StringArray enabled;
@@ -704,6 +707,8 @@ namespace
         load(t, m.track);
         if constexpr (isDrums<Machine>)
         {
+            for (int i = 0; i < Machine::voices; ++i)
+                m.effects.send[i] = juce::jlimit(0.0f, 1.0f, (float) t.getProperty("dlySend" + juce::String(i), 0.0f));
             m.effects.depth = (float) t.getProperty("flDepth", 0.45f);
             m.effects.speed = (float) t.getProperty("flSpeed", 0.25f);
             for (int i = 0; i < Machine::voices; ++i) m.effects.fl[i] = false;
@@ -746,6 +751,7 @@ namespace
         {
             t.setProperty("program", m.program(), nullptr);
             t.setProperty("morphTo", m.morphTarget(), nullptr);
+            t.setProperty("factoryRevision", m.currentFactory() ? 1 : 0, nullptr);
             if (! m.isFactory())
             {
                 const auto s = j106::bankSysex(m.bank());
@@ -798,7 +804,7 @@ namespace
                 && count > 0)
                 m.setBank(b, t.getProperty("bankName", "BANK").toString().toStdString());
             else
-                m.loadFactory();
+                m.loadFactory((int)t.getProperty("factoryRevision", 0) >= 1);
             m.selectProgram((int) t.getProperty("program", 0));
             m.setMorphTarget((int) t.getProperty("morphTo", -1));
         }
@@ -965,12 +971,7 @@ juce::ValueTree DebirthProcessor::save() const
     root.setProperty("master", rack.master.load(), nullptr);
     root.setProperty("masterRoot", masterRoot(), nullptr);
     root.setProperty("masterScale", juce::String(scaleDefinition(masterScale()).id), nullptr);
-    root.setProperty("key", juce::String(Key::fromIndex(rack.key.load()).code()), nullptr);
-    root.setProperty("style", styleName(rack.style.load()), nullptr);
-    juce::StringArray bankKeys;
-    for (int b = 0; b < banks; ++b)
-        bankKeys.add(rack.bankKey[b].load() < 0 ? juce::String("-") : juce::String(Key::fromIndex(rack.bankKey[b].load()).code()));
-    root.setProperty("bankKeys", bankKeys.joinIntoString(" "), nullptr);
+
 
     juce::StringArray foldedNames;
     for (int m = 0; m < Rack::channels; ++m)
@@ -1049,21 +1050,6 @@ void DebirthProcessor::load(const juce::ValueTree& root)
     for (int m = 0; m < Rack::channels; ++m)
         if (root.getProperty("midi").toString() == machineNames[m]) rack.midiMachine = m;
 
-    // the key, as its code: "8A"; -1 for anything else
-    auto keyOf = [] (const juce::String& code)
-    {
-        const int number = code.dropLastCharacters(1).getIntValue();
-        const auto letter = code.getLastCharacter();
-        if (number < 1 || number > 12 || (letter != 'A' && letter != 'B')) return -1;
-        return Key { number, letter == 'B' }.index();
-    };
-    if (const int k = keyOf(root.getProperty("key").toString()); k >= 0) rack.key = k;
-    for (int s = 0; s < Style::count; ++s)
-        if (root.getProperty("style").toString() == styleName(s)) rack.style = s;
-    const auto bankKeys = juce::StringArray::fromTokens(root.getProperty("bankKeys").toString(), " ", "");
-    for (int b = 0; b < banks && b < bankKeys.size(); ++b)
-        rack.bankKey[b] = keyOf(bankKeys[b]);
-
     for (int m = 0; m < Rack::channels; ++m)
         rack.visit(m, [&root, m] (auto& x) { loadWhole(root, machineNames[m], x); });
 
@@ -1129,10 +1115,17 @@ void DebirthProcessor::startAfresh(Fresh fresh)
     masterRootValue = 0;
     masterScaleValue = (int) ScaleType::Major;
     ++scaleRevision;
-    for (auto& k : rack.bankKey) k = -1;   // the KEY and STYLE are the DJ's, and stay
 
     for (int m = 0; m < Rack::channels; ++m)
-        rack.visit(m, [] (auto& x) { x.knobs.reset(); });
+        rack.visit(m, [] (auto& x)
+        {
+            if constexpr (std::is_same_v<std::decay_t<decltype(x)>, Mz106>)
+            {
+                if (x.isFactory() && !x.currentFactory()) x.loadFactory();
+                x.resetControls();
+            }
+            else x.knobs.reset();
+        });
     rack.fx.reset();
 
     for (int m = 0; m < Rack::channels; ++m)
@@ -1142,6 +1135,8 @@ void DebirthProcessor::startAfresh(Fresh fresh)
         t.selected = 0;
         t.current = 0;
         t.shuffle = true;
+        t.automationUndo.clear();
+        t.automationRedo.clear();
         t.enableChain(false);
         t.setChain({});
         t.acid = {};

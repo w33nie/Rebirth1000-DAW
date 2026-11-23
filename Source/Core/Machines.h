@@ -178,6 +178,7 @@ struct DrumEffects
     static constexpr int maxVoices = 16;
     std::atomic<float> depth { 0.45f }, speed { 0.25f };
     std::atomic<bool> fl[maxVoices] {};
+    std::atomic<float> send[maxVoices] {};
 
     uint32_t mask(int voices) const
     {
@@ -205,12 +206,30 @@ public:
     DrumEffects effects;
     Track<DrumPattern> track;
 
-    void prepare(double rate)      { engine.prepare(rate); flanger.prepare(rate); }
+    void prepare(double rate)      { engine.prepare(rate); flanger.prepare(rate); sendDelay.prepare(rate, 6.5); }
     void update()                  { engine.setSettings(knobs.read()); }
     void render(float* left, float* right, int n)
     {
-        engine.renderRouted(left, right, n, effects.mask(voices));
-        flanger.process(left, right, n, effects.depth.load(), effects.speed.load());
+        render(left, right, n, EffectSettings{}, 6000.0);
+    }
+
+    void render(float* left, float* right, int n, const EffectSettings& fx, double stepSamples)
+    {
+        float gains[voices];
+        for (int v = 0; v < voices; ++v) gains[v] = effects.send[v].load();
+        const auto mask = effects.mask(voices);
+        const double time = stepSamples * fx.sendSteps * (fx.sendTriplet ? 2.0 / 3.0 : 1.0);
+        float send[256];
+        while (n > 0)
+        {
+            const int count = std::min(n, 256);
+            engine.renderRouted(left, right, count, mask, send, gains);
+            flanger.process(left, right, count, effects.depth.load(), effects.speed.load());
+            sendDelay.process(send, left, right, count, time, fx.sendFeedback, fx.sendPan);
+            left += count;
+            right += count;
+            n -= count;
+        }
     }
 
     void start() { track.rewind(); }
@@ -239,6 +258,7 @@ public:
 private:
     Engine engine;
     Flanger flanger;
+    StepDelay sendDelay;
 };
 
 const std::vector<Control<tb303::Settings>>& controls303();

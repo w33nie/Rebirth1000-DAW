@@ -547,6 +547,7 @@ void PartEditor::paint(juce::Graphics& g)
     {
         g.setFont(fonts::bold(8.5f));
         const auto& sampler = machine == Rack::M950 ? state.processor.rack.mz950 : state.processor.rack.mz950b;
+        const bool drumDisk = juce::File(sampler.diskPath()).getFileName().equalsIgnoreCase("Drums.hfe");
         for (const auto& span : sampler.keySpans())
         {
             int firstRow = rows(), lastRow = -1;
@@ -555,6 +556,17 @@ void PartEditor::paint(juce::Graphics& g)
                 const int pitch = pitchOfRow(row);
                 if (pitch >= span.low && pitch <= span.high)
                 {
+                    if (drumDisk)
+                    {
+                        const bool black = isBlack(pitch);
+                        const float w = (float) gr.getX() * (black ? 0.62f : 1.f);
+                        const juce::Rectangle<float> key(1.f, yOfRow(row), w - 2.f, (float)rowHeight());
+                        g.setColour(black ? juce::Colour(0xff111111) : juce::Colour(0xffe9e9e4));
+                        g.fillRect(key.reduced(0, 0.5f));
+                        g.setColour(black ? juce::Colours::white : juce::Colours::black);
+                        g.drawFittedText(juce::String(span.sample).trim(), key.toNearestInt().reduced(2, 0),
+                                         juce::Justification::centredLeft, 1, 0.7f);
+                    }
                     firstRow = juce::jmin(firstRow, row);
                     lastRow = juce::jmax(lastRow, row);
                 }
@@ -565,7 +577,7 @@ void PartEditor::paint(juce::Graphics& g)
             g.setColour(colour.withAlpha(0.18f));
             g.fillRect(juce::Rectangle<float>((float) gr.getX(), y, (float) gr.getWidth(), h));
             g.setColour(colour.brighter(0.3f));
-            g.drawText(juce::String(span.sample), juce::Rectangle<float>((float) gr.getX() + 4.0f, y, 160.0f, juce::jmin(h, 12.0f)),
+            if (!drumDisk) g.drawText(juce::String(span.sample), juce::Rectangle<float>((float) gr.getX() + 4.0f, y, 160.0f, juce::jmin(h, 12.0f)),
                        juce::Justification::centredLeft);
         }
     }
@@ -753,7 +765,7 @@ void PartEditor::mouseDown(const juce::MouseEvent& e)
     const int i = noteAt(e.position);
     const int row = rowAt(e.position.y);
 
-    if (state.editorTool == Tool::Eraser)
+    if (state.editorTool == Tool::Eraser || (state.editorTool == Tool::Pencil && e.getNumberOfClicks() == 2))
     {
         if (i >= 0)
         {

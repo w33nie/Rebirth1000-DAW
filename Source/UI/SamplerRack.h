@@ -31,6 +31,7 @@ public:
     void paint(juce::Graphics&) override;
     void mouseDown(const juce::MouseEvent&) override;
     void mouseDrag(const juce::MouseEvent&) override;
+    void mouseUp(const juce::MouseEvent&) override;
     void mouseWheelMove(const juce::MouseEvent&, const juce::MouseWheelDetails&) override;
 
 private:
@@ -51,6 +52,9 @@ private:
     uint32_t shownScaleRevision = 0;
 
     bool paintOn = true;
+    static constexpr int velocityHeight = 40;
+    int velocityPattern = -1;
+    debirth::NotePattern::Velocities beforeVelocity {};
     int lastStep = -1;
     int shownPosition = -2;
     float wheel = 0;
@@ -75,7 +79,7 @@ public:
     {
         const int top = 8 + 30 + 28 + 8 + 64 + 8 + FoldBar::height;
         return isFolded() ? juce::jmax(foldedMinimum, top + 8)
-                          : top + 2 + 12 + 26 * 10 + 10 + RackAutomationLane::melodicHeight + 4;
+                          : top + 2 + 12 + 26 * 10 + 40 + 10 + RackAutomationLane::melodicHeight + 4;
     }
 
     // the step roll folded away, and told of when its bar is clicked - the height changes

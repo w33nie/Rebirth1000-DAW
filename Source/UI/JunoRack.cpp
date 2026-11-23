@@ -37,7 +37,7 @@ JunoRack::JunoRack(Mz106& j, Channel& c, std::function<bool()> p, const Theme& t
         if (bankBox.getSelectedId() == factoryId && ! juno.isFactory())
         {
             juno.loadFactory();
-            juno.knobs.reset();
+            juno.resetControls();
             message.clear();
             refresh();
         }
@@ -54,9 +54,10 @@ JunoRack::JunoRack(Mz106& j, Channel& c, std::function<bool()> p, const Theme& t
     programBox.onChange = [this]
     {
         const int i = programBox.getSelectedItemIndex();
-        if (i >= 0 && i != juno.program() && juno.selectProgram(i))
+        if (i >= 0 && juno.isFactory() && !juno.currentFactory()) juno.loadFactory();
+        if (i >= 0 && juno.selectProgram(i))
         {
-            juno.knobs.reset();
+            juno.resetControls();
             follow();
         }
     };
@@ -117,7 +118,7 @@ void JunoRack::chooseSyx()
                 message = "NO JUNO-106 PATCHES IN IT";
             else
             {
-                juno.knobs.reset();
+                juno.resetControls();
                 message.clear();
             }
             refresh();

@@ -69,7 +69,7 @@ int SampleRoll::patternRowOf(int row) const
 juce::Rectangle<int> SampleRoll::cell(int step, int row) const
 {
     const float w = (float) (getWidth() - labelWidth) / (float) stepsPerPattern;
-    const float h = (float) (getHeight() - headerHeight) / (float) rows;
+    const float h = (float) (getHeight() - headerHeight - velocityHeight) / (float) rows;
     const int x0 = labelWidth + juce::roundToInt(w * (float) step);
     const int x1 = labelWidth + juce::roundToInt(w * (float) (step + 1));
     const int y0 = headerHeight + juce::roundToInt(h * (float) row);
@@ -85,7 +85,7 @@ int SampleRoll::stepAt(int x) const
 
 int SampleRoll::rowAt(int y) const
 {
-    const float h = (float) (getHeight() - headerHeight) / (float) rows;
+    const float h = (float) (getHeight() - headerHeight - velocityHeight) / (float) rows;
     return y < headerHeight ? -1 : juce::jlimit(0, rows - 1, (int) ((float) (y - headerHeight) / h));
 }
 
@@ -101,6 +101,16 @@ void SampleRoll::mouseDown(const juce::MouseEvent& e)
     const int step = stepAt(e.x), row = rowAt(e.y);
     if (step < 0 || row < 0) return;
 
+    if (e.y >= getHeight() - velocityHeight)
+    {
+        if (!e.mods.isLeftButtonDown() || step >= track.edited().len()) return;
+        velocityPattern = track.selected.load();
+        beforeVelocity = track.edited().velocitySnapshot();
+        lastStep = step;
+        mouseDrag(e);
+        return;
+    }
+    if (patternRowOf(row) < 0) return;
     paintOn = ! e.mods.isPopupMenu() && ! track.edited().get(patternRowOf(row), step);
     lastStep = step;
     apply(step, row);
@@ -109,6 +119,17 @@ void SampleRoll::mouseDown(const juce::MouseEvent& e)
 void SampleRoll::mouseDrag(const juce::MouseEvent& e)
 {
     const int step = stepAt(e.x);
+    if (velocityPattern >= 0)
+    {
+        if (track.selected.load() != velocityPattern || step < 0) return;
+        auto& p = track.edited();
+        const int v = juce::jlimit(1, 127, juce::roundToInt(127.f * (getHeight() - e.y) / velocityHeight));
+        for (int i = std::min(lastStep, step); i <= std::max(step, lastStep) && i < p.len(); ++i)
+            p.velocities[i] = v;
+        lastStep = step;
+        repaint();
+        return;
+    }
     if (step < 0 || step == lastStep) return;
 
     // along the row it started on
@@ -116,6 +137,21 @@ void SampleRoll::mouseDrag(const juce::MouseEvent& e)
     if (row < 0) return;
     lastStep = step;
     apply(step, row);
+}
+
+void SampleRoll::mouseUp(const juce::MouseEvent&)
+{
+    if (velocityPattern < 0) return;
+    auto& p = track.patterns[velocityPattern];
+    const auto after = p.velocitySnapshot();
+    if (after != beforeVelocity)
+    {
+        track.automationUndo.push_back({velocityPattern, {}, {}, [&p, before = beforeVelocity, after](bool redo)
+            { p.restoreVelocities(redo ? after : before); }});
+        if (track.automationUndo.size() > 100) track.automationUndo.erase(track.automationUndo.begin());
+        track.automationRedo.clear();
+    }
+    velocityPattern = -1;
 }
 
 void SampleRoll::mouseWheelMove(const juce::MouseEvent& e, const juce::MouseWheelDetails& w)
@@ -234,6 +270,15 @@ void SampleRoll::paint(juce::Graphics& g)
         }
     }
 
+    g.setColour(colours::light);
+    g.drawText("VELOCITY", 4, getHeight() - velocityHeight, labelWidth - 8, velocityHeight, juce::Justification::centredLeft);
+    for (int s = 0; s < length; ++s)
+    {
+        const auto c = cell(s, 0);
+        const int h = juce::jmax(1, p.velocityAt(s, Mz950::velocity, Mz950::accentVelocity) * (velocityHeight - 4) / 127);
+        g.setColour(hitColour);
+        g.fillRect(c.getX() + 2, getHeight() - 2 - h, c.getWidth() - 4, h);
+    }
     if (length < stepsPerPattern)
     {
         const int x = cell(length, 0).getX();

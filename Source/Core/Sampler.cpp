@@ -262,7 +262,7 @@ void Mz950::step()
     if (engine == nullptr) return;
 
     const bool tie = p.get(NotePattern::tieRow, i);
-    const int vel = p.get(NotePattern::accentRow, i) ? accentVelocity : velocity;
+    const int vel = p.velocityAt(i, velocity, accentVelocity);
 
     for (int k = 0; k < NotePattern::notes; ++k)
     {

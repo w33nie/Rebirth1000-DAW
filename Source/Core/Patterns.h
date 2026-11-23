@@ -7,6 +7,7 @@
 #include "Song.h"
 
 #include <atomic>
+#include <functional>
 #include <algorithm>
 #include <cstdint>
 #include <array>
@@ -61,7 +62,7 @@ struct BassStep
 
 struct PatternBase
 {
-    static constexpr int automationParams = 64;
+    static constexpr int automationParams = 96;
     static constexpr int automationPoints = 34; // two boundaries plus two points per step
 
     struct PublishedLane
@@ -248,6 +249,25 @@ struct DrumPattern : GridPattern<17>
 //
 struct NotePattern : GridPattern<130>
 {
+    using Velocities = std::array<int, stepsPerPattern>;
+    std::array<std::atomic<int>, stepsPerPattern> velocities {};
+    Velocities velocitySnapshot() const
+    {
+        Velocities result {};
+        for (int i = 0; i < stepsPerPattern; ++i) result[i] = velocities[i].load();
+        return result;
+    }
+    void restoreVelocities(const Velocities& values)
+    {
+        for (int i = 0; i < stepsPerPattern; ++i) velocities[i] = values[i];
+    }
+    void clear() { GridPattern::clear(); restoreVelocities({}); }
+    void copyFrom(const NotePattern& p) { GridPattern::copyFrom(p); restoreVelocities(p.velocitySnapshot()); }
+    int velocityAt(int step, int plain, int accent) const
+    {
+        const int v = velocities[step].load();
+        return v > 0 ? std::min(v, 127) : get(accentRow, step) ? accent : plain;
+    }
     static constexpr int notes     = 128;
     static constexpr int accentRow = 128;
     static constexpr int tieRow    = 129;
@@ -272,6 +292,7 @@ struct TrackBase
     {
         int pattern = 0;
         std::vector<AutoLane> before, after;
+        std::function<void(bool)> applyVelocity;
     };
     std::vector<AutomationEdit> automationUndo, automationRedo;
 
@@ -329,7 +350,8 @@ struct TrackBase
         if (from.empty()) return -1;
         auto edit = std::move(from.back());
         from.pop_back();
-        pattern(edit.pattern).automation = redo ? edit.after : edit.before;
+        if (edit.applyVelocity) edit.applyVelocity(redo);
+        else pattern(edit.pattern).automation = redo ? edit.after : edit.before;
         to.push_back(edit);
         return edit.pattern;
     }

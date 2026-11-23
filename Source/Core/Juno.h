@@ -60,7 +60,9 @@ public:
     // ---------------------------------------------------------------- message thread
 
     // the 128 patches Mz106 comes with, or a .syx from disk
-    void loadFactory();
+    void loadFactory(bool current = true);
+    bool currentFactory() const { return revisedFactory.load(); }
+    void resetControls();
     bool loadSyx(const std::string& path, std::string& error);
     bool isFactory() const { return factory; }
     const std::string& syxPath() const { return path; }
@@ -117,6 +119,7 @@ private:
     j106::Bank memory;
     std::string path, name;
     bool factory = true;
+    std::atomic<bool> revisedFactory {true};
     int programIndex = 0;
     int morphIndex = -1;
 

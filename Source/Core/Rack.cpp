@@ -207,13 +207,20 @@ namespace
 
     int drumEffectCount(int owner)
     {
-        if (Rack::typeOf(owner) == Rack::M808) return 2 + tr808::Voice::count;
-        if (Rack::typeOf(owner) == Rack::M909) return 2 + tr909::Voice::count;
+        if (Rack::typeOf(owner) == Rack::M808) return 2 + 2 * tr808::Voice::count;
+        if (Rack::typeOf(owner) == Rack::M909) return 2 + 2 * tr909::Voice::count;
         return 0;
     }
 
     std::string drumEffectId(int owner, int i)
     {
+        const int voices = (drumEffectCount(owner) - 2) / 2;
+        if (i >= 2 + voices)
+        {
+            const int v = i - 2 - voices;
+            const std::string code = Rack::typeOf(owner) == Rack::M808 ? tr808::voiceInfo(v).code : tr909::voiceInfo(v).code;
+            return "dly" + code;
+        }
         if (i == 0) return "flDepth";
         if (i == 1) return "flSpeed";
         const int voice = i - 2;
@@ -224,6 +231,13 @@ namespace
 
     std::string drumEffectName(int owner, int i)
     {
+        const int voices = (drumEffectCount(owner) - 2) / 2;
+        if (i >= 2 + voices)
+        {
+            const int v = i - 2 - voices;
+            const std::string code = Rack::typeOf(owner) == Rack::M808 ? tr808::voiceInfo(v).code : tr909::voiceInfo(v).code;
+            return code + " DLY SEND";
+        }
         if (i == 0) return "FLANGER DEPTH";
         if (i == 1) return "FLANGER SPEED";
         const int voice = i - 2;
@@ -310,7 +324,7 @@ bool Rack::paramStepped(int owner, int i) const
     const int panel = panelKnobCount(const_cast<Rack&>(*this), owner);
     if (i < panel) return withKnobs(const_cast<Rack&>(*this), owner, [i] (auto& k) { return k.control(i).sw != nullptr; });
     const int fxCount = owner < channels ? drumEffectCount(owner) : 0;
-    if (i < panel + fxCount) return i - panel >= 2;
+    if (i < panel + fxCount) return i - panel >= 2 && i - panel < 2 + (fxCount - 2) / 2;
     return mixerParams[i - panel - fxCount].stepped;
 }
 
@@ -329,6 +343,7 @@ float Rack::paramGet(int owner, int i) const
                 const int f = i - panel;
                 if (f == 0) return machine.effects.depth.load();
                 if (f == 1) return machine.effects.speed.load();
+                if (f >= 2 + T::voices) return machine.effects.send[f - 2 - T::voices].load();
                 return machine.effects.fl[f - 2].load() ? 1.0f : 0.0f;
             }
             return 0.0f;
@@ -369,6 +384,7 @@ void Rack::paramSet(int owner, int i, float v)
                 const int f = i - panel;
                 if (f == 0) machine.effects.depth = std::clamp(v, 0.0f, 1.0f);
                 else if (f == 1) machine.effects.speed = std::clamp(v, 0.0f, 1.0f);
+                else if (f >= 2 + T::voices) machine.effects.send[f - 2 - T::voices] = std::clamp(v, 0.0f, 1.0f);
                 else machine.effects.fl[f - 2] = v > 0.5f;
             }
         });
@@ -881,9 +897,10 @@ void Rack::renderSpan(int from, int to)
         if (! channel[m].inRack.load(std::memory_order_relaxed)) continue;
         float* l = buffers[m].data() + from;
         float* r = rights[m].data() + from;
-        visit(m, [l, r, n] (auto& x)
+        visit(m, [this, l, r, n] (auto& x)
         {
-            if constexpr (isStereo<std::decay_t<decltype(x)>>) x.render(l, r, n);
+            if constexpr (isDrums<std::decay_t<decltype(x)>>) x.render(l, r, n, fx.read(), clock.samplesPerStep());
+            else if constexpr (isStereo<std::decay_t<decltype(x)>>) x.render(l, r, n);
             else                                                x.render(l, n);
         });
     }

@@ -17,8 +17,8 @@ public:
     void resized() override;
 
 private:
-    void showMenu();
+    void showMenu(bool root);
 
     DebirthProcessor& processor;
-    Pad button;
+    Pad rootButton, button;
 };
