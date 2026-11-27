@@ -1069,7 +1069,7 @@ void DebirthProcessor::load(const juce::ValueTree& root)
     if (! root.hasType("MzDebirth")) return;
     if ((int) root.getProperty("version", 0) < 2) return;   // 0.1's racks: two machines, and gone
 
-    startAfresh(Fresh::Empty);
+    startAfresh(Fresh::Restore);
 
     rack.tempo = (float) root.getProperty("tempo", 120.0f);
     rack.shuffle = (float) root.getProperty("shuffle", 0.0f);
@@ -1170,6 +1170,7 @@ void DebirthProcessor::startAfresh(Fresh fresh)
             else x.knobs.reset();
         });
     rack.fx.reset();
+    if (fresh == Fresh::Empty) rack.fx.set(rack.fx.indexOf("reverbType"), 1.0f);
 
     for (int m = 0; m < Rack::channels; ++m)
     {

@@ -139,7 +139,19 @@ void DrumRack::selectMaster()
 void DrumRack::selectAutomationParameter(const std::string& id, bool clear)
 {
     int context = -1;
-    if (id.rfind("dly", 0) == 0)
+    if (rack.typeOf(owner) == debirth::Rack::M909)
+    {
+        const unsigned mask = rack.automationVoices909(id);
+        if (id == "accent") context = -2;
+        for (int v = 0; v < (int)voiceList.size(); ++v)
+            if (mask & (1u << v))
+            {
+                const int active = columns[(size_t)voiceList[(size_t)v].column].activeVoice;
+                context = active >= 0 && (mask & (1u << active)) ? active : v;
+                break;
+            }
+    }
+    else if (id.rfind("dly", 0) == 0)
     {
         for (int v = 0; v < (int)voiceList.size(); ++v)
             if (id == "dly" + std::string(voiceList[v].code)) { context = v; break; }
@@ -199,6 +211,8 @@ void DrumRack::updateAutomationContext(int voice)
             include = id == "volume" || id == "mixLevel" || id == "mixPan" || id == "mixDelay"
                    || id == "mixReverb" || id == "mixMute" || id == "mixDist" || id == "mixPcf"
                    || id == "mixComp" || id == "flDepth" || id == "flSpeed";
+        else if (rack.typeOf(owner) == debirth::Rack::M909)
+            include = (rack.automationVoices909(id) & (1u << voice)) != 0;
         else
         {
             include = id == "dly" + std::string(voiceList[(size_t) voice].code) || id.rfind(prefix, 0) == 0 || id == "fl" + std::string(voiceList[(size_t) voice].code);

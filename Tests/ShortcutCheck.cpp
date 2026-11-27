@@ -239,6 +239,31 @@ int main()
               "New clears first and second machine FL routes");
         auto& rack = test->rack;
         rack.channel[Rack::M808].inRack = rack.channel[Rack::M909].inRack = true;
+        check(rack.fx.get(rack.fx.indexOf("reverbType")) == 1, "New Empty Rack selects Spring Reverb");
+        {
+            using namespace tr909::Voice;
+            check(Rack::automationVoices909("crTune") == (1u << CC)
+                  && Rack::automationVoices909("rdLevel") == (1u << RC)
+                  && Rack::automationVoices909("hhLevel") == ((1u << CH) | (1u << OH))
+                  && Rack::automationVoices909("chDecay") == (1u << CH)
+                  && Rack::automationVoices909("ohDecay") == (1u << OH)
+                  && Rack::automationVoices909("rsLevel") == (1u << RS)
+                  && Rack::automationVoices909("cpLevel") == (1u << CP), "Mz909 shared and individual control ownership");
+            RackView view(*test);
+            auto& lanes = rack.mz909.track.edited().automation;
+            bool selectable = true;
+            for (int i = 0; i < rack.paramCount(Rack::M909); ++i)
+            {
+                const auto id = rack.paramId(Rack::M909, i);
+                view.selectAutomation(Rack::M909, i, false);
+                selectable &= lanes.empty();
+                lanes = {{id, {{0, .5f}}, AutoLane::Interpolation::Step}};
+                view.selectAutomation(Rack::M909, i, true);
+                selectable &= lanes.empty();
+                lanes.clear();
+            }
+            check(selectable, "Every registered Mz909 control selects and clears its own Rack lane");
+        }
         auto& bd = rack.mz808.track.patterns[0];
         auto& sd = rack.mz909.track.patterns[0];
         for (int step = 0; step < 16; ++step) { bd.set(0, step, true); sd.set(0, step, true); }
@@ -949,6 +974,19 @@ int main()
     for (int voice = 0; voice < tr808::Voice::count; ++voice) allFlOff &= ! legacyEffectsLoaded->rack.mz808.effects.fl[voice].load();
     check(allFlOff && legacyEffectsLoaded->rack.fx.get(legacyEffectsLoaded->rack.fx.indexOf("reverbType")) == 0.0f,
           "Older projects default every FL route off and retain standard Reverb");
+
+    auto standard = savedRack.createCopy();
+    standard.getChildWithName("Effects").setProperty("reverbType", 0, nullptr);
+    legacyEffectsLoaded->load(standard);
+    check(legacyEffectsLoaded->rack.fx.get(legacyEffectsLoaded->rack.fx.indexOf("reverbType")) == 0,
+          "Explicit standard Reverb survives project loading");
+    standard.removeChild(standard.getChildWithName("Effects"), nullptr);
+    legacyEffectsLoaded->load(standard);
+    check(legacyEffectsLoaded->rack.fx.get(legacyEffectsLoaded->rack.fx.indexOf("reverbType")) == 0,
+          "Projects without any effects block retain standard Reverb");
+    legacyEffectsLoaded->startAfresh(DebirthProcessor::Fresh::Empty);
+    check(legacyEffectsLoaded->rack.fx.get(legacyEffectsLoaded->rack.fx.indexOf("reverbType")) == 1,
+          "New after loading a room project restores Spring Reverb");
 
     const debirth::Song notesBeforeScale = loaded->song.song();
     const auto playbackBeforeScale = debirth::compile(notesBeforeScale, &loaded->rack);

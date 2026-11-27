@@ -267,6 +267,30 @@ namespace
     }
 }
 
+// Ownership in the automation editor is independent of the DSP's trigger-latching mask.
+unsigned Rack::automationVoices909(const std::string& id)
+{
+    using namespace tr909::Voice;
+    static const struct { const char* id; unsigned mask; } knobs[] = {
+        { "bdLevel", 1u << BD }, { "bdTune", 1u << BD }, { "bdAttack", 1u << BD }, { "bdDecay", 1u << BD },
+        { "sdLevel", 1u << SD }, { "sdTune", 1u << SD }, { "sdTone", 1u << SD }, { "sdSnappy", 1u << SD },
+        { "ltLevel", 1u << LT }, { "ltTune", 1u << LT }, { "ltDecay", 1u << LT },
+        { "mtLevel", 1u << MT }, { "mtTune", 1u << MT }, { "mtDecay", 1u << MT },
+        { "htLevel", 1u << HT }, { "htTune", 1u << HT }, { "htDecay", 1u << HT },
+        { "rsLevel", 1u << RS }, { "cpLevel", 1u << CP },
+        { "hhLevel", (1u << CH) | (1u << OH) }, { "chDecay", 1u << CH }, { "ohDecay", 1u << OH },
+        { "crLevel", 1u << CC }, { "crTune", 1u << CC }, { "rdLevel", 1u << RC }, { "rdTune", 1u << RC }
+    };
+    for (const auto& knob : knobs)
+        if (id == knob.id) return knob.mask;
+    const auto prefix = id.rfind("dly", 0) == 0 ? 3u : id.rfind("fl", 0) == 0 ? 2u : 0u;
+    if (prefix)
+        for (int voice = 0; voice < count; ++voice)
+            if (id.compare(prefix, std::string::npos, tr909::voiceInfo(voice).code) == 0)
+                return 1u << voice;
+    return 0;
+}
+
 int Rack::knobCount(int owner) const
 {
     return panelKnobCount(const_cast<Rack&>(*this), owner) + (owner < channels ? drumEffectCount(owner) : 0);
@@ -292,6 +316,15 @@ std::string Rack::paramName(int owner, int i) const
 {
     if (i < 0 || i >= paramCount(owner)) return {};
     const int panel = panelKnobCount(const_cast<Rack&>(*this), owner);
+    if (i < panel && typeOf(owner) == M909)
+    {
+        const auto id = paramId(owner, i);
+        if (id == "hhLevel") return "CH/OH LEVEL";
+        if (id == "crLevel") return "CC LEVEL";
+        if (id == "crTune") return "CC TUNE";
+        if (id == "rdLevel") return "RC LEVEL";
+        if (id == "rdTune") return "RC TUNE";
+    }
     if (i < panel)
         return withKnobs(const_cast<Rack&>(*this), owner, [i] (auto& k)
         {

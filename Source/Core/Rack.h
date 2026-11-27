@@ -249,6 +249,7 @@ public:
     int knobCount(int owner) const;   // a machine's own, before its mixer channel's
     int paramCount(int owner) const;
     std::string paramId(int owner, int i) const;
+    static unsigned automationVoices909(const std::string& id);
     std::string paramName(int owner, int i) const;
     int paramIndex(int owner, const std::string& id) const;   // -1 if it has none of that id
     float paramLo(int owner, int i) const;

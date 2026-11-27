@@ -50,7 +50,7 @@ public:
     juce::ValueTree save() const;
     void load(const juce::ValueTree&);
     // every pattern cleared - or filled with the factory grooves, and one of the demo songs
-    enum class Fresh { Empty, AcidDemo, AmbientDemo };
+    enum class Fresh { Empty, AcidDemo, AmbientDemo, Restore };
     void startAfresh(Fresh);
 
     //
