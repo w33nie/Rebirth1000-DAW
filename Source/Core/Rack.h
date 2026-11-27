@@ -230,6 +230,10 @@ public:
         int8_t machine;    // -1: the clock's own, logged on every straight step
         int8_t pattern;
         int8_t index;      // the pattern's step
+        int16_t parameter = -1; // following the step header, captured automation points
+        int8_t tickOffset = 0;
+        bool linear = false;
+        float value = 0;
     };
 
     std::atomic<bool> recording { false };
@@ -355,8 +359,8 @@ private:
     std::atomic<double> clockAt { -1.0 };
 
     // the steps logged while recording: written by the audio thread, read by the panel
-    static constexpr int maxPlayed = 8192;
-    Played played[maxPlayed];
+    static constexpr int maxPlayed = 65536;
+    std::unique_ptr<Played[]> played = std::make_unique<Played[]>(maxPlayed);
     std::atomic<int> playedIn { 0 }, playedOut { 0 };
     void logPlayed(int64_t step, int machine);
 };

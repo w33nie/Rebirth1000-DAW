@@ -3,7 +3,7 @@
 
 #pragma once
 
-#include "Core/Rack.h"
+#include "Widgets.h"
 #include <juce_gui_basics/juce_gui_basics.h>
 
 class RackAutomationLane final : public juce::Component, public juce::SettableTooltipClient
@@ -16,6 +16,10 @@ public:
 
     RackAutomationLane(debirth::Rack&, debirth::TrackBase&, int owner, bool selectorBelow, int labelWidth = 40);
 
+    void layoutInRow(juce::Rectangle<int> laneBounds, juce::Rectangle<int> patternColumn);
+    int sequenceLength() const;
+    void setSequenceLength(int);
+    int playingStep() const;
     void refresh();
     void setParameterFilter(std::vector<int>);
     void selectParameter(const std::string&);
@@ -56,6 +60,9 @@ private:
     int gesturePattern = -1;
     int insertedPattern = -1, insertedStep = -1;
     std::string insertedParameter;
+    int gridLeft = 0, panelWidth = 0;
+    int shownLength = 0;
+    LedNumber lengthControl;
     int shownPattern = -1;
     float shownBase = 0;
     int shownPosition = -2;

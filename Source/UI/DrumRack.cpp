@@ -394,7 +394,7 @@ void DrumRack::resized()
     strip.setCompact(folded);
 
     auto r = getLocalBounds();
-    patterns.setBounds(r.removeFromLeft(168).withHeight(folded ? getHeight() : juce::jmin(getHeight(), 212)));
+    patterns.setBounds(r.removeFromLeft(168).withHeight(folded ? PatternPanel::compactHeight : PatternPanel::height));
     r.removeFromLeft(6);
     strip.setBounds(r.removeFromRight(84));
     r.removeFromRight(6);
@@ -455,7 +455,7 @@ void DrumRack::resized()
         steps[s].setBounds(keys.getX() + juce::roundToInt(kw * (float) s) + 1, keys.getY(),
                            juce::roundToInt(kw) - 3, keys.getHeight());
     inner.removeFromTop(4);
-    automation.setBounds(inner.removeFromTop(RackAutomationLane::drumHeight));
+    automation.layoutInRow(inner.removeFromTop(RackAutomationLane::drumHeight), patterns.getBounds());
 }
 
 void DrumRack::paint(juce::Graphics& g)

@@ -453,7 +453,7 @@ void SamplerRack::resized()
     fold.setBounds(foldRow);
     if (folded) return;
     inner.removeFromTop(2);
-    automation.setBounds(inner.removeFromBottom(RackAutomationLane::melodicHeight));
+    automation.layoutInRow(inner.removeFromBottom(RackAutomationLane::melodicHeight), patterns.getBounds());
     inner.removeFromBottom(4);
     roll.setBounds(inner);
 }

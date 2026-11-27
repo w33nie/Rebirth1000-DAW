@@ -219,7 +219,7 @@ namespace
     }
 }
 
-Part partFromPattern(Rack& rack, int machine, int pattern, int repeats)
+Part partFromPattern(Rack& rack, int machine, int pattern, int repeats, bool includeAutomation)
 {
     pattern = std::clamp(pattern, 0, patternsPerTrack - 1);
     repeats = std::max(1, repeats);
@@ -237,17 +237,22 @@ Part partFromPattern(Rack& rack, int machine, int pattern, int repeats)
     });
 
     const auto& source = rack.track(machine).pattern(pattern);
-    part.automation = source.automation;
-    for (auto& lane : part.automation)
+    if (includeAutomation)
     {
-        lane.rackSteps = true;
-        const auto points = lane.points;
-        for (int repeat = 1; repeat < repeats; ++repeat)
-            for (auto point : points)
-            {
-                point.tick += repeat * source.len() * ticksPerStep;
-                lane.points.push_back(point);
-            }
+        for (const auto& lane : source.automation)
+        {
+            if (lane.points.empty()) continue;
+            const int length = lane.lengthSteps ? lane.lengthSteps : source.len();
+            const bool linear = lane.interpolation == AutoLane::Interpolation::Linear
+                && !rack.paramStepped(machine, rack.paramIndex(machine, lane.param));
+            AutoLane printed {lane.param, {}, linear ? AutoLane::Interpolation::Linear : AutoLane::Interpolation::Step, true};
+            printed.isolatedSteps = linear;
+            for (int step = 0; step < part.length / ticksPerStep; ++step)
+                printAutomationStep(step % length, length, linear, (int) lane.points.size(),
+                    [&](int i) { return lane.points[(size_t)i]; },
+                    [&](AutoPoint p) { p.tick += step * ticksPerStep; printed.points.push_back(p); });
+            if (!printed.points.empty()) part.automation.push_back(std::move(printed));
+        }
     }
     part.sortNotes();
     return part;
@@ -337,7 +342,11 @@ void replaceAutomation(std::vector<AutoLane>& lanes, const std::string& param, s
     auto lane = std::find_if(lanes.begin(), lanes.end(), [&] (const AutoLane& l) { return l.param == param; });
     if (clean.empty())
     {
-        if (lane != lanes.end()) lanes.erase(lane);
+        if (lane != lanes.end())
+        {
+            if (lane->lengthSteps) lane->points.clear();
+            else lanes.erase(lane);
+        }
         return;
     }
     if (lane == lanes.end()) lanes.push_back({ param, std::move(clean) });
@@ -549,7 +558,7 @@ Playback compile(const Song& song, const Rack* rack)
                             const bool hold = rack->paramStepped(t.machine, i)
                                            || lane.interpolation != AutoLane::Interpolation::Linear;
                             const int origin = part.start - part.sourceOffset;
-                            PlayLane compiled {t.machine, i, hold, lane.points, part.start, part.end(), true, origin};
+                            PlayLane compiled {t.machine, i, hold, lane.points, part.start, part.end(), true, origin, lane.isolatedSteps};
                             out.rackBoundaries.push_back(part.start);
                             out.rackBoundaries.push_back(part.end());
                             for (auto& point : compiled.points)

@@ -180,7 +180,7 @@ Rack::Rack()
         {
             stepStart[m] = eventPosition;
             stepDuration[m] = eventDuration;
-            if (playingMode != Mode::Pattern) return;
+            if (playingMode != Mode::Pattern && !channel[m].live.load()) return;
             const bool previous = overriding[m];
             resolvePatternValues(m, 0.0, 0);
             if (previous || overriding[m]) updateMachine(m);
@@ -502,9 +502,11 @@ void Rack::applyAutomation()
                 [](double time, const AutoPoint& p) { return time < p.tick; });
             if (next == lane.points.begin()) continue;
             const auto& prev = *std::prev(next);
-            if ((lane.stepped || next == lane.points.end())
+            if ((lane.stepped || lane.isolatedSteps || next == lane.points.end())
                 && (prev.tick - lane.stepOrigin) / ticksPerStep != (int)(tick - lane.stepOrigin) / ticksPerStep) continue;
-            songTargets[lane.owner][lane.index] = lane.stepped || next == lane.points.end() ? prev.value
+            const bool nextOutsideStep = lane.isolatedSteps && next != lane.points.end()
+                && (prev.tick - lane.stepOrigin) / ticksPerStep != (next->tick - lane.stepOrigin) / ticksPerStep;
+            songTargets[lane.owner][lane.index] = lane.stepped || nextOutsideStep || next == lane.points.end() ? prev.value
                 : prev.value + (next->value - prev.value) * (float)((tick - prev.tick) / (next->tick - prev.tick));
             songTargetActive[lane.owner] = true;
         }
@@ -533,9 +535,10 @@ void Rack::resolvePatternValues(int m, double fraction, int elapsed)
     auto& t = track(m);
     const int step = t.position.load();
     const auto& pattern = t.pattern(t.current.load());
-    const bool active = clock.isRunning() && playingMode == Mode::Pattern && channel[m].inRack
+    const bool patternPlaying = playingMode == Mode::Pattern || channel[m].live.load();
+    const bool active = clock.isRunning() && patternPlaying && channel[m].inRack
                         && step >= 0 && pattern.hasAutomation;
-    const bool songActive = clock.isRunning() && playingMode == Mode::Song && songTargetActive[m] && channel[m].inRack;
+    const bool songActive = clock.isRunning() && playingMode == Mode::Song && !patternPlaying && songTargetActive[m] && channel[m].inRack;
     if (!active && !songActive && !overriding[m]) return;
     if (!clock.isRunning())
     {
@@ -551,7 +554,7 @@ void Rack::resolvePatternValues(int m, double fraction, int elapsed)
         float target = songActive ? songTargets[m][i] : std::numeric_limits<float>::quiet_NaN();
         float& v = overrides[m][i];
         const bool automated = !held[m][i] && (std::isfinite(target)
-            || (active && pattern.automatedValue(i, (step + fraction) * ticksPerStep, target)));
+            || (active && pattern.automatedValue(i, (t.automationPhase.load() + fraction) * ticksPerStep, target)));
         if (!automated && !std::isfinite(v)) continue;
         const float base = paramGet(m, i);
         target = automated ? std::clamp(target, paramLo(m,i), paramHi(m,i)) : base;
@@ -833,20 +836,51 @@ void Rack::applyStops()
 //
 void Rack::logPlayed(int64_t step, int machine)
 {
-    const int in = playedIn.load(std::memory_order_relaxed);
-    const int next = (in + 1) % maxPlayed;
-    if (next == playedOut.load(std::memory_order_acquire)) return;   // full: dropped
-
-    if (machine < 0)
+    int write = playedIn.load(std::memory_order_relaxed);
+    const int read = playedOut.load(std::memory_order_acquire);
+    bool full = false;
+    auto append = [&](Played event)
     {
-        played[in] = { step, -1, -1, -1 };
-    }
+        const int next = (write + 1) % maxPlayed;
+        if (next == read) { full = true; return; }
+        played[write] = event;
+        write = next;
+    };
+    Played header {step, (int8_t)machine, -1, -1};
+    if (machine < 0) append(header);
     else
     {
-        TrackBase& t = track(machine);
-        played[in] = { step, (int8_t) machine, (int8_t) t.current.load(), (int8_t) t.position.load() };
+        auto& t = track(machine);
+        header.pattern = (int8_t)t.current.load();
+        header.index = (int8_t)t.position.load();
+        append(header);
+        const auto& pattern = t.pattern(header.pattern);
+        if (pattern.hasAutomation)
+            for (int i = 0; i < paramCount(machine); ++i)
+            {
+                const auto& lane = (*pattern.published)[(size_t)i];
+                const auto revision = lane.revision.load();
+                const int count = lane.count.load();
+                if (!count || (revision & 1u) || held[machine][i]) continue;
+                const int length = lane.lengthSteps.load();
+                const int phase = (int)(t.automationPhase.load() % length);
+                const bool linear = !lane.interpolation.load();
+                const int laneStart = write;
+                printAutomationStep(phase, length, linear, count,
+                    [&](int n) { return AutoPoint{lane.ticks[n].load(), lane.values[n].load()}; },
+                    [&](AutoPoint point)
+                    {
+                        Played event = header;
+                        event.parameter = (int16_t)i;
+                        event.tickOffset = (int8_t)point.tick;
+                        event.value = point.value;
+                        event.linear = linear;
+                        append(event);
+                    });
+                if (revision != lane.revision.load()) write = laneStart;
+            }
     }
-    playedIn.store(next, std::memory_order_release);
+    if (!full) playedIn.store(write, std::memory_order_release);
 }
 
 bool Rack::takePlayed(Played& p)

@@ -145,7 +145,8 @@ int main()
     patternTrack.patterns[0].length = 12;
     patternTrack.patterns[0].automation = {
         { "cutoff", { { 0, 0.2f }, { 4 * debirth::ticksPerStep, 0.8f } },
-          debirth::AutoLane::Interpolation::Linear }
+          debirth::AutoLane::Interpolation::Linear, false, 5 },
+        {"resonance", {}, debirth::AutoLane::Interpolation::Step, false, 7}
     };
     debirth::BassStep oldDestination; oldDestination.gate = true; oldDestination.note = 1;
     patternTrack.patterns[3].set(8, oldDestination);
@@ -158,6 +159,10 @@ int main()
           && ! patternTrack.patterns[3].get(8).gate && patternTrack.patterns[3].len() == 12
           && patternTrack.patterns[3].automation == patternTrack.patterns[0].automation,
           "Pattern keyboard path replaces notes and automation without changing the source");
+    check(patternTrack.undoAutomation(false) == 3 && patternTrack.patterns[3].get(8).gate
+          && patternTrack.patterns[3].automation.empty() && patternTrack.undoAutomation(true) == 3
+          && patternTrack.patterns[3].automation == patternTrack.patterns[0].automation,
+          "One undo and redo restores pasted note data and all lane lengths");
     patternPanel.setBounds(0, 0, 168, PatternPanel::height);
     check(patternPanel.chainButtonBounds().getWidth() == patternPanel.editChainButtonBounds().getWidth()
           && patternPanel.chainButtonBounds().getHeight() == patternPanel.editChainButtonBounds().getHeight(),
@@ -441,6 +446,24 @@ int main()
         click(85, 1); click(85, 2);
         check(pattern.automation[0].points.size() == 2,
               "Double-clicking an empty send step leaves it empty");
+        lane.setSequenceLength(1);
+        click(25, 2);
+        check(pattern.automation[0].points.size() == 2 && lane.sequenceLength() == 1,
+              "Shortened lane protects the hidden second step from editing");
+        lane.selectParameter("dlyBD");
+        lane.setSequenceLength(7);
+        lane.selectParameter("dlySD");
+        lane.setSequenceLength(5);
+        const int oldLength = pattern.len();
+        pattern.length = 2;
+        drum.position = 1;
+        drum.automationPhase = 16;
+        check(lane.playingStep() == 1 && lane.sequenceLength() == 5, "Length and displayed phase are independent of note length");
+        lane.selectParameter("dlyBD");
+        check(lane.playingStep() == 2 && lane.sequenceLength() == 7, "Switching voice parameters shows their own loop position");
+        pattern.length = oldLength;
+        drum.position = -1;
+        drum.automationPhase = -1;
         pattern.automation = original;
         drum.automationUndo.clear();
         drum.automationRedo.clear();
@@ -471,6 +494,30 @@ int main()
     processor->setTrackScaleLocked(debirth::Rack::M303, false);
     RackView scaleRack(*processor);
     const int unlockedRackHeight = scaleRack.preferredHeight();
+    scaleRack.refresh();
+    scaleRack.setSize(1250, unlockedRackHeight);
+    int checkedRows = 0;
+    bool fits = true;
+    for (auto* unit : scaleRack.getChildren())
+    {
+        if (!unit->isVisible()) continue;
+        RackAutomationLane* lane = nullptr;
+        PatternPanel* selectorPanel = nullptr;
+        MixerStrip* strip = nullptr;
+        for (auto* child : unit->getChildren())
+        {
+            if (auto* l = dynamic_cast<RackAutomationLane*>(child)) lane = l;
+            if (auto* p = dynamic_cast<PatternPanel*>(child)) selectorPanel = p;
+            if (auto* s = dynamic_cast<MixerStrip*>(child)) strip = s;
+        }
+        if (!lane || !selectorPanel || !strip) continue;
+        ++checkedRows;
+        fits &= lane->isVisible() && lane->getY() >= selectorPanel->getBottom()
+             && lane->getX() == selectorPanel->getX() && lane->getNumChildComponents() == 1
+             && lane->getChildComponent(0)->getRight() <= selectorPanel->getWidth()
+             && strip->getHeight() == unit->getHeight();
+    }
+    check(checkedRows == debirth::Rack::types && fits, "All seven Rack automation length panels fit below patterns beside equal-height mixers");
     processor->setTrackScaleLocked(debirth::Rack::M303, true);
     check(scaleRack.preferredHeight() == unlockedRackHeight,
           "Scale Lock keeps the Rack unit and mixer-strip height unchanged");
@@ -860,6 +907,8 @@ int main()
     automatedPattern.automation = { { automatedParam,
                                       { { 0, 0.2f }, { debirth::ticksPerBar, 0.8f } },
                                       debirth::AutoLane::Interpolation::Linear } };
+    automatedPattern.automation[0].lengthSteps = 5;
+    automatedPattern.automation.push_back({"mixPan", {}, debirth::AutoLane::Interpolation::Step, false, 7});
     processor->rack.publishPatternAutomation(debirth::Rack::M303, 2);
     processor->rack.mz950.track.patterns[5].velocities[4] = 37;
     processor->rack.mz106.knobs.set(processor->rack.mz106.knobs.indexOf("freq"), -2.25f);
@@ -879,7 +928,8 @@ int main()
           && loaded->rack.track(debirth::Rack::M808).chain() == std::vector<int>({ 0, 1, 0, 3 }),
           "Pattern chains, including repeated entries, survive project save and load");
     const auto& loadedPatternAutomation = loaded->rack.track(debirth::Rack::M303).pattern(2).automation;
-    check(loadedPatternAutomation.size() == 1 && loadedPatternAutomation[0].param == automatedParam
+    check(loadedPatternAutomation.size() == 2 && loadedPatternAutomation[0].lengthSteps == 5
+          && loadedPatternAutomation[1].lengthSteps == 7 && loadedPatternAutomation[1].points.empty() && loadedPatternAutomation[0].param == automatedParam
           && loadedPatternAutomation[0].points.size() == 2
           && loadedPatternAutomation[0].interpolation == debirth::AutoLane::Interpolation::Linear,
           "Pattern-relative Rack automation points and interpolation survive project save and load");
@@ -924,8 +974,16 @@ int main()
     auto legacyScaleSong = legacyScale.getChildWithName("Song");
     for (auto trackNode : legacyScaleSong)
         if (trackNode.hasType("Track")) trackNode.removeProperty("scaleLock", nullptr);
+    for (auto machine : legacyScale)
+        for (auto pattern : machine)
+            if (pattern.hasType("Pattern"))
+                for (auto lane : pattern)
+                    if (lane.hasType("Automation")) lane.removeProperty("lengthSteps", nullptr);
     auto legacyScaleLoaded = std::make_unique<DebirthProcessor>();
     legacyScaleLoaded->load(legacyScale);
+    const auto& legacyPattern = legacyScaleLoaded->rack.track(debirth::Rack::M303).pattern(2);
+    check(!legacyPattern.automation.empty() && legacyPattern.automation.front().lengthSteps == legacyPattern.len(),
+          "A legacy Rack automation lane inherits its saved note length");
     bool legacyLocksOff = true;
     for (int machine = 0; machine < debirth::Rack::channels; ++machine)
         legacyLocksOff &= ! legacyScaleLoaded->trackScaleLocked(machine);

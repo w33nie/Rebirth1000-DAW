@@ -7,6 +7,7 @@
 #include "Song.h"
 
 #include <atomic>
+#include <cmath>
 #include <functional>
 #include <algorithm>
 #include <cstdint>
@@ -60,6 +61,45 @@ struct BassStep
     }
 };
 
+// Print one turn of a Rack lane into linear song time. For ramps, sample the
+// two edges too: a take may start mid-ramp or wrap before the next note step.
+template<class PointAt, class Emit>
+void printAutomationStep(int step, int length, bool linear, int count, PointAt pointAt, Emit emit)
+{
+    const int start = step * ticksPerStep;
+    const int last = start + ticksPerStep - 1;
+    AutoPoint previous {};
+    bool hasPrevious = false;
+    bool emittedStart = false;
+    for (int i = 0; i < count; ++i)
+    {
+        const auto p = pointAt(i);
+        if (p.tick >= length * ticksPerStep && !(length == stepsPerPattern && p.tick == ticksPerBar)) break;
+        auto between = [&](int tick)
+        {
+            return previous.value + (p.value - previous.value) * (tick - previous.tick) / (p.tick - previous.tick);
+        };
+        if (linear && hasPrevious && !emittedStart && previous.tick < start && p.tick > start)
+        {
+            emit(AutoPoint{0, between(start)});
+            emittedStart = true;
+        }
+        if (p.tick > last)
+        {
+            if (linear && hasPrevious && previous.tick < last)
+                emit(AutoPoint{ticksPerStep - 1, between(last)});
+            break;
+        }
+        if (p.tick >= start)
+        {
+            emit(AutoPoint{p.tick - start, p.value});
+            emittedStart = true;
+        }
+        previous = p;
+        hasPrevious = true;
+    }
+}
+
 struct PatternBase
 {
     static constexpr int automationParams = 96;
@@ -68,6 +108,7 @@ struct PatternBase
     struct PublishedLane
     {
         std::atomic<unsigned> revision { 0 };
+        std::atomic<int> lengthSteps { stepsPerPattern };
         std::atomic<int> count { 0 };
         std::atomic<int> interpolation { 0 };
         std::atomic<int> ticks[automationPoints] {};
@@ -91,14 +132,24 @@ struct PatternBase
     void publishLane(int parameter, const std::string& id, bool parameterStepped)
     {
         if (parameter < 0 || parameter >= automationParams) return;
-        hasAutomation.store(!automation.empty(), std::memory_order_relaxed);
+        hasAutomation.store(std::any_of(automation.begin(), automation.end(), [](const AutoLane& l) { return !l.points.empty(); }), std::memory_order_relaxed);
         auto& out = (*published)[(size_t) parameter];
         out.revision.fetch_add(1, std::memory_order_acq_rel); // odd: being written
         const auto lane = std::find_if(automation.begin(), automation.end(), [&id] (const AutoLane& l)
         {
             return l.param == id;
         });
-        const int n = lane == automation.end() ? 0 : std::min((int) lane->points.size(), automationPoints);
+        const int lengthSteps = lane == automation.end() || !lane->lengthSteps ? len() : std::clamp(lane->lengthSteps, 1, stepsPerPattern);
+        out.lengthSteps.store(lengthSteps, std::memory_order_relaxed);
+        int n = 0;
+        if (lane != automation.end())
+        {
+            lane->lengthSteps = lengthSteps;
+            const int end = lengthSteps * ticksPerStep;
+            while (n < automationPoints && n < (int) lane->points.size()
+                   && (lane->points[n].tick < end || (end == ticksPerBar && lane->points[n].tick == end)))
+                ++n;
+        }
         for (int i = 0; i < n; ++i)
         {
             out.ticks[i].store(lane->points[(size_t) i].tick, std::memory_order_relaxed);
@@ -130,7 +181,7 @@ struct PatternBase
     void copyAutomationFrom(const PatternBase& other)
     {
         automation = other.automation;
-        hasAutomation = !automation.empty();
+        hasAutomation = other.hasAutomation.load();
         for (int p = 0; p < automationParams; ++p)
         {
             const auto& in = (*other.published)[(size_t) p];
@@ -142,6 +193,7 @@ struct PatternBase
                 out.ticks[i].store(in.ticks[i].load(std::memory_order_relaxed), std::memory_order_relaxed);
                 out.values[i].store(in.values[i].load(std::memory_order_relaxed), std::memory_order_relaxed);
             }
+            out.lengthSteps.store(in.lengthSteps.load(std::memory_order_relaxed), std::memory_order_relaxed);
             out.interpolation.store(in.interpolation.load(std::memory_order_relaxed), std::memory_order_relaxed);
             out.count.store(n, std::memory_order_release);
             out.revision.fetch_add(1, std::memory_order_release);
@@ -158,6 +210,7 @@ struct PatternBase
         if ((before & 1u) != 0) return false;
         const int n = std::clamp(lane.count.load(std::memory_order_acquire), 0, automationPoints);
         if (n <= 0) return false;
+        tick = std::fmod(tick, lane.lengthSteps.load(std::memory_order_relaxed) * (double)ticksPerStep);
         int after = 0;
         while (after < n && lane.ticks[after].load(std::memory_order_relaxed) <= tick) ++after;
         if (after == 0) return false;
@@ -293,6 +346,7 @@ struct TrackBase
     std::atomic<int>  selected { 0 };     // the one on the panel; plays from the next loop
     std::atomic<int>  current  { 0 };     // the one playing
     std::atomic<int>  position { -1 };    // the step playing, for the lights; -1 stopped
+    std::atomic<int64_t> automationPhase { -1 }; // elapsed steps in this uninterrupted pattern
     std::atomic<bool> shuffle  { true };  // whether this machine follows the shuffle
     AcidSettings acid;                    // message-thread generator state; notes remain authoritative
 
@@ -421,6 +475,9 @@ struct Track final : TrackBase
         const P& p = patterns[current.load()];
         step = pos;
         position = pos;
+        const int patternIndex = current.load();
+        automationPhase = patternIndex == phasePattern ? automationPhase.load() + 1 : 0;
+        phasePattern = patternIndex;
         if (onPlaybackStep) onPlaybackStep();
         if (++pos >= p.len()) pos = 0;
         return p;
@@ -429,6 +486,8 @@ struct Track final : TrackBase
     void rewind()
     {
         pos = 0;
+        phasePattern = -1;
+        automationPhase = -1;
         chainCursor = 0;
         chainStarted = false;
         seenChainRevision = chainRevision.load(std::memory_order_acquire);
@@ -443,6 +502,7 @@ struct Track final : TrackBase
 
 private:
     int pos = 0;
+    int phasePattern = -1;
     int chainCursor = 0;
     bool chainStarted = false;
     unsigned seenChainRevision = 0;

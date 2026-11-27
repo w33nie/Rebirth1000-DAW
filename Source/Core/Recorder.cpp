@@ -38,6 +38,20 @@ void Recorder::add(Rack& rack, const Rack::Played& p)
     const int m = p.machine;
     if (m < 0 || m >= Rack::channels || ! armed[m]) return;
 
+    if (p.parameter >= 0)
+    {
+        auto& run = runs[m].back();
+        const auto id = rack.paramId(m, p.parameter);
+        const int tick = (int)(p.step - run.first) * ticksPerStep + p.tickOffset;
+        setAutomationPoint(run.automation, id, {tick, p.value});
+        auto& lane = *std::find_if(run.automation.begin(), run.automation.end(),
+            [&](const AutoLane& l) { return l.param == id; });
+        lane.rackSteps = true;
+        lane.isolatedSteps = p.linear;
+        lane.interpolation = p.linear ? AutoLane::Interpolation::Linear : AutoLane::Interpolation::Step;
+        return;
+    }
+
     // on from the run before, or a new one
     auto& list = runs[m];
     if (list.empty() || list.back().pattern != p.pattern || p.step != list.back().last + 1)
@@ -46,7 +60,7 @@ void Recorder::add(Rack& rack, const Rack::Played& p)
     run.last = p.step;
 
     // the notes of this one step of the pattern, as they are now
-    const Part pattern = partFromPattern(rack, m, p.pattern, 1);
+    const Part pattern = partFromPattern(rack, m, p.pattern, 1, false);
     const int from = p.index * ticksPerStep, to = from + ticksPerStep;
     const int offset = (int) (p.step - run.first) * ticksPerStep - from;
     for (Note n : pattern.notes)
@@ -56,26 +70,6 @@ void Recorder::add(Rack& rack, const Rack::Played& p)
         run.notes.push_back(n);
     }
 
-    const auto& sourceAutomation = rack.track(m).pattern(p.pattern).automation;
-    const int sourceTick = p.index * ticksPerStep;
-    const int runTick = (int) (p.step - run.first) * ticksPerStep;
-    for (const auto& lane : sourceAutomation)
-    {
-        if (lane.points.empty()) continue;
-        for (auto point : lane.points)
-        {
-            if (point.tick < sourceTick || point.tick >= sourceTick + ticksPerStep) continue;
-            point.tick += runTick - sourceTick;
-            setAutomationPoint(run.automation, lane.param, point);
-        }
-        auto found = std::find_if(run.automation.begin(), run.automation.end(),
-                                  [&] (const AutoLane& l) { return l.param == lane.param; });
-        if (found != run.automation.end())
-        {
-            found->interpolation = lane.interpolation;
-            found->rackSteps = true;
-        }
-    }
 }
 
 int Recorder::end() const

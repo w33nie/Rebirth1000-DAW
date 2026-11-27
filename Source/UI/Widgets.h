@@ -286,7 +286,6 @@ private:
 
     bool canPaste() const;
     void copyOut();
-    void pasteIn();
     void openChainEditor();
     void closeChainEditor();
     void appendSelectedToChain();

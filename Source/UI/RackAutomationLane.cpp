@@ -25,16 +25,57 @@ std::unique_ptr<juce::Drawable> dot(bool present, bool selected)
 }
 
 RackAutomationLane::RackAutomationLane(Rack& r, TrackBase& t, int o, bool selectorBelow, int labels)
-    : rack(r), track(t), owner(o), below(selectorBelow), labelWidth(labels)
+    : rack(r), track(t), owner(o), below(selectorBelow), labelWidth(labels),
+      lengthControl(1, stepsPerPattern, stepsPerPattern, 2,
+          [this] { return sequenceLength(); }, [this](int n) { setSequenceLength(n); })
 {
+    addChildComponent(lengthControl);
+    lengthControl.setWheelEnabled(false);
+    lengthControl.setTooltip("Automation steps for this parameter. Drag to change the loop length.");
     setMouseCursor(juce::MouseCursor::NormalCursor);
     setTooltip("Pattern automation: paint step values; right-click to clear automation.");
     if (rack.paramCount(owner) > 0) parameter = rack.paramId(owner, 0);
 }
 
+void RackAutomationLane::layoutInRow(juce::Rectangle<int> bounds, juce::Rectangle<int> column)
+{
+    panelWidth = column.getWidth();
+    gridLeft = bounds.getX() - column.getX();
+    setBounds(bounds.withLeft(column.getX()));
+    auto panel = getLocalBounds().withWidth(panelWidth).withHeight(laneHeight).reduced(8);
+    lengthControl.setBounds(panel.removeFromRight(40).withSizeKeepingCentre(40, 24));
+    lengthControl.setVisible(true);
+}
+
+int RackAutomationLane::sequenceLength() const
+{
+    if (const auto* l = lane(); l && l->lengthSteps) return l->lengthSteps;
+    return pattern().len();
+}
+
+void RackAutomationLane::setSequenceLength(int length)
+{
+    if (selectedIndex() < 0) return;
+    length = std::clamp(length, 1, stepsPerPattern);
+    auto* l = lane();
+    if (l && l->lengthSteps == length) return;
+    auto before = pattern().automation;
+    if (l) l->lengthSteps = length;
+    else pattern().automation.push_back({parameter, {}, AutoLane::Interpolation::Step, false, length});
+    track.rememberAutomationEdit(track.selected.load(), std::move(before));
+    publish();
+}
+
+int RackAutomationLane::playingStep() const
+{
+    if (track.position.load() < 0 || track.current.load() != track.selected.load()) return -1;
+    const auto phase = track.automationPhase.load();
+    return phase < 0 ? -1 : (int)(phase % sequenceLength());
+}
+
 juce::Rectangle<float> RackAutomationLane::selectorBounds() const
 {
-    auto r = getLocalBounds().toFloat();
+    auto r = getLocalBounds().withTrimmedLeft(gridLeft).toFloat();
     if (below)
     {
         auto bottom = r.removeFromBottom((float) selectorHeight);
@@ -45,7 +86,7 @@ juce::Rectangle<float> RackAutomationLane::selectorBounds() const
 
 juce::Rectangle<float> RackAutomationLane::graphBounds() const
 {
-    auto r = getLocalBounds().toFloat();
+    auto r = getLocalBounds().withTrimmedLeft(gridLeft).toFloat();
     if (below) { r.removeFromBottom((float) selectorHeight + 4.0f); return r; }
     r.removeFromLeft((float) labelWidth);
     return r;
@@ -124,11 +165,12 @@ void RackAutomationLane::refresh()
 {
     if (selectedIndex() < 0 && rack.paramCount(owner) > 0) parameter = rack.paramId(owner, 0);
     const int selected = std::clamp(track.selected.load(), 0, patternsPerTrack - 1);
-    const int position = track.position.load();
+    const int position = playingStep();
     const int index = selectedIndex();
     const float base = index >= 0 ? rack.paramGet(owner, index) : 0;
-    if (selected != shownPattern || position != shownPosition || base != shownBase)
+    if (selected != shownPattern || position != shownPosition || base != shownBase || sequenceLength() != shownLength)
     {
+        shownLength = sequenceLength();
         shownPattern = selected;
         shownPosition = position;
         shownBase = base;
@@ -207,12 +249,12 @@ float RackAutomationLane::valueAt(float y) const
 int RackAutomationLane::stepAt(float x) const
 {
     const auto b = graphBounds();
-    return juce::jlimit(0, pattern().len() - 1, (int) ((x - b.getX()) * stepsPerPattern / b.getWidth()));
+    return juce::jlimit(0, sequenceLength() - 1, (int) ((x - b.getX()) * stepsPerPattern / b.getWidth()));
 }
 
 void RackAutomationLane::putStep(int step, float value)
 {
-    step = std::clamp(step, 0, pattern().len() - 1);
+    step = std::clamp(step, 0, sequenceLength() - 1);
     auto* l = lane();
     if (l == nullptr)
     {
@@ -227,7 +269,7 @@ void RackAutomationLane::mouseDown(const juce::MouseEvent& e)
 {
     if (selectorBounds().contains(e.position)) { showParameterMenu(); return; }
     if (! graphBounds().contains(e.position) || selectedIndex() < 0) return;
-    if (e.position.x >= graphBounds().getX() + graphBounds().getWidth() * pattern().len() / stepsPerPattern) return;
+    if (e.position.x >= graphBounds().getX() + graphBounds().getWidth() * sequenceLength() / stepsPerPattern) return;
     const int step = stepAt(e.position.x);
     if (e.mods.isPopupMenu()) { showClearMenu(step, e.getScreenPosition()); return; }
     if (e.getNumberOfClicks() == 2)
@@ -275,7 +317,8 @@ void RackAutomationLane::mouseDrag(const juce::MouseEvent& e)
         mouseUp(e);
         return;
     }
-    if (! graphBounds().contains(e.position)) return;
+    if (! graphBounds().contains(e.position) || e.position.x >= graphBounds().getX()
+        + graphBounds().getWidth() * sequenceLength() / stepsPerPattern) return;
     const int step = stepAt(e.position.x);
     insertedStep = -1;
     const float value = valueAt(e.position.y);
@@ -317,6 +360,15 @@ void RackAutomationLane::clearAll()
 
 void RackAutomationLane::paint(juce::Graphics& g)
 {
+    if (panelWidth > 0)
+    {
+        auto panel = getLocalBounds().withWidth(panelWidth).withHeight(laneHeight);
+        drawFace(g, panel.toFloat(), colours::metal);
+        g.setColour(colours::light);
+        g.setFont(fonts::bold(10.0f));
+        g.drawText("AUTOMATION STEPS", panel.reduced(8).withRight(lengthControl.getX() - 4),
+                   juce::Justification::centredLeft);
+    }
     const auto selector = selectorBounds();
     const auto graph = graphBounds();
     g.setColour(back); g.fillRoundedRectangle(selector, 3.0f); g.fillRect(graph);
@@ -326,7 +378,7 @@ void RackAutomationLane::paint(juce::Graphics& g)
     g.drawFittedText(index < 0 ? "AUTOMATION" : juce::String(rack.paramName(owner, index)), selector.toNearestInt().reduced(7, 2),
                      juce::Justification::centredLeft, 2, 0.75f);
 
-    const int length = pattern().len();
+    const int length = sequenceLength();
     for (int s = 0; s <= stepsPerPattern; ++s)
     {
         const float x = graph.getX() + graph.getWidth() * s / (float) stepsPerPattern;
@@ -339,7 +391,7 @@ void RackAutomationLane::paint(juce::Graphics& g)
         g.setColour(juce::Colours::black.withAlpha(0.5f)); g.fillRect(x, graph.getY(), graph.getRight() - x, graph.getHeight());
     }
 
-    const int playStep = track.position.load();
+    const int playStep = playingStep();
     if (track.current.load() == track.selected.load() && playStep >= 0 && playStep < length)
     {
         const float x = graph.getX() + graph.getWidth() * playStep / (float) stepsPerPattern;

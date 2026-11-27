@@ -709,6 +709,8 @@ namespace
             if constexpr (std::is_same_v<P, NotePattern>)
                 textToWords(pt.getProperty("velocities").toString(), p.velocities, stepsPerPattern);
             p.automation = loadAutomation(pt);
+            for (auto& lane : p.automation)
+                if (!lane.lengthSteps) lane.lengthSteps = p.len();
         }
     }
 
@@ -863,9 +865,11 @@ namespace
     {
         for (const auto& lane : lanes)
         {
-            if (lane.points.empty()) continue;
+            if (lane.points.empty() && !lane.lengthSteps) continue;
             juce::ValueTree a("Automation");
             a.setProperty("param", juce::String(lane.param), nullptr);
+            if (lane.lengthSteps) a.setProperty("lengthSteps", lane.lengthSteps, nullptr);
+            if (lane.isolatedSteps) a.setProperty("isolatedSteps", true, nullptr);
             if (lane.rackSteps) a.setProperty("rackSteps", true, nullptr);
             if (lane.interpolation != AutoLane::Interpolation::Automatic)
                 a.setProperty("interpolation", lane.interpolation == AutoLane::Interpolation::Step ? "step" : "linear", nullptr);
@@ -885,6 +889,8 @@ namespace
             AutoLane lane;
             lane.param = a.getProperty("param").toString().toStdString();
             const auto interpolation = a.getProperty("interpolation").toString();
+            if (a.hasProperty("lengthSteps")) lane.lengthSteps = std::clamp((int)a["lengthSteps"], 1, stepsPerPattern);
+            lane.isolatedSteps = (bool)a.getProperty("isolatedSteps", false);
             lane.rackSteps = (bool)a.getProperty("rackSteps", false);
             if (interpolation == "step") lane.interpolation = AutoLane::Interpolation::Step;
             else if (interpolation == "linear") lane.interpolation = AutoLane::Interpolation::Linear;
@@ -894,7 +900,7 @@ namespace
                 if (f.size() == 2) lane.points.push_back({ juce::jmax(0, f[0].getIntValue()), f[1].getFloatValue() });
             }
             std::stable_sort(lane.points.begin(), lane.points.end(), [] (const AutoPoint& x, const AutoPoint& y) { return x.tick < y.tick; });
-            if (! lane.param.empty() && ! lane.points.empty()) lanes.push_back(std::move(lane));
+            if (! lane.param.empty() && (!lane.points.empty() || lane.lengthSteps)) lanes.push_back(std::move(lane));
         }
         return lanes;
     }

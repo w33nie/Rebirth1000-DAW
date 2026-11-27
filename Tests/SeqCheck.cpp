@@ -1234,11 +1234,14 @@ void recording()
     const int recordedLevel = r.paramIndex(Rack::M808, "mixLevel");
     const auto recordedParam = r.paramId(Rack::M808, recordedLevel);
     r.mz808.track.patterns[0].automation = {
-        { recordedParam, { { 0, 0.25f }, { 4 * ticksPerStep, 0.75f } }, AutoLane::Interpolation::Step }
+        { recordedParam, { { 0, 0.25f } }, AutoLane::Interpolation::Step, false, 5 },
+        { "dlyBD", {{0, .7f}}, AutoLane::Interpolation::Step, false, 7 }
     };
     r.mz808.track.patterns[1].automation = {
         { recordedParam, { { 0, 0.6f } }, AutoLane::Interpolation::Step }
     };
+    r.publishPatternAutomation(Rack::M808, 0);
+    r.publishPatternAutomation(Rack::M808, 1);
     r.mz909.track.patterns[0].set(tr909::Voice::BD, 0, true);                                 // not armed
 
     // the song: a part on the 808 across the take's start, and one well after it
@@ -1288,8 +1291,22 @@ void recording()
         check(a2.name == "A2" && a2.start == 3 * ticksPerBar && a2.length == 2 * ticksPerBar && a2.notes.size() == 4,
               "then A2, up to the bar STOP took effect on",
               fmt("%s at %d, %d long, %zu notes", a2.name.c_str(), a2.start, a2.length, a2.notes.size()));
-        check(! a1.automation.empty() && ! a2.automation.empty()
-              && a1.automation[0].param == recordedParam && a2.automation[0].param == recordedParam,
+        auto positions = [&](const std::string& id)
+        {
+            std::vector<int> ticks;
+            for (const auto& lane : a1.automation)
+                if (lane.param == id) for (const auto& point : lane.points) ticks.push_back(point.tick);
+            return ticks;
+        };
+        std::vector<int> five, seven;
+        for (int i = 0; i < 32; ++i)
+        {
+            if (i % 5 == 0) five.push_back(i * ticksPerStep);
+            if (i % 7 == 0) seven.push_back(i * ticksPerStep);
+        }
+        check(positions(recordedParam) == five && positions("dlyBD") == seven,
+              "Recorded 5- and 7-step lanes cross a 16-step note wrap at independent musical ticks");
+        check(!a2.automation.empty() && a2.automation[0].param == recordedParam,
               "recording Rack patterns captures their per-step automation into the resulting clips");
         check(after.start == 20 * ticksPerBar && after.notes.size() == 1, "a part after the take is left alone");
     }
@@ -1303,11 +1320,17 @@ void recording()
     gaps.begin(ticksPerBar, armed);
     for (int m = 0; m < Rack::channels; ++m)
     {
-        auto lane = AutoLane { "mixLevel", {{0, 0.7f}}, AutoLane::Interpolation::Step };
-        r.track(m).pattern(4).automation = {lane};
-        r.track(m).pattern(6).automation = {lane};
         for (int step = 0; step < 48; ++step)
-            gaps.add(r, {step, (int8_t)m, (int8_t)(4 + step / 16), (int8_t)(step % 16)});
+        {
+            Rack::Played event {step, (int8_t)m, (int8_t)(4 + step / 16), (int8_t)(step % 16)};
+            gaps.add(r, event);
+            if (step == 0 || step == 32)
+            {
+                event.parameter = (int16_t)r.paramIndex(m, "mixLevel");
+                event.value = .7f;
+                gaps.add(r, event);
+            }
+        }
     }
     gaps.apply(r, gapSong);
     for (const auto& track : gapSong.tracks)
@@ -1435,6 +1458,28 @@ void automation()
           && pattern.automatedValue(0, ticksPerStep - 1, rackValue) && rackValue == 0.0f,
           "Rack automation can hold a full-step value instead of gliding");
 
+    Track<BassPattern> phased;
+    phased.patterns[0].length = 3;
+    phased.patterns[1].length = 2;
+    phased.patterns[0].automation = {{"tune", {{4 * ticksPerStep, .75f}}, AutoLane::Interpolation::Step, false, 5}};
+    phased.patterns[0].publishLane(0, "tune", false);
+    phased.setChain({0, 0, 1});
+    phased.enableChain(true);
+    phased.rewind();
+    bool correctPhase = true;
+    for (int elapsed = 0; elapsed < 16; ++elapsed)
+    {
+        int noteStep = -1;
+        const auto& active = phased.advance(noteStep);
+        const int cycle = elapsed % 8;
+        const auto phase = phased.automationPhase.load();
+        const bool overridden = active.automatedValue(0, phase * ticksPerStep, rackValue);
+        correctPhase &= phase == (cycle < 6 ? cycle : cycle - 6)
+            && noteStep == (cycle < 6 ? cycle % 3 : cycle - 6)
+            && overridden == (cycle == 4) && (!overridden || rackValue == .75f);
+    }
+    check(correctPhase, "A longer automation lane spans repeated chain entries and restarts on a different pattern");
+
     Track<BassPattern> automationTrack;
     const auto beforeRackGesture = automationTrack.patterns[0].automation;
     automationTrack.patterns[0].automation = pattern.automation;
@@ -1532,6 +1577,37 @@ void automation()
     checkDrumTail(tom909, tr909::Voice::SD, "sdSnappy");
     checkDrumTail(tom808, tr808::Voice::HT, "htTuning");
     checkDrumTail(tom808, tr808::Voice::BD, "bdDecay");
+
+    {
+        auto rack = std::make_unique<Rack>();
+        const int m = Rack::M808;
+        auto& pattern = rack->track(m).pattern(0);
+        pattern.automation = {{"mixLevel", {{0, .25f}}, AutoLane::Interpolation::Step, false, 5},
+                              {"dlyBD", {{0, .75f}}, AutoLane::Interpolation::Step, false, 7}};
+        rack->publishPatternAutomation(m, 0);
+        rack->prepare(48000, 500);
+        rack->tempo = 120;
+        rack->recording = true;
+        rack->playing = true;
+        const int level = rack->paramIndex(m, "mixLevel"), send = rack->paramIndex(m, "dlyBD");
+        bool matches = true;
+        for (int step = 0; step <= 18; ++step)
+        {
+            play(*rack, step == 0 ? 1 : 12, 500, [](int, auto&, auto&) {});
+            matches &= rack->track(m).position == step % 16
+                    && rack->effectiveValue(m, level) == (step % 5 == 0 ? .25f : rack->paramGet(m, level))
+                    && rack->effectiveValue(m, send) == (step % 7 == 0 ? .75f : rack->paramGet(m, send));
+        }
+        check(matches, "Sparse lanes play independent 5/7 cycles with base values between hits");
+        pattern.automation.clear();
+        rack->publishPatternAutomation(m, 0);
+        std::vector<int64_t> captured;
+        Rack::Played event;
+        while (rack->takePlayed(event))
+            if (event.machine == m && event.parameter == level && event.value == .25f) captured.push_back(event.step);
+        check(captured == std::vector<int64_t>{0, 5, 10, 15},
+              "Editing a pattern before the recording queue drains preserves the actual played values");
+    }
 
     // Exercise the public render path on both sides of each boundary, including Song clips.
     for (const bool songMode : {false, true})

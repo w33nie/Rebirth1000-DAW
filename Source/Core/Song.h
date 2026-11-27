@@ -112,9 +112,12 @@ struct AutoLane
     std::vector<AutoPoint> points;
     Interpolation interpolation = Interpolation::Automatic;
     bool rackSteps = false; // clip lane copied from a Rack pattern
+    int lengthSteps = 0; // Rack only. Zero means an unconfigured lane.
+    bool isolatedSteps = false; // printed linear curves end at their step boundary
     bool operator==(const AutoLane& o) const
     {
-        return param == o.param && points == o.points && interpolation == o.interpolation && rackSteps == o.rackSteps;
+        return param == o.param && points == o.points && interpolation == o.interpolation && rackSteps == o.rackSteps
+            && lengthSteps == o.lengthSteps && isolatedSteps == o.isolatedSteps;
     }
 };
 
@@ -183,7 +186,7 @@ Song oneTrackPerMachine(Song);
 // is velocity 127 and anything else 100; a slid bass note overlaps the next, and a tied 950
 // note carries on as one long note - so the part plays as the pattern does.
 //
-Part partFromPattern(Rack&, int machine, int pattern, int repeats);
+Part partFromPattern(Rack&, int machine, int pattern, int repeats, bool includeAutomation = true);
 
 //
 // Wipe a track from one tick to another, as a take recorded over it does, tape-fashion: a
@@ -224,6 +227,7 @@ struct PlayLane
     int start = 0, end = std::numeric_limits<int>::max();
     bool temporary = false;
     int stepOrigin = 0;
+    bool isolatedSteps = false;
 };
 
 struct Playback

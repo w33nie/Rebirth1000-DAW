@@ -835,11 +835,6 @@ void PatternPanel::copySelected()
     copyOut();
 }
 
-void PatternPanel::pasteSelected()
-{
-    pasteIn();
-    if (onChange) onChange();
-}
 
 void PatternPanel::enableAcidGenerator(ScaleBinding scale, int rootPitch, juce::String generatorName)
 {
@@ -933,7 +928,7 @@ namespace
         debirth::NotePattern::Velocities velocities {};
         std::vector<debirth::AutoLane> automation;
     };
-    Clip clip;
+    Clip patternClipboard;
 
     Clip::Kind kindOf(const debirth::TrackBase& t)
     {
@@ -945,12 +940,10 @@ namespace
     }
 }
 
-void PatternPanel::copyOut()
+static Clip capturePattern(debirth::TrackBase& track, int index, int monoRoot)
 {
     using namespace debirth;
-    const int index = track.selected.load();
-
-    clip = {};
+    Clip clip;
     clip.kind = kindOf(track);
     clip.from = &track;
     clip.root = monoRoot;
@@ -966,25 +959,29 @@ void PatternPanel::copyOut()
     }
     else if (auto* drums = dynamic_cast<Track<DrumPattern>*>(&track))
         for (int r = 0; r < DrumPattern::rows; ++r) clip.hits[r] = drums->patterns[index].hits[r].load();
+    return clip;
+}
+
+void PatternPanel::copyOut()
+{
+    patternClipboard = capturePattern(track, track.selected.load(), monoRoot);
 }
 
 bool PatternPanel::canPaste() const
 {
     const auto here = kindOf(track);
-    switch (clip.kind)
+    switch (patternClipboard.kind)
     {
         case Clip::Mono:  return here == Clip::Mono || here == Clip::Notes;
         case Clip::Notes: return here == Clip::Notes;
-        case Clip::Drums: return clip.from == &track;
+        case Clip::Drums: return patternClipboard.from == &track;
         default:          return false;
     }
 }
 
-void PatternPanel::pasteIn()
+static void pastePattern(debirth::TrackBase& track, int index, int monoRoot, const Clip& clip)
 {
     using namespace debirth;
-    if (! canPaste()) return;
-    const int index = track.selected.load();
 
     if (auto* mono = dynamic_cast<Track<BassPattern>*>(&track))
     {
@@ -993,6 +990,7 @@ void PatternPanel::pasteIn()
         for (int i = 0; i < stepsPerPattern; ++i)
         {
             BassStep s = BassStep::unpack(clip.steps[i]);
+            if (clip.root == monoRoot) { p.set(i, s); continue; }
             int rel = s.midiNote(clip.root) - monoRoot;
             while (rel < -12) rel += 12;
             while (rel > 24) rel -= 12;
@@ -1044,6 +1042,23 @@ void PatternPanel::pasteIn()
         p.length = clip.length;
         p.automation = clip.automation;
     }
+}
+
+void PatternPanel::pasteSelected()
+{
+    if (!canPaste()) return;
+    const int index = track.selected.load();
+    auto before = capturePattern(track, index, monoRoot);
+    pastePattern(track, index, monoRoot, patternClipboard);
+    auto after = capturePattern(track, index, monoRoot);
+    track.automationUndo.push_back({index, {}, {}, [target = &track, index, root = monoRoot,
+        before = std::move(before), after = std::move(after)](bool redo)
+    {
+        pastePattern(*target, index, root, redo ? after : before);
+    }});
+    if (track.automationUndo.size() > 100) track.automationUndo.erase(track.automationUndo.begin());
+    track.automationRedo.clear();
+    if (onChange) onChange();
 }
 
 void PatternPanel::chooseNumber(debirth::TrackBase& track, debirth::Channel& channel,
