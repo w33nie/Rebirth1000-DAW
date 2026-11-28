@@ -101,7 +101,7 @@ The application and packages are named **Rebirth1000**. Package availability dep
 
 Use Git, CMake 3.22 or newer, a C++17 compiler, and JUCE 9.0.2. Windows uses Visual Studio C++ Build Tools and the Windows SDK. macOS uses Xcode command-line tools. Linux also needs ALSA, FreeType, Fontconfig, and X11 development headers; the [Linux workflow](.github/workflows/linux.yml) lists the packages.
 
-Clone the dependencies **beside** the application checkout. The upstream repository names below intentionally retain their original spelling. From the parent directory, using Bash or Git Bash:
+Clone the dependencies **beside** the application checkout. The 106 factory bank is included in this repository so fresh builds recall the same patches. The upstream repository names below intentionally retain their original spelling. From the parent directory, using Bash or Git Bash:
 
 ```sh
 git clone https://github.com/w33nie/Rebirth1000-DAW.git

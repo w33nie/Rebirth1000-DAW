@@ -96,7 +96,7 @@ set(CORE_SOURCES
     "${MZ7_PATH}/Source/DX7/Banks.cpp"
     "${MZ106_PATH}/Source/J106/Engine.cpp"
     "${MZ106_PATH}/Source/J106/Patch.cpp"
-    "${MZ106_PATH}/Source/J106/Banks.cpp"
+    Source/Core/JunoFactoryBank.cpp
     "${MZPCF_PATH}/Source/PCF/Pcf.cpp")
 
 set(CORE_INCLUDES
@@ -220,7 +220,7 @@ target_link_libraries(ShortcutCheck PRIVATE Rebirth1000 juce::juce_audio_utils)
 add_test(NAME shortcuts COMMAND ShortcutCheck)
 
 add_executable(JunoPresetCheck Tests/JunoPresetCheck.cpp
-    "${MZ106_PATH}/Source/J106/Engine.cpp" "${MZ106_PATH}/Source/J106/Banks.cpp"
+    "${MZ106_PATH}/Source/J106/Engine.cpp" Source/Core/JunoFactoryBank.cpp
     "${MZ106_PATH}/Source/J106/Patch.cpp")
 target_include_directories(JunoPresetCheck PRIVATE Source "${MZ106_PATH}/Source")
 add_test(NAME juno-presets COMMAND JunoPresetCheck)
