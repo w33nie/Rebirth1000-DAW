@@ -886,18 +886,28 @@ void effects()
     // separately rather than rewarding an ordinary loud room reverb.
     {
         const int n = (int) rate * 4;
+        // Offline renders run faster than playback. Strike the tank only after the
+        // worker's requested IR has actually been installed in the convolution engine.
+        auto prepareTank = [&] (SpringReverb& spring, float decay, float tension, float pre)
+        {
+            spring.prepare(rate);
+            const int initialSamples = spring.impulseSamples();
+            const bool changesLength = std::lround(decay * 64.0f) != 35;
+            const auto deadline = std::chrono::steady_clock::now() + std::chrono::seconds(5);
+            std::vector<float> silence(2048), left(2048), right(2048);
+            do
+            {
+                spring.process(silence.data(), left.data(), right.data(), (int) silence.size(), decay, tension, pre);
+                if (!changesLength || spring.impulseSamples() != initialSamples) break;
+                std::this_thread::sleep_for(std::chrono::milliseconds(5));
+            } while (std::chrono::steady_clock::now() < deadline);
+            check(!changesLength || spring.impulseSamples() != initialSamples, "requested spring IR is ready before measurement");
+            spring.clear();
+        };
         auto tail = [&] (float tension, float decay = 0.8f, float amplitude = 1.0f, float pre = 0.0f)
         {
-            SpringReverb spring; spring.prepare(rate);
-            // DECAY IRs are shaped off the audio thread, then handed to JUCE's wait-free
-            // convolution loader. Give both stages time to publish before striking the tank.
-            std::vector<float> settle(2048, 0.0f), settleL(2048), settleR(2048);
-            spring.process(settle.data(), settleL.data(), settleR.data(), (int) settle.size(), decay, tension, pre);
-            std::this_thread::sleep_for(std::chrono::milliseconds(45));
-            spring.process(settle.data(), settleL.data(), settleR.data(), (int) settle.size(), decay, tension, pre);
-            std::this_thread::sleep_for(std::chrono::milliseconds(45));
-            spring.process(settle.data(), settleL.data(), settleR.data(), (int) settle.size(), decay, tension, pre);
-            spring.clear();
+            SpringReverb spring;
+            prepareTank(spring, decay, tension, pre);
             std::vector<float> in((size_t) n, 0.0f), l((size_t) n, 0.0f), r((size_t) n, 0.0f);
             in[0] = amplitude; spring.process(in.data(), l.data(), r.data(), n, decay, tension, pre);
             return std::pair<std::vector<float>, std::vector<float>>(std::move(l), std::move(r));
@@ -975,7 +985,8 @@ void effects()
               "stacked sends stay controlled by soft saturation without quieting the return",
               fmt("single %.3f, stacked %.3f", splashPeak, peakOf(stacked.first)));
 
-        SpringReverb sustainedSpring; sustainedSpring.prepare(rate);
+        SpringReverb sustainedSpring;
+        prepareTank(sustainedSpring, 0.7f, 0.45f, 0.0533333f);
         std::vector<float> sustainedIn((size_t) rate * 2, 0.0f), sustainedL((size_t) rate * 2), sustainedR((size_t) rate * 2);
         for (size_t i = 0; i < (size_t) (rate * 0.25); ++i)
             sustainedIn[i] = 0.35f * (float) std::sin(2.0 * 3.14159265358979 * 330.0 * (double) i / rate);
