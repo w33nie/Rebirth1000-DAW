@@ -660,6 +660,9 @@ namespace
         }
     }
 
+    void saveAutomation(juce::ValueTree& parent, const std::vector<AutoLane>& lanes);
+    std::vector<AutoLane> loadAutomation(const juce::ValueTree& parent);
+
     template <class P, class Owner, class Words>
     void saveTrack(juce::ValueTree& t, const Track<P>& tr, Words Owner::* words, int count)
     {
