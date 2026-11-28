@@ -853,6 +853,14 @@ void Rack::logPlayed(int64_t step, int machine)
         auto& t = track(machine);
         header.pattern = (int8_t)t.current.load();
         header.index = (int8_t)t.position.load();
+        visit(machine, [&](const auto& unit)
+        {
+            if constexpr (isDrums<std::decay_t<decltype(unit)>>)
+            {
+                header.drumHits = (int)unit.lastHits;
+                header.drumAccent = unit.lastAccent;
+            }
+        });
         append(header);
         const auto& pattern = t.pattern(header.pattern);
         if (pattern.hasAutomation)

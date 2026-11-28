@@ -129,6 +129,8 @@ private:
     bool painting = false, paintOn = false;
     int paintPattern = -1, paintRow = -1;
     float paintLastX = 0.0f;
+    std::function<void()> finishSteps;
+    std::vector<std::unique_ptr<Pad>> mutes;
     std::bitset<debirth::stepsPerPattern> paintedSteps;
 
     MixerStrip strip;

@@ -41,6 +41,25 @@ DrumRack::DrumRack(Track<DrumPattern>& t, DrumEffects& effects, Channel& c, std:
         v->onPress = [this, pad] { selectVoice(pad); };
         addAndMakeVisible(*v);
         voices.push_back(std::move(v));
+        auto mute = std::make_unique<Pad>(pad == 0 ? "UNMUTE ALL" : "M");
+        mute->setShowsLed(false);
+        mute->setLitFace(true);
+        mute->setLedColour(colours::ledRed);
+        mute->setCentredText(true);
+        mute->setTooltip(pad == 0 ? "Unmute every voice in this pattern" : juce::String("Mute ") + voiceList[pad - 1].name + " in this pattern");
+        mute->onPress = [this, pad]
+        {
+            const int index = track.selected.load();
+            auto& mask = track.patterns[index].mutedVoices;
+            const unsigned before = mask.load();
+            const unsigned after = pad ? before ^ (1u << (pad - 1)) : 0;
+            if (before == after) return;
+            mask = after;
+            track.rememberEdit({index, {}, {}, [&mask, before, after](bool redo) { mask = redo ? after : before; }});
+            showRow();
+        };
+        addAndMakeVisible(*mute);
+        mutes.push_back(std::move(mute));
     }
 
     for (int s = 0; s < stepsPerPattern; ++s)
@@ -265,6 +284,7 @@ void DrumRack::mouseDown(const juce::MouseEvent& e)
     if (step < 0 || e.mods.isPopupMenu()) return;
 
     paintPattern = track.selected.load();
+    finishSteps = track.beginWordEdit<DrumPattern::rows>(paintPattern, track.patterns[paintPattern].hits);
     paintRow = row;
     paintOn = ! track.patterns[paintPattern].get(paintRow, step);
     painting = true;
@@ -319,6 +339,7 @@ void DrumRack::mouseUp(const juce::MouseEvent&)
 
 void DrumRack::finishPainting()
 {
+    if (finishSteps) { finishSteps(); finishSteps = {}; }
     painting = false;
     paintPattern = paintRow = -1;
     paintedSteps.reset();
@@ -331,6 +352,7 @@ void DrumRack::showRow()
 
     for (size_t pad = 0; pad < voices.size(); ++pad)
     {
+        mutes[pad]->setLit(pad && (pat.mutedVoices.load() & (1u << (pad - 1))));
         voices[pad]->setLit(automationVoice != -1 && rowOfPad((int) pad) == row);
         voices[pad]->setMarked(! pat.rowIsEmpty(rowOfPad((int) pad)));
     }
@@ -375,7 +397,7 @@ void DrumRack::tick(bool blinkPhase)
 int DrumRack::preferredHeight() const
 {
     const int knobs = isFolded() ? 0 : maxKnobs * knobHeight + labelHeight + 4 + 36;
-    const int height = 8 + 30 + FoldBar::height + 4 + knobs + 8 + 24 + 8 + 44 + 4
+    const int height = 8 + 30 + FoldBar::height + 4 + knobs + 8 + 16 + 24 + 8 + 44 + 4
                      + RackAutomationLane::drumHeight + 10;
     return isFolded() ? juce::jmax(foldedMinimum, height) : height;
 }
@@ -427,6 +449,8 @@ void DrumRack::resized()
 
     inner.removeFromTop(8);
     if (! folded) inner.removeFromTop(36);
+    auto muteRow = inner.removeFromTop(14);
+    inner.removeFromTop(2);
     auto select = inner.removeFromTop(24);
     for (size_t pad = 0; pad < voices.size(); ++pad)
     {
@@ -440,6 +464,7 @@ void DrumRack::resized()
         auto area = columns[(size_t) column].area.withY(select.getY()).withHeight(select.getHeight()).reduced(2, 0);
         constexpr int selectGap = 3;
         const int width = juce::jmax(1, (area.getWidth() - selectGap * (count - 1)) / count);
+        mutes[pad]->setBounds(area.getX() + index * (width + selectGap), muteRow.getY(), width, muteRow.getHeight());
         voices[pad]->setBounds(area.getX() + index * (width + selectGap), area.getY(), width, area.getHeight());
     }
     if (! columns.empty())

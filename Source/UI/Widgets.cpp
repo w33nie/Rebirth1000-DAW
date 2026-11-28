@@ -64,7 +64,7 @@ void Pad::paint(juce::Graphics& g)
     g.setColour(marked ? markedColour : juce::Colours::black.withAlpha(0.7f));
     g.drawRoundedRectangle(r, 3.0f, marked ? 1.8f : 1.0f);
 
-    auto inside = r.reduced(2.0f);
+    auto inside = r.reduced(2.0f, getHeight() <= 16 ? 0.0f : 2.0f);
     const auto fullInside = inside;
     const bool tall = r.getHeight() >= 26.0f;
 
@@ -358,6 +358,7 @@ int LedNumber::step(const juce::ModifierKeys& m) const { return m.isShiftDown() 
 
 void LedNumber::mouseDown(const juce::MouseEvent& e)
 {
+    if (onGesture) onGesture(true);
     dragFrom = get();
     dragBase = 0;
     dragFine = e.mods.isShiftDown();
@@ -375,6 +376,8 @@ void LedNumber::mouseDrag(const juce::MouseEvent& e)
     }
     put(dragFrom - (dy - dragBase) / 4 * step(e.mods));
 }
+
+void LedNumber::mouseUp(const juce::MouseEvent&) { if (onGesture) onGesture(false); }
 
 void LedNumber::mouseDoubleClick(const juce::MouseEvent&)     { put(initial); }
 
@@ -628,6 +631,8 @@ namespace
         return notes;
     }
 
+    void editPatternNotes(debirth::TrackBase&, int root, const std::function<void()>& change);
+
     void writeAcidNotes(debirth::TrackBase& track, int root, const std::vector<debirth::AcidNote>& notes)
     {
         using namespace debirth;
@@ -636,7 +641,7 @@ namespace
         {
             auto& p = mono->patterns[index];
             const int length = p.len();
-            p.clear(); p.length = length;
+            for (auto& word : p.steps) word = 0;
             for (const auto& n : notes)
             {
                 int relative = n.pitch - root;
@@ -654,7 +659,8 @@ namespace
         {
             auto& p = poly->patterns[index];
             const int length = p.len();
-            p.clear(); p.length = length;
+            for (auto& word : p.hits) word = 0;
+            for (auto& velocity : p.velocities) velocity = 0;
             for (const auto& n : notes)
             {
                 if (n.step < 0 || n.step >= length || n.pitch < 0 || n.pitch >= NotePattern::notes) continue;
@@ -738,7 +744,7 @@ namespace
                                                      scale.root ? scale.root() : 0,
                                                      scale.scale ? scale.scale() : debirth::ScaleType::Major,
                                                      scale.isLocked(), current);
-            writeAcidNotes(track, root, notes);
+            editPatternNotes(track, root, [&] { writeAcidNotes(track, root, notes); });
             if (onChange) onChange();
         }
         debirth::TrackBase& track; ScaleBinding scale; int root; juce::String trackName; std::function<void()> onChange;
@@ -810,7 +816,7 @@ PatternPanel::PatternPanel(debirth::TrackBase& t, debirth::Channel& c, std::func
     copy.onPress = [this] { copySelected(); };
     paste.onPress = [this] { pasteSelected(); };
     clear.setTooltip("Clear this pattern.");
-    clear.onPress = [this] { track.clear(track.selected.load()); if (onChange) onChange(); };
+    clear.onPress = [this] { clearSelected(); };
     for (auto* b : { &copy, &paste, &clear })
     {
         b->setShowsLed(false);
@@ -819,7 +825,29 @@ PatternPanel::PatternPanel(debirth::TrackBase& t, debirth::Channel& c, std::func
 
     steps = std::make_unique<LedNumber>(1, stepsPerPattern, stepsPerPattern, 2,
         [this] { return track.pattern(track.selected.load()).len(); },
-        [this] (int v) { track.pattern(track.selected.load()).length = v; if (onChange) onChange(); });
+        [this] (int v)
+        {
+            if (lengthPattern >= 0 && track.selected.load() != lengthPattern) return;
+            track.pattern(track.selected.load()).length = v;
+            if (onChange) onChange();
+        });
+    steps->onGesture = [this](bool begin)
+    {
+        if (begin)
+        {
+            lengthPattern = track.selected.load();
+            previousLength = track.pattern(lengthPattern).len();
+        }
+        else if (lengthPattern >= 0)
+        {
+            auto& length = track.pattern(lengthPattern).length;
+            const int after = length.load();
+            if (previousLength != after)
+                track.rememberEdit({lengthPattern, {}, {}, [&length, before = previousLength, after](bool redo)
+                    { length = redo ? after : before; }});
+            lengthPattern = -1;
+        }
+    };
     steps->setTooltip("How many steps this pattern has. Drag up or down; double-click for 16.");
     steps->setWheelEnabled(false);
     addAndMakeVisible(*steps);
@@ -923,6 +951,7 @@ namespace
         const debirth::TrackBase* from = nullptr;
         int length = debirth::stepsPerPattern;
         int root = 36;
+        unsigned mutedVoices = 0;
         uint32_t steps[debirth::stepsPerPattern] {};
         uint32_t hits[debirth::NotePattern::rows] {};
         debirth::NotePattern::Velocities velocities {};
@@ -958,7 +987,10 @@ static Clip capturePattern(debirth::TrackBase& track, int index, int monoRoot)
         for (int r = 0; r < NotePattern::rows; ++r) clip.hits[r] = notes->patterns[index].hits[r].load();
     }
     else if (auto* drums = dynamic_cast<Track<DrumPattern>*>(&track))
+    {
+        clip.mutedVoices = drums->patterns[index].mutedVoices.load();
         for (int r = 0; r < DrumPattern::rows; ++r) clip.hits[r] = drums->patterns[index].hits[r].load();
+    }
     return clip;
 }
 
@@ -1038,26 +1070,39 @@ static void pastePattern(debirth::TrackBase& track, int index, int monoRoot, con
     if (auto* drums = dynamic_cast<Track<DrumPattern>*>(&track))
     {
         auto& p = drums->patterns[index];
+        p.mutedVoices = clip.mutedVoices;
         for (int r = 0; r < DrumPattern::rows; ++r) p.hits[r].store(clip.hits[r]);
         p.length = clip.length;
         p.automation = clip.automation;
     }
 }
 
+namespace
+{
+    void editPatternNotes(debirth::TrackBase& track, int root, const std::function<void()>& change)
+    {
+        const int index = track.selected.load();
+        auto before = capturePattern(track, index, root);
+        change();
+        auto after = capturePattern(track, index, root);
+        track.rememberEdit({index, {}, {}, [target = &track, index, root,
+            before = std::move(before), after = std::move(after)](bool redo)
+        {
+            pastePattern(*target, index, root, redo ? after : before);
+        }});
+    }
+}
+
+void PatternPanel::clearSelected()
+{
+    editPatternNotes(track, monoRoot, [this] { track.clear(track.selected.load()); });
+    if (onChange) onChange();
+}
+
 void PatternPanel::pasteSelected()
 {
     if (!canPaste()) return;
-    const int index = track.selected.load();
-    auto before = capturePattern(track, index, monoRoot);
-    pastePattern(track, index, monoRoot, patternClipboard);
-    auto after = capturePattern(track, index, monoRoot);
-    track.automationUndo.push_back({index, {}, {}, [target = &track, index, root = monoRoot,
-        before = std::move(before), after = std::move(after)](bool redo)
-    {
-        pastePattern(*target, index, root, redo ? after : before);
-    }});
-    if (track.automationUndo.size() > 100) track.automationUndo.erase(track.automationUndo.begin());
-    track.automationRedo.clear();
+    editPatternNotes(track, monoRoot, [this] { pastePattern(track, track.selected.load(), monoRoot, patternClipboard); });
     if (onChange) onChange();
 }
 

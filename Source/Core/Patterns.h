@@ -300,6 +300,13 @@ struct DrumPattern : GridPattern<17>
 {
     static constexpr int voices    = 16;
     static constexpr int accentRow = 16;
+    std::atomic<unsigned> mutedVoices { 0 };
+    void clear() { GridPattern::clear(); mutedVoices = 0; }
+    void copyFrom(const DrumPattern& other)
+    {
+        GridPattern::copyFrom(other);
+        mutedVoices = other.mutedVoices.load();
+    }
 };
 
 //
@@ -396,13 +403,42 @@ struct TrackBase
         return true;
     }
 
-    void rememberAutomationEdit(int patternIndex, std::vector<AutoLane> before)
+    uint64_t rememberAutomationEdit(int patternIndex, std::vector<AutoLane> before)
     {
         auto after = pattern(patternIndex).automation;
-        if (before == after) return;
-        automationUndo.push_back({ patternIndex, std::move(before), std::move(after) });
+        if (before == after) return 0;
+        return rememberEdit({ patternIndex, std::move(before), std::move(after) });
+    }
+
+    // Capture only the edited sequencer words. Other rows and automation stay independent.
+    template <size_t N, class Words>
+    std::function<void()> beginWordEdit(int index, Words& words)
+    {
+        using Value = decltype(words[0].load());
+        std::array<Value, N> before;
+        for (size_t i = 0; i < N; ++i) before[i] = words[i].load();
+        return [this, index, &words, before]
+        {
+            std::array<Value, N> after;
+            for (size_t i = 0; i < N; ++i) after[i] = words[i].load();
+            if (before == after) return;
+            rememberEdit({index, {}, {}, [&words, before, after](bool redo)
+            {
+                for (size_t i = 0; i < N; ++i)
+                    if (before[i] != after[i]) words[i] = redo ? after[i] : before[i];
+            }});
+        };
+    }
+
+    std::function<uint64_t(AutomationEdit)> projectEdit;
+    std::function<bool(uint64_t)> cancelProjectEdit;
+    uint64_t rememberEdit(AutomationEdit edit)
+    {
+        if (projectEdit) return projectEdit(std::move(edit));
+        automationUndo.push_back(std::move(edit));
         if (automationUndo.size() > 100) automationUndo.erase(automationUndo.begin());
         automationRedo.clear();
+        return 0;
     }
 
     int undoAutomation(bool redo)

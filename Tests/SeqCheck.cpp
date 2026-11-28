@@ -1222,6 +1222,44 @@ void recording()
 {
     std::printf("\nrecording a take\n");
 
+    {
+        auto rack = std::make_unique<Rack>();
+        rack->prepare(48000, 500);
+        auto& track = rack->mz909.track;
+        for (int i : {0,1,2})
+        {
+            auto& p = track.patterns[i];
+            p.length = 1;
+            p.set(tr909::Voice::BD, 0, true);
+            p.set(tr909::Voice::SD, 0, true);
+        }
+        track.patterns[0].mutedVoices = 1u << tr909::Voice::BD;
+        track.patterns[1].mutedVoices = 1u << tr909::Voice::SD;
+        track.patterns[2].mutedVoices = 0xffffu;
+        track.setChain({0,1,2});
+        track.enableChain(true);
+        Recorder take;
+        bool armed[Rack::channels]{};
+        armed[Rack::M909] = true;
+        take.begin(0, armed);
+        rack->playing = rack->recording = true;
+        float left[500], right[500];
+        for (int block = 0; block < 36; ++block) rack->render(left, right, 500);
+        track.patterns[0].mutedVoices = 0;
+        track.patterns[1].mutedVoices = 0;
+        Rack::Played event;
+        while (rack->takePlayed(event)) take.add(*rack, event);
+        Song song = defaultSong();
+        take.apply(*rack, song);
+        const auto& parts = song.tracks[Rack::M909].parts;
+        check(parts.size() == 2 && parts[0].notes.size() == 1 && parts[1].notes.size() == 1
+              && parts[0].notes[0].pitch == tr909::voiceInfo(tr909::Voice::SD).note
+              && parts[1].notes[0].pitch == tr909::voiceInfo(tr909::Voice::BD).note
+              && parts[1].start == ticksPerStep && rack->mz909.view().hitCount(tr909::Voice::BD) == 1
+              && rack->mz909.view().hitCount(tr909::Voice::SD) == 1 && rack->recording,
+              "Recording preserves the actual chained drum strikes across mute changes and omits the fully muted clip");
+    }
+
     // 120 bpm at 48 kHz: blocks of 500, twelve a step, 192 a bar
     constexpr int n = 500, perBar = 192;
     auto hits = [] (Rack& r) { return r.mz808.view().hitCount(tr808::Voice::BD); };

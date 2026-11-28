@@ -60,6 +60,16 @@ void Recorder::add(Rack& rack, const Rack::Played& p)
     run.last = p.step;
 
     // the notes of this one step of the pattern, as they are now
+    if (p.drumHits >= 0)
+    {
+        const int onset = (int)(p.step - run.first) * ticksPerStep;
+        const bool is808 = Rack::typeOf(m) == Rack::M808;
+        for (int v = 0; v < (is808 ? Mz808::voices : Mz909::voices); ++v)
+            if (p.drumHits & (1u << v))
+                run.notes.push_back({onset, ticksPerStep / 2, is808 ? tr808::voiceInfo(v).note : tr909::voiceInfo(v).note,
+                                     p.drumAccent ? 127 : 100});
+        return;
+    }
     const Part pattern = partFromPattern(rack, m, p.pattern, 1, false);
     const int from = p.index * ticksPerStep, to = from + ticksPerStep;
     const int offset = (int) (p.step - run.first) * ticksPerStep - from;

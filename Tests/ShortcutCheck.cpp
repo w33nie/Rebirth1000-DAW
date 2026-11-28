@@ -383,6 +383,8 @@ int main()
             source.sourceOffset = 3;
             source.notes = {{4, 2, kick, 83}};
             source.automation = {{"sdSnappy", {{4, 5.f}}, AutoLane::Interpolation::Step}};
+            source.colour = 2;
+            destination.colour = 6;
             destination.length = 50;
             destination.notes = {{2, 2, kick, 70}, {25, 2, snare, 95}, {40, 2, kick, 80}};
             song.tracks[Rack::M808].parts = { destination, source };
@@ -396,6 +398,7 @@ int main()
         clips.duplicateSelection();
         const auto& parts = test->song.song().tracks[Rack::M808].parts;
         check(parts.size() == 4 && parts[0].length == 20 && parts[2].start == 20
+              && parts[0].colour == 6 && parts[2].colour == 2 && parts[3].colour == 6
               && parts[2].sourceOffset == 3 && parts[2].automation == parts[1].automation
               && parts[3].sourceOffset == 30 && parts[3].notes == parts[0].notes && parts[3].notes.size() == 3
               && state.selection.count({Rack::M808, 2}) && state.selection.count({Rack::M909, 1})
@@ -404,6 +407,64 @@ int main()
         check(state.selection.count({Rack::M808, 3}) && test->song.undo() && test->song.redo(),
               "Repeated clip duplication follows the copied clip and is undoable");
     }
+    {
+        using namespace debirth;
+        auto test = std::make_unique<DebirthProcessor>();
+        auto& rack = test->rack;
+        auto& track = rack.mz909.track;
+        auto& pattern = track.patterns[0];
+        const int slot = debirth::Rack::M909;
+        auto gesture = track.beginWordEdit<DrumPattern::rows>(0, pattern.hits);
+        for (int i = 1; i <= 5; ++i) pattern.set(0, i, true);
+        gesture();
+        test->song.edit([slot](debirth::Song& song)
+        {
+            Part clip;
+            clip.colour = 4;
+            song.tracks[slot].parts = {clip};
+        });
+        check(test->song.undo() && pattern.get(0, 5) && test->song.song().tracks[slot].parts.empty()
+              && test->song.undo() && pattern.rowIsEmpty(0), "Undo clip edit then complete Rack paint gesture");
+        check(test->song.redo() && test->song.redo() && pattern.get(0, 1)
+              && test->song.song().tracks[slot].parts.front().colour == 4, "Redo preserves cross-view order and clip colour");
+        const int knob = rack.paramIndex(slot, "crTune");
+        const auto before = rack.paramGet(slot, knob);
+        test->controlHeld(&rack.mz909.knobs, knob, true);
+        rack.paramSet(slot, knob, 2);
+        rack.paramSet(slot, knob, 3);
+        test->controlHeld(&rack.mz909.knobs, knob, false);
+        check(test->song.undo() && rack.paramGet(slot, knob) == before
+              && test->song.redo() && rack.paramGet(slot, knob) == 3, "One undo entry for a knob drag");
+
+        track.setChain({0, 1, 0});
+        pattern.mutedVoices = (1u << tr909::Voice::CH);
+        pattern.automation = {{"crTune", {{0, .5f}}, AutoLane::Interpolation::Step, false, 5}};
+        rack.channel[slot].reverb = .6f;
+        PatternPanel panel(track, rack.channel[slot], [] { return false; });
+        panel.copySelected();
+        track.selected = 1;
+        track.edited().mutedVoices = 1u << tr909::Voice::OH;
+        panel.pasteSelected();
+        check(track.edited().mutedVoices == pattern.mutedVoices.load() && test->song.undo()
+              && track.edited().mutedVoices == (1u << tr909::Voice::OH), "Drum clipboard replaces and undoes paired-voice mutes");
+        test->setMachinePresent(slot, false);
+        check(!rack.channel[slot].inRack, "Deleting the Arrange track removes the machine");
+        pattern.clear();
+        rack.channel[slot].reverb = 0;
+        track.setChain({});
+        check(test->song.undo() && rack.channel[slot].inRack && pattern.get(0, 5)
+              && pattern.mutedVoices == (1u << tr909::Voice::CH) && pattern.automation.front().lengthSteps == 5
+              && track.chain() == std::vector<int>{0,1,0} && rack.channel[slot].reverb == .6f
+              && test->song.song().tracks[slot].parts.front().colour == 4,
+              "Undo deletion restores populated instrument, chain, automation length, send, mute and clip appearance");
+        check(test->song.redo() && !rack.channel[slot].inRack && test->song.undo(), "Redo removes restored track");
+        auto saved = test->save();
+        test->startAfresh(DebirthProcessor::Fresh::Empty);
+        test->load(saved);
+        check(pattern.mutedVoices == (1u << tr909::Voice::CH)
+              && test->song.song().tracks[slot].parts.front().colour == 4, "Project restores drum mute mask and independent clip colour");
+    }
+
     auto processor = std::make_unique<DebirthProcessor>();
     processor->startAfresh(DebirthProcessor::Fresh::AcidDemo);
     {
@@ -441,7 +502,7 @@ int main()
         click(5, 1); click(5, 2);
         check(pattern.automation[0].points.size() == 1 && pattern.automation[1].points[0].value == .6f,
               "Rack double-click clears just one step on the selected drum send");
-        check(drum.undoAutomation(false) == selected && pattern.automation[0].points.size() == 2,
+        check(processor->song.undo() && pattern.automation[0].points.size() == 2,
               "Undo restores the cleared send step");
         click(85, 1); click(85, 2);
         check(pattern.automation[0].points.size() == 2,
@@ -510,6 +571,32 @@ int main()
             if (auto* p = dynamic_cast<PatternPanel*>(child)) selectorPanel = p;
             if (auto* s = dynamic_cast<MixerStrip*>(child)) strip = s;
         }
+        if (auto* drums = dynamic_cast<DrumRack*>(unit))
+        {
+            std::vector<Pad*> mutes;
+            Pad* unmute = nullptr;
+            for (auto* child : drums->getChildren())
+                if (auto* pad = dynamic_cast<Pad*>(child))
+                {
+                    if (pad->getTooltip().startsWith("Mute ") && pad->getTooltip().endsWith(" in this pattern")) mutes.push_back(pad);
+                    if (pad->getTooltip().startsWith("Unmute every voice")) unmute = pad;
+                }
+            const int owner = mutes.size() == debirth::Mz808::voices ? debirth::Rack::M808 : debirth::Rack::M909;
+            auto& track = static_cast<debirth::Track<debirth::DrumPattern>&>(processor->rack.track(owner));
+            unsigned mask = 0;
+            bool independent = unmute != nullptr && mutes.size() == (size_t)(owner == debirth::Rack::M808 ? debirth::Mz808::voices : debirth::Mz909::voices);
+            for (int i = 0; i < (int)mutes.size(); ++i)
+            {
+                mutes[i]->onPress();
+                mask |= 1u << i;
+                independent &= mutes[i]->isLit() && track.edited().mutedVoices == mask
+                    && mutes[i]->getWidth() > 0 && mutes[i]->getHeight() == 14;
+            }
+            if (unmute) unmute->onPress();
+            check(independent && !track.edited().mutedVoices && processor->song.undo()
+                  && track.edited().mutedVoices == mask && processor->song.redo() && !track.edited().mutedVoices,
+                  "Each drum mute has independent state and Unmute All is a single reversible gesture");
+        }
         if (!lane || !selectorPanel || !strip) continue;
         ++checkedRows;
         fits &= lane->isVisible() && lane->getY() >= selectorPanel->getBottom()
@@ -517,6 +604,21 @@ int main()
              && lane->getChildComponent(0)->getRight() <= selectorPanel->getWidth()
              && strip->getHeight() == unit->getHeight();
     }
+    for (auto* unit : scaleRack.getChildren())
+        if (unit->isVisible() && dynamic_cast<SamplerRack*>(unit))
+            for (auto* child : unit->getChildren())
+                if (auto* roll = dynamic_cast<SampleRoll*>(child))
+                {
+                    roll->setLowest(54);
+                    const int low = roll->lowest();
+                    bool stable = true;
+                    for (int i = 0; i < processor->rack.mz950.knobs.size(); ++i)
+                    {
+                        scaleRack.selectAutomation(debirth::Rack::M950, i, false);
+                        stable &= roll->lowest() == low;
+                    }
+                    check(stable, "Selecting every Mz950 knob preserves the manually chosen octave");
+                }
     check(checkedRows == debirth::Rack::types && fits, "All seven Rack automation length panels fit below patterns beside equal-height mixers");
     processor->setTrackScaleLocked(debirth::Rack::M303, true);
     check(scaleRack.preferredHeight() == unlockedRackHeight,

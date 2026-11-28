@@ -40,6 +40,7 @@ inline int rowCount(const debirth::Song& s) { return fxRow(s) + 1; }
 
 // The track colours: the machines' own first, then more to choose from.
 juce::Colour trackColour(int index);
+juce::PopupMenu paletteMenu(int selected);
 constexpr int trackColours = 8;
 
 // A position as Cubase showed one: bar.beat.tick, from 0001.01.000.

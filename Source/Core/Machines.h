@@ -257,10 +257,16 @@ public:
         unsigned hits = 0;
         for (int v = 0; v < voices; ++v)
             if (p.get(v, i)) hits |= 1u << v;
+        hits &= ~p.mutedVoices.load();
+        lastHits = hits;
+        lastAccent = accented;
         if (hits != 0) applySettings(hits);
         for (int v = 0; v < voices; ++v)
             if (hits & (1u << v)) engine.trigger(v, accented);
     }
+
+    unsigned lastHits = 0; // audio-thread strike snapshot for Song recording
+    bool lastAccent = false;
 
     // Played from the song: one instrument, accented at velocity 110 and up.
     static constexpr int accentVelocity = 110;

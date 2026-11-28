@@ -234,6 +234,8 @@ public:
         int8_t tickOffset = 0;
         bool linear = false;
         float value = 0;
+        int drumHits = -1;
+        bool drumAccent = false;
     };
 
     std::atomic<bool> recording { false };

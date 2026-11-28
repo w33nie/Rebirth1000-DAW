@@ -62,6 +62,20 @@ DebirthProcessor::DebirthProcessor()
         prepareSongPatches();
     };
 
+    for (int m = 0; m < Rack::channels; ++m)
+    {
+        rack.track(m).cancelProjectEdit = [this](uint64_t id) { return song.cancelRackEdit(id); };
+        rack.track(m).projectEdit = [this, m](TrackBase::AutomationEdit edit)
+        {
+            return song.rememberRackEdit([this, m, edit = std::move(edit)](bool redo)
+            {
+                if (edit.applyVelocity) edit.applyVelocity(redo);
+                else rack.track(m).pattern(edit.pattern).automation = redo ? edit.after : edit.before;
+                rack.publishPatternAutomation(m, edit.pattern);
+            });
+        };
+    }
+
     // Start in the same state as New -> Empty rack. A saved state replaces it.
     startAfresh(Fresh::Empty);
     startTimerHz(20);
@@ -438,6 +452,17 @@ void DebirthProcessor::controlHeld(const void* table, int index, bool held)
 {
     int owner = 0, param = 0;
     if (! controlOf(table, index, owner, param)) return;
+    const auto address = std::make_pair(owner, param);
+    const float current = rack.paramGet(owner, param);
+    if (held) knobStarts.emplace(address, current);
+    else if (auto it = knobStarts.find(address); it != knobStarts.end())
+    {
+        const float before = it->second;
+        knobStarts.erase(it);
+        if (before != current)
+            song.rememberRackEdit([this, owner, param, before, current](bool redo)
+                { rack.paramSet(owner, param, redo ? current : before); });
+    }
     rack.held[owner][param] = held;
 
     const double at = takeTick();
@@ -662,6 +687,8 @@ namespace
             pt.setProperty("words", wordsToText(p.*words, count), nullptr);
             if constexpr (std::is_same_v<P, NotePattern>)
                 pt.setProperty("velocities", wordsToText(p.velocities, stepsPerPattern), nullptr);
+            if constexpr (std::is_same_v<P, DrumPattern>)
+                if (p.mutedVoices.load()) pt.setProperty("mutedVoices", (int)p.mutedVoices.load(), nullptr);
             saveAutomation(pt, p.automation);
             t.appendChild(pt, nullptr);
         }
@@ -708,6 +735,7 @@ namespace
             textToWords(pt.getProperty("words").toString(), p.*words, count);
             if constexpr (std::is_same_v<P, NotePattern>)
                 textToWords(pt.getProperty("velocities").toString(), p.velocities, stepsPerPattern);
+            if constexpr (std::is_same_v<P, DrumPattern>) p.mutedVoices = (int)pt.getProperty("mutedVoices", 0) & 0xffff;
             p.automation = loadAutomation(pt);
             for (auto& lane : p.automation)
                 if (!lane.lengthSteps) lane.lengthSteps = p.len();
@@ -933,6 +961,7 @@ namespace
                 pt.setProperty("length", part.length, nullptr);
                 if (part.sourceOffset > 0) pt.setProperty("sourceOffset", part.sourceOffset, nullptr);
                 pt.setProperty("muted", part.muted, nullptr);
+                if (part.colour >= 0) pt.setProperty("colour", part.colour, nullptr);
                 if (part.loop > 0) pt.setProperty("loop", part.loop, nullptr);
                 if (part.program >= 0) pt.setProperty("program", part.program, nullptr);
 
@@ -985,6 +1014,7 @@ namespace
                 part.length = juce::jmax(1, (int) pt.getProperty("length", ticksPerBar));
                 part.sourceOffset = juce::jmax(0, (int) pt.getProperty("sourceOffset", 0));
                 part.muted = (bool) pt.getProperty("muted", false);
+                part.colour = (int)pt.getProperty("colour", -1);
                 part.loop = juce::jmax(0, (int) pt.getProperty("loop", 0));
                 part.program = juce::jmax(-1, (int) pt.getProperty("program", -1));
 
@@ -1009,6 +1039,51 @@ namespace
         s.fx = loadAutomation(t);
         return s;
     }
+}
+
+void DebirthProcessor::setMachinePresent(int machine, bool present)
+{
+    if (machine < 0 || machine >= Rack::channels || rack.channel[machine].inRack == present) return;
+    // Inactive machine slots keep their instruments and their position in the Song.
+    // Snapshot only this slot, so undo also works after the slot has been reused.
+    const char* name = machineNames[machine];
+    juce::ValueTree snapshot("Slot");
+    snapshot.appendChild(rack.visit(machine, [name](const auto& unit) { return saveWhole(name, unit); }), nullptr);
+    const int mixerStart = rack.knobCount(machine);
+    std::vector<float> mixer;
+    for (int i = mixerStart; i < rack.paramCount(machine); ++i) mixer.push_back(rack.paramGet(machine, i));
+    const auto& tracks = song.song().tracks;
+    const auto it = std::find_if(tracks.begin(), tracks.end(), [machine](const SongTrack& t) { return t.machine == machine; });
+    if (it == tracks.end()) return;
+    const auto savedTrack = *it;
+    const bool wasFolded = folded[machine];
+    const bool wasMidiTarget = rack.midiMachine == machine;
+    auto apply = [this, machine, name, snapshot, savedTrack, mixer, mixerStart, present, wasFolded, wasMidiTarget](bool redo)
+    {
+        const bool visible = redo == present;
+        if (!redo)
+        {
+            rack.visit(machine, [&](auto& unit)
+            {
+                if (!saveWhole(name, unit).isEquivalentTo(snapshot.getChild(0)))
+                {
+                    loadWhole(snapshot, name, unit);
+                    for (int i = 0; i < patternsPerTrack; ++i) rack.publishPatternAutomation(machine, i);
+                }
+            });
+            folded[machine] = wasFolded;
+            if (wasMidiTarget) rack.midiMachine = machine;
+            for (int i = 0; i < (int)mixer.size(); ++i) rack.paramSet(machine, mixerStart + i, mixer[i]);
+            song.adjust([&](Song& s)
+            {
+                for (auto& t : s.tracks) if (t.machine == machine) t = savedTrack;
+            });
+        }
+        else if (present) rack.clearFlangerRoutes(machine);
+        rack.channel[machine].inRack = visible;
+    };
+    apply(true);
+    song.rememberRackEdit(std::move(apply));
 }
 
 juce::ValueTree DebirthProcessor::save() const
@@ -1158,6 +1233,7 @@ void DebirthProcessor::load(const juce::ValueTree& root)
 
 void DebirthProcessor::startAfresh(Fresh fresh)
 {
+    knobStarts.clear();
     rack.tempo = 120.0f;
     rack.shuffle = 0.0f;
     rack.master = 0.8f;

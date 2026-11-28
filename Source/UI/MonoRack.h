@@ -27,6 +27,7 @@ public:
     void paint(juce::Graphics&) override;
     void mouseDown(const juce::MouseEvent&) override;
     void mouseDrag(const juce::MouseEvent&) override;
+    void mouseUp(const juce::MouseEvent&) override;
 
 private:
     enum class Kind { Note, Up, Down, Accent, Slide };
@@ -51,6 +52,8 @@ private:
 
     // what a drag does to each step it crosses, chosen by the first one
     bool paintOn = true;
+    std::function<void()> finishNotes;
+    int notePattern = -1;
     int lastStep = -1;
     int shownPosition = -2;
     uint32_t shownScaleRevision = 0;

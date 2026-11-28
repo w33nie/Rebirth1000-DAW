@@ -426,16 +426,6 @@ bool RackView::copySelectedPattern(bool paste)
     return handled;
 }
 
-bool RackView::undoAutomation(bool redo)
-{
-    if (selected < 0 || selected >= Rack::channels) return false;
-    const int pattern = processor.rack.track(selected).undoAutomation(redo);
-    if (pattern < 0) return false;
-    processor.rack.publishPatternAutomation(selected, pattern);
-    refresh();
-    return true;
-}
-
 void RackView::selectAutomation(int owner, int param, bool clear)
 {
     if (owner < 0 || owner >= Rack::channels || param < 0) return;
@@ -529,7 +519,7 @@ void RackView::remove(int machine)
     for (int m = 0; m < Rack::channels; ++m) in += processor.rack.channel[m].inRack.load() ? 1 : 0;
     if (in <= 1) return;   // the last one stays
 
-    processor.rack.channel[machine].inRack = false;
+    processor.setMachinePresent(machine, false);
     refresh();
     if (onMachinesChanged) onMachinesChanged();
 }
@@ -691,8 +681,7 @@ MainPanel::MainPanel(DebirthProcessor& p)
                 const int t = id - 1;
                 auto& ch = safe->processor.rack.channel;
                 const int slot = ! ch[t].inRack.load() ? t : t + Rack::types;
-                safe->processor.rack.clearFlangerRoutes(slot);
-                ch[slot].inRack = true;
+                safe->processor.setMachinePresent(slot, true);
                 safe->rack.refresh();
                 safe->resized();
                 safe->arrangeView.refresh();
@@ -791,6 +780,14 @@ MainPanel::~MainPanel()
 void MainPanel::timerCallback()
 {
     updateKeyNudge();
+    if (seenRackRevision != processor.song.rackHistoryRevision())
+    {
+        seenRackRevision = processor.song.rackHistoryRevision();
+        rack.refresh();
+        effects.refresh();
+        resized();
+        repaint();
+    }
     if (processor.loadCount() != seenLoads)
     {
         seenLoads = processor.loadCount();
@@ -859,10 +856,10 @@ bool MainPanel::perform(shortcuts::Action action)
         case A::CopyPattern: return rack.copySelectedPattern(false);
         case A::PastePattern: return rack.copySelectedPattern(true);
         case A::Undo:
-            if (! arrangeView.isVisible()) return rack.undoAutomation(false);
+            if (! arrangeView.isVisible()) return processor.song.undo();
             break;
         case A::Redo:
-            if (! arrangeView.isVisible()) return rack.undoAutomation(true);
+            if (! arrangeView.isVisible()) return processor.song.redo();
             break;
         case A::ToggleRackArrange:
             if (arrangeView.isVisible() && arrangeView.hasPartEditor()) arrangeView.closeEditor();
@@ -1153,7 +1150,7 @@ DebirthEditor::DebirthEditor(DebirthProcessor& p)
     const int h = p.windowHeight > 0 ? p.windowHeight : MainPanel::designHeight;
 
     setResizable(true, true);
-    setResizeLimits(MainPanel::designWidth / 2, minHeight, MainPanel::designWidth * 2, 4000);
+    setResizeLimits(MainPanel::designWidth / 2, minHeight, 32768, 32768);
     setSize(juce::jlimit(MainPanel::designWidth / 2, MainPanel::designWidth * 2, w), juce::jmax(minHeight, h));
 }
 
@@ -1169,6 +1166,7 @@ void DebirthEditor::resized()
     panel.setBounds(0, 0, MainPanel::designWidth, juce::roundToInt((float) getHeight() / scale));
     panel.setTransform(juce::AffineTransform::scale(scale));
 
+    if (auto* window = findParentComponentOfClass<juce::ResizableWindow>(); window && window->isFullScreen()) return;
     owner.windowWidth = getWidth();
     owner.windowHeight = getHeight();
 }

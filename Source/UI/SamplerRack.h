@@ -55,6 +55,8 @@ private:
     static constexpr int velocityHeight = 40;
     int velocityPattern = -1;
     debirth::NotePattern::Velocities beforeVelocity {};
+    std::function<void()> finishNotes;
+    int notePattern = -1;
     int lastStep = -1;
     int shownPosition = -2;
     float wheel = 0;
@@ -110,6 +112,8 @@ private:
     MixerStrip strip;
 
     std::unique_ptr<juce::FileChooser> chooser;
+    std::string shownDisk;
+    int shownProgram = -2;
     juce::String diskText, message;
     juce::Rectangle<int> face, display;
 };

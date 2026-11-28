@@ -39,6 +39,33 @@ juce::Colour trackColour(int index)
     return colours[((index % trackColours) + trackColours) % trackColours];
 }
 
+juce::PopupMenu paletteMenu(int selected)
+{
+    juce::PopupMenu colourMenu;
+    for (int c = 0; c < trackColours; ++c)
+    {
+        juce::PopupMenu::Item item("Colour " + juce::String(c + 1));
+        juce::Image swatch(juce::Image::ARGB, 16, 16, true);
+        juce::Graphics g(swatch);
+        g.setColour(trackColour(c));
+        g.fillRoundedRectangle(1.f, 1.f, 14.f, 14.f, 2.f);
+        if (selected == c)
+        {
+            g.setColour(trackColour(c).contrasting());
+            g.drawLine(4.f, 8.f, 7.f, 11.f, 2.f);
+            g.drawLine(7.f, 11.f, 12.f, 5.f, 2.f);
+        }
+        auto icon = std::make_unique<juce::DrawableImage>();
+        icon->setImage(swatch);
+        item.image = std::move(icon);
+        item.itemID = 200 + c;
+        // Leave text and hover colours to the menu theme.
+        item.isTicked = selected == c;
+        colourMenu.addItem(item);
+    }
+    return colourMenu;
+}
+
 juce::String position(double tick)
 {
     const int t = juce::jmax(0, (int) std::floor(tick));

@@ -8,6 +8,7 @@
 #include <string>
 #include <vector>
 #include <limits>
+#include <optional>
 
 namespace debirth
 {
@@ -73,6 +74,8 @@ struct Part
     // a part's left edge can hide/reveal them without moving or destroying them.
     int sourceOffset = 0;
     std::vector<AutoLane> automation; // source-relative, like notes
+
+    int colour = -1; // Inherit the destination track palette when unset.
 
     int end() const { return start + length; }
     void sortNotes();
@@ -268,6 +271,9 @@ public:
     // a whole new song - loaded, or started afresh - forgetting the undo history
     void replace(Song s);
 
+    uint64_t rememberRackEdit(std::function<void(bool redo)>);
+    bool cancelRackEdit(uint64_t id);
+    int rackHistoryRevision() const { return rackRevision; }
     bool canUndo() const { return ! undoStack.empty(); }
     bool canRedo() const { return ! redoStack.empty(); }
     bool undo();
@@ -282,7 +288,17 @@ private:
     void changed();
 
     Song current;
-    std::vector<Song> undoStack, redoStack;
+    struct Entry
+    {
+        std::optional<Song> snapshot;
+        std::function<void(bool)> rackEdit;
+        uint64_t id = 0;
+    };
+    std::vector<Entry> undoStack, redoStack;
+    void remember(Entry);
+    bool replay(bool redo);
+    int rackRevision = 0;
+    uint64_t nextEditId = 0;
     int changes = 0;
 
     static constexpr size_t maxUndo = 100;

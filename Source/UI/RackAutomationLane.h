@@ -60,9 +60,13 @@ private:
     int gesturePattern = -1;
     int insertedPattern = -1, insertedStep = -1;
     std::string insertedParameter;
+    uint64_t insertedEdit = 0;
     int gridLeft = 0, panelWidth = 0;
     int shownLength = 0;
     LedNumber lengthControl;
+    int lengthPattern = -1;
+    std::string lengthParameter;
+    std::vector<debirth::AutoLane> beforeLength;
     int shownPattern = -1;
     float shownBase = 0;
     int shownPosition = -2;

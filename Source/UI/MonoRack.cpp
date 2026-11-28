@@ -122,12 +122,15 @@ void NoteRoll::mouseDown(const juce::MouseEvent& e)
         case Kind::Slide:  paintOn = ! s.slide; break;
     }
 
+    notePattern = track.selected.load();
+    finishNotes = track.beginWordEdit<debirth::stepsPerPattern>(notePattern, track.edited().steps);
     lastStep = step;
     apply(step, row);
 }
 
 void NoteRoll::mouseDrag(const juce::MouseEvent& e)
 {
+    if (finishNotes && track.selected.load() != notePattern) return;
     const int step = stepAt(e.x), row = rowAt(e.y);
     if (step < 0 || row < 0 || step == lastStep) return;
 
@@ -136,6 +139,11 @@ void NoteRoll::mouseDrag(const juce::MouseEvent& e)
     lastStep = step;
     const int noteRows = noteCount();
     apply(step, startRow < noteRows ? juce::jmin(row, noteRows - 1) : startRow);
+}
+
+void NoteRoll::mouseUp(const juce::MouseEvent&)
+{
+    if (finishNotes) { finishNotes(); finishNotes = {}; }
 }
 
 bool NoteRoll::tick(bool playing)

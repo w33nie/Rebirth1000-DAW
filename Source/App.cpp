@@ -31,13 +31,25 @@ namespace
        #endif
     }
 
-    class Window final : public juce::StandaloneFilterWindow
+    class Window final : public juce::StandaloneFilterWindow, private juce::MenuBarModel
     {
     public:
         using StandaloneFilterWindow::StandaloneFilterWindow;
 
-        // Override JUCE's button listener, retaining the existing Options actions.
-        void buttonClicked(juce::Button* button) override
+        void configureDesktop()
+        {
+            // The standalone wrapper puts Options inside its custom title bar.
+            for (auto* child : getChildren())
+                if (auto* b = dynamic_cast<juce::TextButton*>(child); b && b->getButtonText() == "Options")
+                    b->setVisible(false);
+            setUsingNativeTitleBar(true);
+            setTitleBarButtonsRequired(juce::DocumentWindow::allButtons, false);
+            setMenuBar(this, 22);
+        }
+
+        ~Window() override { setMenuBar(nullptr); }
+        juce::StringArray getMenuBarNames() override { return {"Options"}; }
+        juce::PopupMenu getMenuForIndex(int, const juce::String&) override
         {
             juce::PopupMenu menu;
             menu.addItem(1, "Audio/MIDI Settings...");
@@ -47,17 +59,16 @@ namespace
             menu.addItem(3, "Load a saved state...");
             menu.addSeparator();
             menu.addItem(4, "Reset to default state");
-            juce::Component::SafePointer<Window> self(this);
-            menu.showMenuAsync(juce::PopupMenu::Options().withTargetComponent(button), [self] (int result)
+            return menu;
+        }
+        void menuItemSelected(int result, int) override
+        {
+            if (result == 5)
             {
-                if (self == nullptr) return;
-                if (result == 5)
-                {
-                    if (auto* p = dynamic_cast<DebirthProcessor*>(self->getAudioProcessor()))
-                        shortcuts::showEditor(p->keyboardShortcuts, self);
-                }
-                else self->handleMenuResult(result);
-            });
+                if (auto* p = dynamic_cast<DebirthProcessor*>(getAudioProcessor()))
+                    shortcuts::showEditor(p->keyboardShortcuts, this);
+            }
+            else handleMenuResult(result);
         }
 
         void closeButtonPressed() override
@@ -119,7 +130,9 @@ namespace
             window->setLookAndFeel(&windowLook);
             window->setColour(juce::DocumentWindow::textColourId, colours::menuText);
             if (firstRun) shortenBuffer(window->pluginHolder->deviceManager);
+            window->configureDesktop();
             window->setVisible(true);
+            window->restoreWindowStateFromString(properties.getUserSettings()->getValue("desktopWindowState"));
         }
 
         //
@@ -175,6 +188,7 @@ namespace
 
         void shutdown() override
         {
+            if (window) properties.getUserSettings()->setValue("desktopWindowState", window->getWindowStateAsString());
             window = nullptr;
             properties.saveIfNeeded();
         }

@@ -54,7 +54,7 @@ namespace
             if (parts[(size_t) i].start == p.start && parts[(size_t) i].length == p.length
                 && parts[(size_t) i].sourceOffset == p.sourceOffset
                 && parts[(size_t) i].name == p.name && parts[(size_t) i].muted == p.muted
-                && parts[(size_t) i].loop == p.loop && parts[(size_t) i].program == p.program
+                && parts[(size_t) i].colour == p.colour && parts[(size_t) i].loop == p.loop && parts[(size_t) i].program == p.program
                 && parts[(size_t) i].notes == p.notes && parts[(size_t) i].automation == p.automation)
                 return i;
         return -1;
@@ -399,6 +399,7 @@ int PartLane::targetTrack(int from, int by) const
 void PartLane::paintPart(juce::Graphics& g, juce::Rectangle<float> r, const Part& p, juce::Colour colour,
                          bool selected, int machine) const
 {
+    if (p.colour >= 0) colour = trackColour(p.colour).withAlpha(colour.getFloatAlpha());
     const auto fill = p.muted ? colour.withMultipliedSaturation(0.2f).withAlpha(0.35f) : colour.withAlpha(0.8f);
     g.setColour(fill);
     g.fillRoundedRectangle(r, 3.0f);
@@ -651,7 +652,7 @@ void PartLane::paint(juce::Graphics& g)
             Part ghost = partOf(song, r);
             ghost.start = juce::jmax(0, ghost.start + dt);
             const int to = targetTrack(r.first, dr);
-            paintPart(g, partBounds(to, ghost), ghost, trackColour(tracks[(size_t) r.first].colour).withAlpha(0.75f), true,
+            paintPart(g, partBounds(to, ghost), ghost, trackColour(tracks[(size_t) to].colour).withAlpha(0.75f), true,
                       tracks[(size_t) r.first].machine);
         }
     }
@@ -1432,6 +1433,10 @@ void PartLane::toolbox(const juce::MouseEvent& e)
         m.addSubMenu("Repeat", repeat);
         m.addItem(32, p.muted ? "Unmute" : "Mute");
         m.addItem(33, "Delete");
+        auto colours = paletteMenu(p.colour);
+        colours.addSeparator();
+        colours.addItem(199, "Use Track Color", true, p.colour < 0);
+        m.addSubMenu("COLOR", colours);
 
         // the patch it plays on: the machine's own as its panel has it, or one of its own
         const int machine = state.song().tracks[(size_t) ref.first].machine;
@@ -1504,6 +1509,15 @@ void PartLane::toolbox(const juce::MouseEvent& e)
         }
         else if (id == 32) st.doc().edit([ref] (Song& s) { if (valid(s, ref)) { auto& p = s.tracks[(size_t) ref.first].parts[(size_t) ref.second]; p.muted = ! p.muted; } });
         else if (id == 33) self->deleteSelection();
+        else if (id >= 199 && id < 200 + trackColours)
+        {
+            const auto selection = st.selection;
+            st.doc().edit([selection, id](Song& song)
+            {
+                for (const auto& r : selection)
+                    if (valid(song, r)) song.tracks[r.first].parts[r.second].colour = id - 200;
+            });
+        }
         else if (id == 34 && row >= 0)
         {
             Part p;

@@ -31,6 +31,20 @@ RackAutomationLane::RackAutomationLane(Rack& r, TrackBase& t, int o, bool select
 {
     addChildComponent(lengthControl);
     lengthControl.setWheelEnabled(false);
+    lengthControl.onGesture = [this](bool begin)
+    {
+        if (begin)
+        {
+            lengthPattern = track.selected.load();
+            lengthParameter = parameter;
+            beforeLength = pattern().automation;
+        }
+        else if (lengthPattern >= 0)
+        {
+            track.rememberAutomationEdit(lengthPattern, std::move(beforeLength));
+            lengthPattern = -1;
+        }
+    };
     lengthControl.setTooltip("Automation steps for this parameter. Drag to change the loop length.");
     setMouseCursor(juce::MouseCursor::NormalCursor);
     setTooltip("Pattern automation: paint step values; right-click to clear automation.");
@@ -56,13 +70,15 @@ int RackAutomationLane::sequenceLength() const
 void RackAutomationLane::setSequenceLength(int length)
 {
     if (selectedIndex() < 0) return;
+    if (lengthPattern >= 0 && (lengthPattern != track.selected.load() || lengthParameter != parameter)) return;
     length = std::clamp(length, 1, stepsPerPattern);
     auto* l = lane();
     if (l && l->lengthSteps == length) return;
-    auto before = pattern().automation;
+    std::vector<AutoLane> before;
+    if (lengthPattern < 0) before = pattern().automation;
     if (l) l->lengthSteps = length;
     else pattern().automation.push_back({parameter, {}, AutoLane::Interpolation::Step, false, length});
-    track.rememberAutomationEdit(track.selected.load(), std::move(before));
+    if (lengthPattern < 0) track.rememberAutomationEdit(track.selected.load(), std::move(before));
     publish();
 }
 
@@ -277,6 +293,13 @@ void RackAutomationLane::mouseDown(const juce::MouseEvent& e)
         // A first click on an empty cell painted a point. Cancel that click without
         // leaving an undo operation that could resurrect it.
         if (insertedStep == step && insertedPattern == track.selected.load() && insertedParameter == parameter
+            && track.cancelProjectEdit && track.cancelProjectEdit(insertedEdit))
+        {
+            insertedStep = -1;
+            repaint();
+            return;
+        }
+        if (insertedStep == step && insertedPattern == track.selected.load() && insertedParameter == parameter
             && !track.automationUndo.empty())
         {
             const auto& edit = track.automationUndo.back();
@@ -330,7 +353,7 @@ void RackAutomationLane::mouseDrag(const juce::MouseEvent& e)
 
 void RackAutomationLane::mouseUp(const juce::MouseEvent&)
 {
-    if (gesturePattern >= 0) track.rememberAutomationEdit(gesturePattern, std::move(beforeGesture));
+    if (gesturePattern >= 0) insertedEdit = track.rememberAutomationEdit(gesturePattern, std::move(beforeGesture));
     lastPaintedStep = -1;
     gesturePattern = -1;
     beforeGesture.clear();

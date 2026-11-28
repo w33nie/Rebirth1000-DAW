@@ -2,6 +2,7 @@
 // Free software under the GNU AGPL v3; see LICENSE.
 
 #pragma once
+#include <map>
 
 #include <juce_audio_utils/juce_audio_utils.h>
 
@@ -52,6 +53,7 @@ public:
     // every pattern cleared - or filled with the factory grooves, and one of the demo songs
     enum class Fresh { Empty, AcidDemo, AmbientDemo, Restore };
     void startAfresh(Fresh);
+    void setMachinePresent(int machine, bool present);
 
     //
     // THE RACK'S FILE, and whether anything in it has changed since it was saved, loaded or
@@ -150,6 +152,7 @@ private:
 
     // automation recorded by hand: each a run of one control's moves, in the order made
     struct Tweak { int owner, param; std::vector<debirth::AutoPoint> points; bool open; };
+    std::map<std::pair<int, int>, float> knobStarts;
     std::vector<Tweak> tweaks;
     bool tweaksChanged = false;
     bool controlOf(const void* table, int index, int& owner, int& param) const;

@@ -172,7 +172,7 @@ namespace
         for (int r = 0; r < repeats; ++r)
             for (int i = 0; i < len; ++i)
                 for (int v = 0; v < drumVoices(machine); ++v)
-                    if (p.get(v, i))
+                    if (p.get(v, i) && !(p.mutedVoices.load() & (1u << v)))
                     {
                         Note n;
                         n.tick = (r * len + i) * ticksPerStep;
@@ -611,11 +611,31 @@ int Playback::programAt(int machine, int tick) const
 
 void SongDocument::edit(const std::function<void(Song&)>& change)
 {
-    undoStack.push_back(current);
-    if (undoStack.size() > maxUndo) undoStack.erase(undoStack.begin());
-    redoStack.clear();
+    remember({current, {}});
     change(current);
     changed();
+}
+
+uint64_t SongDocument::rememberRackEdit(std::function<void(bool)> action)
+{
+    remember({{}, std::move(action), ++nextEditId});
+    return nextEditId;
+}
+
+bool SongDocument::cancelRackEdit(uint64_t id)
+{
+    if (!id || undoStack.empty() || undoStack.back().id != id) return false;
+    undoStack.back().rackEdit(false);
+    undoStack.pop_back();
+    ++rackRevision;
+    return true;
+}
+
+void SongDocument::remember(Entry entry)
+{
+    undoStack.push_back(std::move(entry));
+    if (undoStack.size() > maxUndo) undoStack.erase(undoStack.begin());
+    redoStack.clear();
 }
 
 void SongDocument::adjust(const std::function<void(Song&)>& change)
@@ -634,21 +654,32 @@ void SongDocument::replace(Song s)
 
 bool SongDocument::undo()
 {
-    if (undoStack.empty()) return false;
-    redoStack.push_back(std::move(current));
-    current = std::move(undoStack.back());
-    undoStack.pop_back();
-    changed();
-    return true;
+    return replay(false);
 }
 
 bool SongDocument::redo()
 {
-    if (redoStack.empty()) return false;
-    undoStack.push_back(std::move(current));
-    current = std::move(redoStack.back());
-    redoStack.pop_back();
-    changed();
+    return replay(true);
+}
+
+bool SongDocument::replay(bool redo)
+{
+    auto& source = redo ? redoStack : undoStack;
+    auto& destination = redo ? undoStack : redoStack;
+    if (source.empty()) return false;
+    auto entry = std::move(source.back());
+    source.pop_back();
+    if (entry.snapshot)
+    {
+        std::swap(current, *entry.snapshot);
+        changed();
+    }
+    else
+    {
+        entry.rackEdit(redo);
+        ++rackRevision;
+    }
+    destination.push_back(std::move(entry));
     return true;
 }
 

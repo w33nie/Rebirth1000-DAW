@@ -170,6 +170,9 @@ public:
     void mouseDoubleClick(const juce::MouseEvent&) override;
     void mouseWheelMove(const juce::MouseEvent&, const juce::MouseWheelDetails&) override;
 
+    std::function<void(bool)> onGesture;
+    void mouseUp(const juce::MouseEvent&) override;
+
     // off where it sits in something that scrolls, so the wheel scrolls that instead
     void setWheelEnabled(bool b) { wheelEnabled = b; }
 
@@ -251,6 +254,7 @@ public:
     bool isChainEditorOpen() const;
     void copySelected();
     void pasteSelected();
+    void clearSelected();
     int patternIndex() const { return track.selected.load(); }
     juce::Rectangle<int> chainButtonBounds() const { return chain.getBounds(); }
     juce::Rectangle<int> editChainButtonBounds() const { return editChain.getBounds(); }
@@ -283,6 +287,7 @@ private:
     Pad shuffle { "SHUFFLE" }, stop { "STOP" };
     Pad copy { "COPY" }, paste { "PASTE" }, clear { "CLEAR" };
     std::unique_ptr<LedNumber> steps;
+    int lengthPattern = -1, previousLength = 0;
 
     bool canPaste() const;
     void copyOut();

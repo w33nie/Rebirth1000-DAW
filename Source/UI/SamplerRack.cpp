@@ -111,6 +111,8 @@ void SampleRoll::mouseDown(const juce::MouseEvent& e)
         return;
     }
     if (patternRowOf(row) < 0) return;
+    notePattern = track.selected.load();
+    finishNotes = track.beginWordEdit<NotePattern::rows>(notePattern, track.edited().hits);
     paintOn = ! e.mods.isPopupMenu() && ! track.edited().get(patternRowOf(row), step);
     lastStep = step;
     apply(step, row);
@@ -130,7 +132,7 @@ void SampleRoll::mouseDrag(const juce::MouseEvent& e)
         repaint();
         return;
     }
-    if (step < 0 || step == lastStep) return;
+    if (!finishNotes || track.selected.load() != notePattern || step < 0 || step == lastStep) return;
 
     // along the row it started on
     const int row = rowAt(e.getMouseDownY());
@@ -141,15 +143,15 @@ void SampleRoll::mouseDrag(const juce::MouseEvent& e)
 
 void SampleRoll::mouseUp(const juce::MouseEvent&)
 {
+    if (finishNotes) { finishNotes(); finishNotes = {}; }
     if (velocityPattern < 0) return;
     auto& p = track.patterns[velocityPattern];
     const auto after = p.velocitySnapshot();
     if (after != beforeVelocity)
     {
-        track.automationUndo.push_back({velocityPattern, {}, {}, [&p, before = beforeVelocity, after](bool redo)
+        track.rememberEdit({velocityPattern, {}, {}, [&p, before = beforeVelocity, after](bool redo)
             { p.restoreVelocities(redo ? after : before); }});
-        if (track.automationUndo.size() > 100) track.automationUndo.erase(track.automationUndo.begin());
-        track.automationRedo.clear();
+
     }
     velocityPattern = -1;
 }
@@ -373,6 +375,8 @@ void SamplerRack::chooseDisk()
 
 void SamplerRack::showDisk()
 {
+    shownDisk = sampler.diskPath();
+    shownProgram = sampler.program();
     programBox.clear(juce::dontSendNotification);
     const auto names = sampler.programNames();
     for (size_t i = 0; i < names.size(); ++i)
@@ -402,7 +406,9 @@ void SamplerRack::refresh()
 {
     for (auto& c : controls) refreshControl(*c);
     strip.refresh();
-    showDisk();
+    if (shownDisk != sampler.diskPath() || shownProgram != sampler.program()) showDisk();
+    roll.repaint();
+    automation.refresh();
 }
 
 void SamplerRack::tick(bool blinkPhase)
