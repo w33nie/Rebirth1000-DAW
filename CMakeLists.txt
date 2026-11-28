@@ -189,13 +189,13 @@ target_link_libraries(Rebirth1000
 #
 add_executable(SeqCheck Tests/SeqCheck.cpp ${CORE_SOURCES})
 target_include_directories(SeqCheck PRIVATE ${CORE_INCLUDES})
-target_compile_definitions(SeqCheck PRIVATE ${CORE_DEFINITIONS})
+target_compile_definitions(SeqCheck PRIVATE ${CORE_DEFINITIONS} JUCE_USE_CURL=0)
 target_link_libraries(SeqCheck PRIVATE Rebirth1000Assets juce::juce_dsp juce::juce_audio_formats)
 
 # A probe for listening questions put into numbers - not a check, and not run by ctest.
 add_executable(KickProbe Tests/KickProbe.cpp ${CORE_SOURCES})
 target_include_directories(KickProbe PRIVATE ${CORE_INCLUDES})
-target_compile_definitions(KickProbe PRIVATE ${CORE_DEFINITIONS})
+target_compile_definitions(KickProbe PRIVATE ${CORE_DEFINITIONS} JUCE_USE_CURL=0)
 target_link_libraries(KickProbe PRIVATE Rebirth1000Assets juce::juce_dsp juce::juce_audio_formats)
 
 # Both make whole racks as locals, and a rack - six machines' patterns, the dx7's sixteen
