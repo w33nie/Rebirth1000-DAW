@@ -18,10 +18,10 @@
 // parameters for a host to see: the panel talks to the rack directly, and the whole of it,
 // patterns and all, is saved as one tree.
 //
-class DebirthProcessor final : public juce::AudioProcessor, private juce::Timer
+class RebirthProcessor final : public juce::AudioProcessor, private juce::Timer
 {
 public:
-    DebirthProcessor();
+    RebirthProcessor();
     shortcuts::Map keyboardShortcuts;
 
     void prepareToPlay(double sampleRate, int samplesPerBlock) override;
@@ -67,7 +67,7 @@ public:
     // The app's window, closing: the panel asks to save, if there is anything to, then calls
     // quit - keep says whether the rack as it stands is the one to reopen with next time.
     std::function<void(std::function<void(bool keep)> quit)> onCloseRequested;
-    void prepareSongPatches();   // the Mz950 programmes the song's parts change to, built ahead
+    void prepareSongPatches();   // the 950 programmes the song's parts change to, built ahead
 
 private:
     juce::String fingerprint() const;
@@ -78,11 +78,11 @@ public:
     // bumped by every load, so the panel knows to read itself back
     int loadCount() const { return loads.load(); }
 
-    debirth::Rack rack;
+    rebirth1000::Rack rack;
 
     // The song the Arrange window edits - message thread only. Every change reaches the
     // rack as a new Playback.
-    debirth::SongDocument song;
+    rebirth1000::SongDocument song;
 
     // The song track owns these explicit switches. Rack channels mirror them for the audio
     // thread, and both Rack and Arrange edit them through the same SongDocument history.
@@ -95,10 +95,10 @@ public:
     // The project-wide visual note scale. It does not transform or filter playback; editors
     // use its revision to rebuild their visible pitch rows after a change.
     int masterRoot() const { return masterRootValue.load(); }
-    debirth::ScaleType masterScale() const { return (debirth::ScaleType) masterScaleValue.load(); }
+    rebirth1000::ScaleType masterScale() const { return (rebirth1000::ScaleType) masterScaleValue.load(); }
     uint32_t masterScaleRevision() const { return scaleRevision.load(); }
     void setMasterRoot(int);
-    void setMasterScale(debirth::ScaleType);
+    void setMasterScale(rebirth1000::ScaleType);
     bool trackScaleLocked(int machine) const;
     void setTrackScaleLocked(int machine, bool);
 
@@ -138,41 +138,41 @@ public:
     View view = View::Rack;
 
     // which machines have their step rolls folded away in the rack - saved with the rest
-    std::array<bool, debirth::Rack::channels> folded {};
+    std::array<bool, rebirth1000::Rack::channels> folded {};
 
     // The window's size, as the app last left it; 0 until it has been. Kept with the app's own
     // state and not in a rack's file: loading a rack does not move anybody's window.
     int windowWidth = 0, windowHeight = 0;
 
 private:
-    void syncTrackSwitches(const debirth::Song&);
+    void syncTrackSwitches(const rebirth1000::Song&);
     void timerCallback() override;   // the sampler's patch, handed over and collected
     void writeFactoryGrooves();
     void drainTake();   // the steps logged so far, into the take and the song
 
     // automation recorded by hand: each a run of one control's moves, in the order made
-    struct Tweak { int owner, param; std::vector<debirth::AutoPoint> points; bool open; };
+    struct Tweak { int owner, param; std::vector<rebirth1000::AutoPoint> points; bool open; };
     std::map<std::pair<int, int>, float> knobStarts;
     std::vector<Tweak> tweaks;
     bool tweaksChanged = false;
     bool controlOf(const void* table, int index, int& owner, int& param) const;
     double takeTick() const;   // where in the song a take or an overdub is; -1 if nowhere
-    void editMixer(const std::function<void(debirth::Song&)>&);
+    void editMixer(const std::function<void(rebirth1000::Song&)>&);
     bool recordEligible(int owner) const;
     void markRecordingEligibility(int tick);
-    void putTweaks(debirth::Song&) const;
+    void putTweaks(rebirth1000::Song&) const;
 
-    debirth::Recorder take;
-    debirth::Song beforeTake;
+    rebirth1000::Recorder take;
+    rebirth1000::Song beforeTake;
     bool takeShown = false;    // the take is in the song, as an edit to undo
     int takeVersion = -1;      // the song as the take last left it
     int modeAfterTake = -1;    // the mode to go back to once the take is over and stopped
 
     std::atomic<int> loads { 0 };
     std::atomic<int> masterRootValue { 0 };
-    std::atomic<int> masterScaleValue { (int) debirth::ScaleType::Major };
+    std::atomic<int> masterScaleValue { (int) rebirth1000::ScaleType::Major };
     std::atomic<uint32_t> scaleRevision { 0 };
     std::vector<float> spare;   // a right channel to render into, when there is only a left
 
-    JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(DebirthProcessor)
+    JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(RebirthProcessor)
 };

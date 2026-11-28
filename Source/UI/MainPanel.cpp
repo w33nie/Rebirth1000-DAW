@@ -8,7 +8,7 @@
 #include <juce_audio_basics/juce_audio_basics.h>
 #include <juce_audio_formats/juce_audio_formats.h>
 
-using namespace debirth;
+using namespace rebirth1000;
 
 namespace
 {
@@ -17,7 +17,7 @@ namespace
     constexpr int tabHeight = 26;
     const char* const fileSuffix = ".mzdebirth";
 
-    ScaleBinding scaleFor(DebirthProcessor& processor, int machine)
+    ScaleBinding scaleFor(RebirthProcessor& processor, int machine)
     {
         return {
             [&processor] { return processor.masterRoot(); },
@@ -31,7 +31,7 @@ namespace
 
 //============================================================================== TransportBar
 
-TransportBar::TransportBar(DebirthProcessor& p)
+TransportBar::TransportBar(RebirthProcessor& p)
     : processor(p),
       scaleSelector(p),
       tempo((int) Clock::minTempo * 10, (int) Clock::maxTempo * 10, 1200, 4,
@@ -55,7 +55,7 @@ TransportBar::TransportBar(DebirthProcessor& p)
     // REC, as in ReBirth: on, it blinks, and PLAY records - every machine's
     // patterns, into its track of the song, from the bar the song cursor is on (or the next)
     // until STOP. Pressed again during the take, it ends the take there and plays on. Pressed
-    // with the song playing, it overdubs - see DebirthProcessor::rec.
+    // with the song playing, it overdubs - see RebirthProcessor::rec.
     //
     rec.setLedColour(colours::ledRed);
     rec.setTooltip("REC: on, PLAY records the rack into the song from the cursor's bar until STOP. "
@@ -207,7 +207,7 @@ void TransportBar::paint(juce::Graphics& g)
 
 //============================================================================== MasterSection
 
-MasterSection::MasterSection(DebirthProcessor& p) : processor(p)
+MasterSection::MasterSection(RebirthProcessor& p) : processor(p)
 {
     auto& fx = processor.rack.fx;
     limitIndex = fx.indexOf("limiter");
@@ -271,19 +271,19 @@ namespace
 {
     Theme theme303()
     {
-        return { "Mz303", "BASS LINE", colours::silver, colours::ink, colours::inkDim, colours::ink,
+        return { "303", "BASS LINE", colours::silver, colours::ink, colours::inkDim, colours::ink,
                  juce::Colour(0xff1d1d1f), colours::light, true };
     }
 
     Theme theme101()
     {
-        return { "Mz101", "SYNTHESIZER", juce::Colour(0xff3d3f44), juce::Colour(0xffe6e6e2), juce::Colour(0xff9a9ca0),
+        return { "101", "SYNTHESIZER", juce::Colour(0xff3d3f44), juce::Colour(0xffe6e6e2), juce::Colour(0xff9a9ca0),
                  juce::Colour(0xffe6e6e2), juce::Colour(0xff1c1d20), juce::Colour(0xfff0a030) };
     }
 
     Theme theme808()
     {
-        return { "Mz808", "RHYTHM COMPOSER", juce::Colour(0xff383634), colours::cream, colours::cream.withAlpha(0.7f),
+        return { "808", "RHYTHM COMPOSER", juce::Colour(0xff383634), colours::cream, colours::cream.withAlpha(0.7f),
                  colours::stepOrange, juce::Colour(0xff121212), colours::stepOrange };
     }
 
@@ -291,25 +291,25 @@ namespace
 
     Theme theme909()
     {
-        return { "Mz909", "RHYTHM COMPOSER", juce::Colour(0xffc9cac5), juce::Colour(0xff1c1c1c), juce::Colour(0xff55575a),
+        return { "909", "RHYTHM COMPOSER", juce::Colour(0xffc9cac5), juce::Colour(0xff1c1c1c), juce::Colour(0xff55575a),
                  orange909, juce::Colour(0xff2a2a2a), colours::light, true };
     }
 
     Theme theme950()
     {
-        return { "Mz950", "SAMPLER", juce::Colour(0xffcfcabd), juce::Colour(0xff222222), juce::Colour(0xff5c5a55),
+        return { "950", "SAMPLER", juce::Colour(0xffcfcabd), juce::Colour(0xff222222), juce::Colour(0xff5c5a55),
                  juce::Colour(0xffc8281e), juce::Colour(0xff2b2b2b), colours::light };
     }
 
     Theme theme7()
     {
-        return { "Mz7", "DIGITAL FM SYNTHESIZER", juce::Colour(0xff2b2622), juce::Colour(0xffeadfd2), juce::Colour(0xff9a8b7d),
+        return { "dx7", "DIGITAL FM SYNTHESIZER", juce::Colour(0xff2b2622), juce::Colour(0xffeadfd2), juce::Colour(0xff9a8b7d),
                  juce::Colour(0xff4cc3b0), juce::Colour(0xff161312), juce::Colour(0xffc8553d) };
     }
 
     Theme theme106()
     {
-        return { "Mz106", "POLYPHONIC SYNTHESIZER", juce::Colour(0xff2c2c2e), juce::Colour(0xffe9e7e1), juce::Colour(0xff8c8a85),
+        return { "106", "POLYPHONIC SYNTHESIZER", juce::Colour(0xff2c2c2e), juce::Colour(0xffe9e7e1), juce::Colour(0xff8c8a85),
                  juce::Colour(0xffe0562c), juce::Colour(0xff151515), juce::Colour(0xffd23a2a) };
     }
 
@@ -446,30 +446,30 @@ bool RackView::hasAutomation(int owner, int param) const
     return result;
 }
 
-RackView::RackView(DebirthProcessor& p)
+RackView::RackView(RebirthProcessor& p)
     : processor(p),
-      mz303(p.rack.mz303, p.rack.channel[Rack::M303], [&p] { return p.rack.playing.load(); },
+      synth303(p.rack.synth303, p.rack.channel[Rack::M303], [&p] { return p.rack.playing.load(); },
             theme303(), layout303(), true, scaleFor(p, Rack::M303), p.rack, Rack::M303),
-      mz101(p.rack.mz101, p.rack.channel[Rack::M101], [&p] { return p.rack.playing.load(); },
+      synth101(p.rack.synth101, p.rack.channel[Rack::M101], [&p] { return p.rack.playing.load(); },
             theme101(), layout101(), false, scaleFor(p, Rack::M101), p.rack, Rack::M101),
-      mz808(p.rack.mz808, p.rack.channel[Rack::M808], [&p] { return p.rack.playing.load(); },
+      drum808(p.rack.drum808, p.rack.channel[Rack::M808], [&p] { return p.rack.playing.load(); },
             theme808(), layout808(), voicesOf(tr808::Voice::count, tr808::voiceInfo, columns808), palette808(), p.rack, Rack::M808),
-      mz909(p.rack.mz909, p.rack.channel[Rack::M909], [&p] { return p.rack.playing.load(); },
+      drum909(p.rack.drum909, p.rack.channel[Rack::M909], [&p] { return p.rack.playing.load(); },
             theme909(), layout909(), voicesOf(tr909::Voice::count, tr909::voiceInfo, columns909), palette909(), p.rack, Rack::M909),
-      mz950(p.rack.mz950, p.rack.channel[Rack::M950], [&p] { return p.rack.playing.load(); }, theme950(), scaleFor(p, Rack::M950), p.rack, Rack::M950),
-      mz7(p.rack.mz7, p.rack.channel[Rack::M7], [&p] { return p.rack.playing.load(); }, theme7(), scaleFor(p, Rack::M7), p.rack, Rack::M7),
-      mz106(p.rack.mz106, p.rack.channel[Rack::M106], [&p] { return p.rack.playing.load(); }, theme106(), scaleFor(p, Rack::M106), p.rack, Rack::M106),
-      mz303b(p.rack.mz303b, p.rack.channel[Rack::M303 + Rack::types], [&p] { return p.rack.playing.load(); },
+      sampler950(p.rack.sampler950, p.rack.channel[Rack::M950], [&p] { return p.rack.playing.load(); }, theme950(), scaleFor(p, Rack::M950), p.rack, Rack::M950),
+      synthDX7(p.rack.synthDX7, p.rack.channel[Rack::M7], [&p] { return p.rack.playing.load(); }, theme7(), scaleFor(p, Rack::M7), p.rack, Rack::M7),
+      synth106(p.rack.synth106, p.rack.channel[Rack::M106], [&p] { return p.rack.playing.load(); }, theme106(), scaleFor(p, Rack::M106), p.rack, Rack::M106),
+      synth303b(p.rack.synth303b, p.rack.channel[Rack::M303 + Rack::types], [&p] { return p.rack.playing.load(); },
              second(theme303()), layout303(), true, scaleFor(p, Rack::M303 + Rack::types), p.rack, Rack::M303 + Rack::types),
-      mz101b(p.rack.mz101b, p.rack.channel[Rack::M101 + Rack::types], [&p] { return p.rack.playing.load(); },
+      synth101b(p.rack.synth101b, p.rack.channel[Rack::M101 + Rack::types], [&p] { return p.rack.playing.load(); },
              second(theme101()), layout101(), false, scaleFor(p, Rack::M101 + Rack::types), p.rack, Rack::M101 + Rack::types),
-      mz808b(p.rack.mz808b, p.rack.channel[Rack::M808 + Rack::types], [&p] { return p.rack.playing.load(); },
+      drum808b(p.rack.drum808b, p.rack.channel[Rack::M808 + Rack::types], [&p] { return p.rack.playing.load(); },
              second(theme808()), layout808(), voicesOf(tr808::Voice::count, tr808::voiceInfo, columns808), palette808(), p.rack, Rack::M808 + Rack::types),
-      mz909b(p.rack.mz909b, p.rack.channel[Rack::M909 + Rack::types], [&p] { return p.rack.playing.load(); },
+      drum909b(p.rack.drum909b, p.rack.channel[Rack::M909 + Rack::types], [&p] { return p.rack.playing.load(); },
              second(theme909()), layout909(), voicesOf(tr909::Voice::count, tr909::voiceInfo, columns909), palette909(), p.rack, Rack::M909 + Rack::types),
-      mz950b(p.rack.mz950b, p.rack.channel[Rack::M950 + Rack::types], [&p] { return p.rack.playing.load(); }, second(theme950()), scaleFor(p, Rack::M950 + Rack::types), p.rack, Rack::M950 + Rack::types),
-      mz7b(p.rack.mz7b, p.rack.channel[Rack::M7 + Rack::types], [&p] { return p.rack.playing.load(); }, second(theme7()), scaleFor(p, Rack::M7 + Rack::types), p.rack, Rack::M7 + Rack::types),
-      mz106b(p.rack.mz106b, p.rack.channel[Rack::M106 + Rack::types], [&p] { return p.rack.playing.load(); }, second(theme106()), scaleFor(p, Rack::M106 + Rack::types), p.rack, Rack::M106 + Rack::types)
+      sampler950b(p.rack.sampler950b, p.rack.channel[Rack::M950 + Rack::types], [&p] { return p.rack.playing.load(); }, second(theme950()), scaleFor(p, Rack::M950 + Rack::types), p.rack, Rack::M950 + Rack::types),
+      synthDX7b(p.rack.synthDX7b, p.rack.channel[Rack::M7 + Rack::types], [&p] { return p.rack.playing.load(); }, second(theme7()), scaleFor(p, Rack::M7 + Rack::types), p.rack, Rack::M7 + Rack::types),
+      synth106b(p.rack.synth106b, p.rack.channel[Rack::M106 + Rack::types], [&p] { return p.rack.playing.load(); }, second(theme106()), scaleFor(p, Rack::M106 + Rack::types), p.rack, Rack::M106 + Rack::types)
 {
     for (auto* u : units()) addAndMakeVisible(u);
     addMouseListener(this, true);
@@ -621,7 +621,7 @@ void RackView::paint(juce::Graphics& g)
 
 //============================================================================== MainPanel
 
-MainPanel::MainPanel(DebirthProcessor& p)
+MainPanel::MainPanel(RebirthProcessor& p)
     : processor(p), transport(p), effects(p.rack), rack(p), arrangeView(p), masterSection(p)
 {
     setLookAndFeel(&look);
@@ -642,7 +642,7 @@ MainPanel::MainPanel(DebirthProcessor& p)
 
     transport.onNew = [this]
     {
-        using Fresh = DebirthProcessor::Fresh;
+        using Fresh = RebirthProcessor::Fresh;
         enum { cancel, empty };
         auto* ask = new juce::AlertWindow("New Project", {}, juce::MessageBoxIconType::NoIcon, this);
         ask->addButton("Empty Rack", empty);
@@ -711,8 +711,8 @@ MainPanel::MainPanel(DebirthProcessor& p)
 
     rackTab.setTooltip("The rack: the machines' panels, their patterns and the mixer (Tab toggles views).");
     arrangeTab.setTooltip("The Arrange window: the song, its tracks and parts (Tab toggles views).");
-    rackTab.onPress = [this] { showView((int) DebirthProcessor::View::Rack); };
-    arrangeTab.onPress = [this] { showView((int) DebirthProcessor::View::Arrange); };
+    rackTab.onPress = [this] { showView((int) RebirthProcessor::View::Rack); };
+    arrangeTab.onPress = [this] { showView((int) RebirthProcessor::View::Arrange); };
     songMode.setTooltip("SONG MODE: the arrangement plays the machines. Off, as in ReBirth's PATTERN mode, "
                         "they play their patterns. Changed while playing, it waits for the bar.");
     songMode.onPress = [this]
@@ -738,9 +738,9 @@ MainPanel::MainPanel(DebirthProcessor& p)
 
 void MainPanel::showView(int v)
 {
-    const auto view = (DebirthProcessor::View) v;
+    const auto view = (RebirthProcessor::View) v;
     processor.view = view;
-    const bool arranging = view == DebirthProcessor::View::Arrange;
+    const bool arranging = view == RebirthProcessor::View::Arrange;
     if (arranging) PatternPanel::closeOpenChainEditor();
     viewport.setVisible(! arranging);
     arrangeView.setVisible(arranging);
@@ -754,7 +754,7 @@ void MainPanel::showView(int v)
 // for a moment so the eye finds it.
 void MainPanel::showMachine(int machine)
 {
-    showView((int) DebirthProcessor::View::Rack);
+    showView((int) RebirthProcessor::View::Rack);
     viewport.setViewPosition(0, juce::jmax(0, rack.unitTop(machine) - gap));
     rack.flash(machine);
 }
@@ -863,7 +863,7 @@ bool MainPanel::perform(shortcuts::Action action)
             break;
         case A::ToggleRackArrange:
             if (arrangeView.isVisible() && arrangeView.hasPartEditor()) arrangeView.closeEditor();
-            else showView((int) (arrangeView.isVisible() ? DebirthProcessor::View::Rack : DebirthProcessor::View::Arrange));
+            else showView((int) (arrangeView.isVisible() ? RebirthProcessor::View::Rack : RebirthProcessor::View::Arrange));
             return true;
         case A::Drag:
         case A::Push: updateKeyNudge(); return true;
@@ -977,15 +977,15 @@ namespace
     class ExportJob final : public juce::ThreadWithProgressWindow
     {
     public:
-        ExportJob(DebirthProcessor& from, const juce::File& f)
+        ExportJob(RebirthProcessor& from, const juce::File& f)
             : ThreadWithProgressWindow("Exporting " + f.getFileName(), true, true), file(f)
         {
-            copy = std::make_unique<DebirthProcessor>();
+            copy = std::make_unique<RebirthProcessor>();
             copy->load(from.save());
             copy->prepareSongPatches();
             copy->prepareToPlay(rate, 512);
-            copy->rack.mz950.service();   // the samplers' programmes, handed over
-            copy->rack.mz950b.service();
+            copy->rack.sampler950.service();   // the samplers' programmes, handed over
+            copy->rack.sampler950b.service();
         }
 
         void run() override
@@ -1005,7 +1005,7 @@ namespace
             if (writer == nullptr) { error = "Could not make a " + format->getFormatName() + " file."; return; }
 
             setStatusMessage("Rendering the song...");
-            finished = debirth::bounce(copy->rack, copy->song.song(), rate, tail,
+            finished = rebirth1000::bounce(copy->rack, copy->song.song(), rate, tail,
                 [&] (const float* l, const float* r, int n, double done)
                 {
                     const float* channels[] = { l, r };
@@ -1029,7 +1029,7 @@ namespace
     private:
         static constexpr double rate = 48000.0, tail = 4.0;
         juce::File file;
-        std::unique_ptr<DebirthProcessor> copy;
+        std::unique_ptr<RebirthProcessor> copy;
         std::unique_ptr<juce::TemporaryFile> temp;
         juce::String error;
         bool finished = false;
@@ -1119,6 +1119,23 @@ void MainPanel::paint(juce::Graphics& g)
         g.drawRect(side);
     }
 
+    // Share each six-pixel inter-panel gap between the two frames and a rail gutter.
+    for (const auto group : { EffectsBar::Group::masterLeft, EffectsBar::Group::send, EffectsBar::Group::masterRight })
+    {
+        const auto panels = getLocalArea(&effects, effects.panelBounds(group));
+        if (panels.isEmpty()) continue;
+        const auto housing = panels.expanded(2, 4).withTop(panels.getY() - gap);
+        const bool isSend = group == EffectsBar::Group::send;
+        g.setColour(isSend ? juce::Colours::black : juce::Colour(0xff101b2d));
+        g.fillRoundedRectangle(housing.toFloat(), 5.f);
+        if (isSend)
+        {
+            g.setFont(fonts::bold(8.f));
+            g.setColour(colours::light);
+            g.drawText("SEND FX", housing.withBottom(panels.getY()), juce::Justification::centred);
+        }
+    }
+
     // a screw at each end of the transport
     for (int x : { cheek / 2, getWidth() - cheek / 2 })
     {
@@ -1130,9 +1147,9 @@ void MainPanel::paint(juce::Graphics& g)
     }
 }
 
-//============================================================================== DebirthEditor
+//============================================================================== RebirthEditor
 
-DebirthEditor::DebirthEditor(DebirthProcessor& p)
+RebirthEditor::RebirthEditor(RebirthProcessor& p)
     : AudioProcessorEditor(&p), owner(p), panel(p)
 {
     tooltips.setLookAndFeel(&panel.getLook());
@@ -1154,12 +1171,12 @@ DebirthEditor::DebirthEditor(DebirthProcessor& p)
     setSize(juce::jlimit(MainPanel::designWidth / 2, MainPanel::designWidth * 2, w), juce::jmax(minHeight, h));
 }
 
-void DebirthEditor::paint(juce::Graphics& g)
+void RebirthEditor::paint(juce::Graphics& g)
 {
     g.fillAll(colours::rail);
 }
 
-void DebirthEditor::resized()
+void RebirthEditor::resized()
 {
     // scaled to the width; as tall, at that scale, as the window is
     const float scale = (float) getWidth() / (float) MainPanel::designWidth;

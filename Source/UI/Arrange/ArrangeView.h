@@ -21,7 +21,7 @@ namespace arrange
 class ArrangeView final : public juce::Component, private juce::ScrollBar::Listener
 {
 public:
-    explicit ArrangeView(DebirthProcessor&);
+    explicit ArrangeView(RebirthProcessor&);
     ~ArrangeView() override;
 
     void tick();      // from the panel's timer
@@ -71,7 +71,7 @@ private:
 
     juce::Rectangle<int> toolbar;
     int seenVersion = -1;
-    std::array<uint32_t, debirth::Rack::channels> lastHits {};
+    std::array<uint32_t, rebirth1000::Rack::channels> lastHits {};
 };
 
 } // namespace arrange

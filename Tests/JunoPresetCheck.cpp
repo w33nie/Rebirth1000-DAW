@@ -49,7 +49,7 @@ int main()
     std::puts("slot,name,attack,decay,sustain,release,cutoff,old_held_end_s,new_held_end_s,short_end_s,peak_dbfs,old_decay,old_cutoff,source_duration,finding");
     for (int i = 0; i < 128; ++i)
     {
-        const auto& patch = debirth::currentJunoFactory().patches[i];
+        const auto& patch = rebirth1000::currentJunoFactory().patches[i];
         j106::Settings old, now;
         j106::factoryBank().patches[i].applyTo(old);
         patch.applyTo(now);

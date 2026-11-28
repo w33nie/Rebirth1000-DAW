@@ -9,7 +9,7 @@
 #include <algorithm>
 #include <string>
 
-namespace debirth
+namespace rebirth1000
 {
 
 namespace
@@ -284,7 +284,7 @@ Song demoSong(Rack& rack)
     w.pattern(Perc, A6, 48, 4);
     w.pattern(Perc, A7, 52, 8);
 
-    // the Mz7's electric piano: offbeat chords through both drops, and the breakdown's
+    // the dx7's electric piano: offbeat chords through both drops, and the breakdown's
     // chords held under the lead - C minor, A flat, B flat, G
     {
         const int chords[4][3] = { { 60, 63, 67 }, { 56, 60, 63 }, { 58, 62, 65 }, { 55, 59, 62 } };
@@ -304,7 +304,7 @@ Song demoSong(Rack& rack)
         w.part(Keys, "STABS", 48, 12 * bar, stabs(12));
     }
 
-    // the Mz106 arpeggiating the same chords up two octaves from middle C, as a Juno's own
+    // the 106 arpeggiating the same chords up two octaves from middle C, as a Juno's own
     // arpeggiator would: sixteenths through both drops, eighths over the breakdown
     {
         const int chords[4][3] = { { 60, 63, 67 }, { 56, 60, 63 }, { 58, 62, 65 }, { 55, 59, 62 } };
@@ -435,20 +435,20 @@ namespace
         return -1;
     }
 
-    // the Mz106 on the factory patch of that name, the factory bank put back if it isn't in
+    // the 106 on the factory patch of that name, the factory bank put back if it isn't in
     void junoPatch(Rack& rack, const std::string& name)
     {
-        if (! rack.mz106.isFactory()) rack.mz106.loadFactory();
-        const auto& patches = rack.mz106.bank().patches;
+        if (! rack.synth106.isFactory()) rack.synth106.loadFactory();
+        const auto& patches = rack.synth106.bank().patches;
         for (size_t i = 0; i < patches.size(); ++i)
-            if (patches[i].name == name) { rack.mz106.selectProgram((int) i); return; }
+            if (patches[i].name == name) { rack.synth106.selectProgram((int) i); return; }
     }
 }
 
 void voiceForAcid(Rack& rack)
 {
-    rack.mz7.loadBank(0);
-    rack.mz7.selectProgram(0);   // E.PIANO 1
+    rack.synthDX7.loadBank(0);
+    rack.synthDX7.selectProgram(0);   // E.PIANO 1
     junoPatch(rack, "ARP PULSE");
     setKnob(rack, Rack::M106, "volume", 12.0f);   // one note at a time: the chords' headroom isn't wanted
 }
@@ -457,20 +457,20 @@ bool voiceForAmbient(Rack& rack, const std::string& whalesDisk)
 {
     bool whales = false;
     std::string error;
-    if (! whalesDisk.empty() && (rack.mz950.diskPath() == whalesDisk || rack.mz950.loadDisk(whalesDisk, error)))
+    if (! whalesDisk.empty() && (rack.sampler950.diskPath() == whalesDisk || rack.sampler950.loadDisk(whalesDisk, error)))
     {
-        const int p = programNamed(rack.mz950.programNames(), "WHALE SEA");
-        whales = p >= 0 && rack.mz950.selectProgram(p);
+        const int p = programNamed(rack.sampler950.programNames(), "WHALE SEA");
+        whales = p >= 0 && rack.sampler950.selectProgram(p);
         auto& t = rack.track(Rack::M950);
         for (int i = 0; i < patternsPerTrack; ++i) t.clear(i);
     }
 
     for (int b = 0; b < ::banks::count(); ++b)
     {
-        rack.mz7.loadBank(b);
-        if (const int p = programNamed(rack.mz7.programNames(), "WARM PAD"); p >= 0)
+        rack.synthDX7.loadBank(b);
+        if (const int p = programNamed(rack.synthDX7.programNames(), "WARM PAD"); p >= 0)
         {
-            rack.mz7.selectProgram(p);
+            rack.synthDX7.selectProgram(p);
             break;
         }
     }
@@ -512,7 +512,7 @@ void dressForAmbient(Rack& rack)
     // the 950 a little closed, the whales softer, further off, under the water
     setKnob(rack, Rack::M950, "cutoff", -20.0f);
 
-    // the Mz7's pad slower in and out, a little darker
+    // the dx7's pad slower in and out, a little darker
     setKnob(rack, Rack::M7, "bright", -8.0f);
     setKnob(rack, Rack::M7, "attack", -20.0f);
     setKnob(rack, Rack::M7, "release", -25.0f);
@@ -630,7 +630,7 @@ Song ambientSong(Rack& rack, bool whales)
     w.part(Bass, "PULSE", 40, 16 * bar, pulse(0));
 
     //
-    // The Mz106's arpeggio, bars 13 to 56: sixteenths turning through the pad's chord an octave
+    // The 106's arpeggio, bars 13 to 56: sixteenths turning through the pad's chord an octave
     // up, in an order that never quite settles - soft, and left to the echo and the hall.
     //
     {
@@ -654,7 +654,7 @@ Song ambientSong(Rack& rack, bool whales)
     //   the 303's CUT OFF  breathing open and shut again through each pulse section
     //   the 101's FREQ     opening a little through the second melody
     //   the 950's LEVEL    the sea fading away over the last four bars
-    //   the Mz7's LEVEL    and the last chord with it
+    //   the dx7's LEVEL    and the last chord with it
     //   the 106's LEVEL    the arpeggio drifting in, and out again before the end
     //   the 106's FREQ     sweeping slowly open and shut the whole time it plays
     //
@@ -697,4 +697,4 @@ Song ambientSong(Rack& rack, bool whales)
     return song;
 }
 
-} // namespace debirth
+} // namespace rebirth1000

@@ -8,7 +8,7 @@
 #include <memory>
 #include <vector>
 
-namespace debirth
+namespace rebirth1000
 {
 
 BounceRange bounceRange(const Song& s)
@@ -68,4 +68,4 @@ bool bounce(Rack& rack, const Song& song, double rate, double tail,
     return finished;
 }
 
-} // namespace debirth
+} // namespace rebirth1000

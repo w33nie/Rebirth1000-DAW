@@ -8,7 +8,7 @@
 
 #include <functional>
 
-namespace debirth
+namespace rebirth1000
 {
 
 //
@@ -37,4 +37,4 @@ int64_t bounceLength(const Rack&, BounceRange, double rate, double tail);
 bool bounce(Rack&, const Song&, double rate, double tail,
             const std::function<bool(const float* left, const float* right, int n, double done)>& sink);
 
-} // namespace debirth
+} // namespace rebirth1000

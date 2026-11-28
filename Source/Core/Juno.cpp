@@ -10,7 +10,7 @@
 #include <fstream>
 #include <iterator>
 
-namespace debirth
+namespace rebirth1000
 {
 
 const std::vector<Control<JunoSettings>>& controls106()
@@ -29,7 +29,7 @@ const std::vector<Control<JunoSettings>>& controls106()
     return table;
 }
 
-Mz106::Mz106() : knobs(controls106())
+Synth106::Synth106() : knobs(controls106())
 {
     loadFactory();
     resetControls();
@@ -37,13 +37,13 @@ Mz106::Mz106() : knobs(controls106())
 
 //============================================================================== the bank
 
-void Mz106::resetControls()
+void Synth106::resetControls()
 {
     knobs.reset();
     if (currentFactory()) knobs.set(knobs.indexOf("freq"), 5.f);
 }
 
-void Mz106::loadFactory(bool current)
+void Synth106::loadFactory(bool current)
 {
     revisedFactory = current;
     memory = current ? currentJunoFactory() : j106::factoryBank();
@@ -56,7 +56,7 @@ void Mz106::loadFactory(bool current)
     selectProgram(0);
 }
 
-bool Mz106::loadSyx(const std::string& file, std::string& error)
+bool Synth106::loadSyx(const std::string& file, std::string& error)
 {
     std::ifstream in(file, std::ios::binary);
     if (! in) { error = "could not open it"; return false; }
@@ -81,7 +81,7 @@ bool Mz106::loadSyx(const std::string& file, std::string& error)
     return true;
 }
 
-void Mz106::setBank(const j106::Bank& b, const std::string& title)
+void Synth106::setBank(const j106::Bank& b, const std::string& title)
 {
     memory = b;
     name = title;
@@ -99,7 +99,7 @@ void Mz106::setBank(const j106::Bank& b, const std::string& title)
     selectProgram(0);
 }
 
-std::vector<std::string> Mz106::programNames() const
+std::vector<std::string> Synth106::programNames() const
 {
     std::vector<std::string> names;
     for (size_t i = 0; i < memory.patches.size(); ++i)
@@ -111,7 +111,7 @@ std::vector<std::string> Mz106::programNames() const
     return names;
 }
 
-bool Mz106::selectProgram(int index)
+bool Synth106::selectProgram(int index)
 {
     if (index < 0 || index >= (int) memory.patches.size()) return false;
     programIndex = index;
@@ -119,7 +119,7 @@ bool Mz106::selectProgram(int index)
     return true;
 }
 
-void Mz106::send(const j106::Patch& p)
+void Synth106::send(const j106::Patch& p)
 {
     std::lock_guard<std::mutex> g(lock);
     pending = p;
@@ -127,7 +127,7 @@ void Mz106::send(const j106::Patch& p)
     pendingNew = true;
 }
 
-void Mz106::sendBank()
+void Synth106::sendBank()
 {
     std::lock_guard<std::mutex> g(lock);
     for (size_t i = 0; i < pendingBank.size(); ++i)
@@ -135,7 +135,7 @@ void Mz106::sendBank()
     pendingBankNew = true;
 }
 
-void Mz106::setMorphTarget(int index)
+void Synth106::setMorphTarget(int index)
 {
     morphIndex = index >= 0 && index < (int) memory.patches.size() ? index : -1;
     std::lock_guard<std::mutex> g(lock);
@@ -150,7 +150,7 @@ void Mz106::setMorphTarget(int index)
 
 //============================================================================== playing
 
-void Mz106::prepare(double sampleRate)
+void Synth106::prepare(double sampleRate)
 {
     engine.prepare(sampleRate);
     std::fill(std::begin(held), std::end(held), false);
@@ -161,7 +161,7 @@ void Mz106::prepare(double sampleRate)
 // Once a block: the patch, if the panel has chosen another, with the knobs laid over it. The
 // engine takes the whole panel every block, as the plugin hands it over; notes held follow.
 //
-void Mz106::update()
+void Synth106::update()
 {
     {
         std::unique_lock<std::mutex> g(lock, std::try_to_lock);
@@ -187,7 +187,7 @@ void Mz106::update()
     apply();
 }
 
-void Mz106::songProgram(int index)
+void Synth106::songProgram(int index)
 {
     if (index >= 0 && index < (int) audioBank.size())
     {
@@ -201,7 +201,7 @@ void Mz106::songProgram(int index)
     apply();
 }
 
-void Mz106::apply()
+void Synth106::apply()
 {
     const JunoSettings& k = knobsNow;
     j106::Settings s;
@@ -234,12 +234,12 @@ void Mz106::apply()
     engine.setSettings(s);
 }
 
-void Mz106::render(float* left, float* right, int n)
+void Synth106::render(float* left, float* right, int n)
 {
     engine.render(left, right, n);
 }
 
-void Mz106::releaseAll()
+void Synth106::releaseAll()
 {
     for (int k = 0; k < NotePattern::notes; ++k)
         if (held[k] || songHeld[k] > 0) engine.noteOff(k);
@@ -247,34 +247,34 @@ void Mz106::releaseAll()
     std::fill(std::begin(songHeld), std::end(songHeld), (uint8_t) 0);
 }
 
-void Mz106::songNoteOn(int key, int)
+void Synth106::songNoteOn(int key, int)
 {
     if (key < 0 || key >= NotePattern::notes) return;
     engine.noteOn(key);
     if (songHeld[key] < 255) ++songHeld[key];
 }
 
-void Mz106::songNoteOff(int key)
+void Synth106::songNoteOff(int key)
 {
     if (key < 0 || key >= NotePattern::notes || songHeld[key] == 0) return;
     if (--songHeld[key] == 0) engine.noteOff(key);
 }
 
-void Mz106::start()
+void Synth106::start()
 {
     track.rewind();
     releaseAll();
     playing = nullptr;
 }
 
-void Mz106::stop()
+void Synth106::stop()
 {
     releaseAll();
     track.position = -1;
     playing = nullptr;
 }
 
-void Mz106::step()
+void Synth106::step()
 {
     int i = 0;
     const NotePattern& p = track.advance(i);
@@ -300,7 +300,7 @@ void Mz106::step()
     }
 }
 
-void Mz106::gateOff()
+void Synth106::gateOff()
 {
     if (playing == nullptr) return;
 
@@ -317,4 +317,4 @@ void Mz106::gateOff()
     }
 }
 
-} // namespace debirth
+} // namespace rebirth1000

@@ -33,7 +33,7 @@ private:
     State& state;
     Drag drag = Drag::None;
     int rangeFrom = 0;
-    debirth::Song before;   // the song as the drag found it, for its one undo
+    rebirth1000::Song before;   // the song as the drag found it, for its one undo
 };
 
 // The bar lines and beat lines, drawn under the lanes and in the ruler alike.

@@ -5,9 +5,9 @@
 
 #include "Processor.h"
 
-using namespace debirth;
+using namespace rebirth1000;
 
-ScaleSelector::ScaleSelector(DebirthProcessor& p) : processor(p)
+ScaleSelector::ScaleSelector(RebirthProcessor& p) : processor(p)
 {
     rootButton.setShowsLed(false);
     rootButton.setTooltip("Master root note");

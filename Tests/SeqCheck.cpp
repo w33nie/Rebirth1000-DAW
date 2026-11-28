@@ -28,7 +28,7 @@
 #include <type_traits>
 #include <vector>
 
-using namespace debirth;
+using namespace rebirth1000;
 
 namespace
 {
@@ -277,7 +277,7 @@ void tracksAreMachines()
           fmt("%s, %zu parts", lead.name.c_str(), lead.parts.size()));
     check(lead.parts.size() == 2 && lead.parts[0].start == 0 && lead.parts[0].muted && ! lead.parts[1].muted,
           "in order, the muted track's part muted and the other not");
-    check(m.tracks[Rack::M303].parts.empty() && m.tracks[Rack::M303].name == "Mz303",
+    check(m.tracks[Rack::M303].parts.empty() && m.tracks[Rack::M303].name == "303",
           "and a machine with no track gets an empty one");
 
     // what it plays is what it played
@@ -418,9 +418,9 @@ void bassLine()
     Rack r;
     r.prepare(48000, 480);
     r.tempo = 125;
-    r.mz303.track.shuffle = false;
+    r.synth303.track.shuffle = false;
 
-    auto& p = r.mz303.track.patterns[0];
+    auto& p = r.synth303.track.patterns[0];
     BassStep a; a.gate = true; a.note = 0;                   // C, let go half way
     BassStep b; b.gate = true; b.note = 7; b.slide = true;   // G, slid into the next
     BassStep c; c.gate = true; c.note = 3; c.octave = 1; c.accent = true;
@@ -431,9 +431,9 @@ void bassLine()
     r.playing = true;
     play(r, 60, 480, [&] (int, auto&, auto&)
     {
-        key.push_back(r.mz303.view().currentKey());
-        gate.push_back(r.mz303.view().gateIsOn() ? 1 : 0);
-        acc.push_back(r.mz303.view().accented() ? 1 : 0);
+        key.push_back(r.synth303.view().currentKey());
+        gate.push_back(r.synth303.view().gateIsOn() ? 1 : 0);
+        acc.push_back(r.synth303.view().accented() ? 1 : 0);
     });
 
     // block k ends at sample 480 (k + 1); a step is 12 blocks
@@ -449,7 +449,7 @@ void bassLine()
 
     r.playing = false;
     play(r, 2, 480, [] (int, auto&, auto&) {});
-    check(! r.mz303.view().gateIsOn() && r.mz303.track.position == -1, "stopping lets go of the note");
+    check(! r.synth303.view().gateIsOn() && r.synth303.track.position == -1, "stopping lets go of the note");
 }
 
 void drums()
@@ -460,7 +460,7 @@ void drums()
     r.prepare(48000, 480);
     r.tempo = 125;   // 5760 samples a step
 
-    auto& p = r.mz808.track.patterns[0];
+    auto& p = r.drum808.track.patterns[0];
     for (int s = 0; s < 16; s += 4) p.set(tr808::Voice::BD, s, true);
     p.set(tr808::Voice::SD, 4, true);
     p.set(tr808::Voice::SD, 12, true);
@@ -470,33 +470,33 @@ void drums()
     uint32_t bd = 0, sd = 0, ch = 0;
     play(r, 12 * 16, 480, [&] (int, auto&, auto&)
     {
-        bd = r.mz808.view().hitCount(tr808::Voice::BD);
-        sd = r.mz808.view().hitCount(tr808::Voice::SD);
-        ch = r.mz808.view().hitCount(tr808::Voice::CH);
+        bd = r.drum808.view().hitCount(tr808::Voice::BD);
+        sd = r.drum808.view().hitCount(tr808::Voice::SD);
+        ch = r.drum808.view().hitCount(tr808::Voice::CH);
     });
     check(bd == 4 && sd == 2 && ch == 16, "a bar strikes what is written in it", fmt("BD %u SD %u CH %u", bd, sd, ch));
 
     // a new pattern chosen mid-bar waits for the bar to end
-    auto& q = r.mz808.track.patterns[1];
+    auto& q = r.drum808.track.patterns[1];
     q.set(tr808::Voice::CP, 0, true);
     q.length = 8;
-    r.mz808.track.selected = 1;
+    r.drum808.track.selected = 1;
 
     int switchedAt = -1;
     play(r, 12 * 16, 480, [&] (int k, auto&, auto&)
     {
-        if (switchedAt < 0 && r.mz808.track.current == 1) switchedAt = k;
+        if (switchedAt < 0 && r.drum808.track.current == 1) switchedAt = k;
     });
     check(switchedAt == 0, "a pattern picked between bars starts on the next",
           fmt("on block %d", switchedAt));
 
     // three steps into the eight of pattern 2, pick pattern 1 again: it waits out the rest
     play(r, 12 * 3, 480, [] (int, auto&, auto&) {});
-    r.mz808.track.selected = 0;
+    r.drum808.track.selected = 0;
     play(r, 12 * 4, 480, [] (int, auto&, auto&) {});
-    check(r.mz808.track.current == 1, "and one picked mid-pattern waits for its end");
+    check(r.drum808.track.current == 1, "and one picked mid-pattern waits for its end");
     play(r, 12 + 1, 480, [] (int, auto&, auto&) {});   // the step that wraps opens the next block
-    check(r.mz808.track.current == 0, "then takes over");
+    check(r.drum808.track.current == 0, "then takes over");
 }
 
 void output()
@@ -517,9 +517,9 @@ void output()
         b.octave = (int) (rng() % 3) - 1;
         b.accent = rng() % 3 == 0;
         b.slide = rng() % 3 == 0;
-        r.mz303.track.patterns[0].set(s, b);
+        r.synth303.track.patterns[0].set(s, b);
         for (int v = 0; v < DrumPattern::rows; ++v)
-            r.mz808.track.patterns[0].set(v, s, rng() % 4 == 0);
+            r.drum808.track.patterns[0].set(v, s, rng() % 4 == 0);
     }
 
     r.playing = true;
@@ -601,47 +601,47 @@ void others()
     // the 101: a note, then one slid into - its gate stays up across the two
     BassStep a; a.gate = true; a.note = 0; a.slide = true;
     BassStep b; b.gate = true; b.note = 7;
-    r.mz101.track.patterns[0].set(0, a);
-    r.mz101.track.patterns[0].set(1, b);
+    r.synth101.track.patterns[0].set(0, a);
+    r.synth101.track.patterns[0].set(1, b);
 
-    r.mz909.track.patterns[0].set(tr909::Voice::BD, 0, true);
-    r.mz909.track.patterns[0].set(tr909::Voice::RC, 2, true);
+    r.drum909.track.patterns[0].set(tr909::Voice::BD, 0, true);
+    r.drum909.track.patterns[0].set(tr909::Voice::RC, 2, true);
 
     r.playing = true;
     std::vector<int> gate, key;
     play(r, 12 * 4, 480, [&] (int, auto&, auto&)
     {
-        gate.push_back(r.mz101.view().gateIsOn() ? 1 : 0);
-        key.push_back(r.mz101.view().currentKey());
+        gate.push_back(r.synth101.view().gateIsOn() ? 1 : 0);
+        key.push_back(r.synth101.view().currentKey());
     });
 
     // the 101's CPU comes round every few milliseconds, so look well inside each step
     check(gate[3] && key[3] == 48, "the 101 plays a step's note", fmt("key %d", key[3]));
     check(gate[11] && gate[15] && key[15] == 55, "and holds a slide on into the next");
     check(! gate[22], "then lets go half way through it");
-    check(r.mz909.view().hitCount(tr909::Voice::BD) == 1 && r.mz909.view().hitCount(tr909::Voice::RC) == 1,
+    check(r.drum909.view().hitCount(tr909::Voice::BD) == 1 && r.drum909.view().hitCount(tr909::Voice::RC) == 1,
           "the 909 strikes what is written");
 
-#ifdef MZ950_DISKS
+#ifdef SAMPLER950_DISKS
     std::string error;
-    const std::string disk = std::string(MZ950_DISKS) + "/DRUMS.hfe";
+    const std::string disk = std::string(SAMPLER950_DISKS) + "/DRUMS.hfe";
     if (! std::ifstream(disk).good())
     {
-        skip("the 950's checks: no drum disk - make Mz950's with AkaiS950Synth\\build.ps1 -To disks");
+        skip("the 950's checks: no drum disk - make 950's with AkaiS950Synth\\build.ps1 -To disks");
         return;
     }
-    if (! r.mz950.loadDisk(disk, error))
+    if (! r.sampler950.loadDisk(disk, error))
     {
         check(false, "the 950 loads a disk", error);
         return;
     }
-    check(! r.mz950.programNames().empty() && r.mz950.program() >= 0, "the 950 loads a disk and picks a programme",
-          fmt("%zu programmes, %zu key spans", r.mz950.programNames().size(), r.mz950.keySpans().size()));
-    r.mz950.service();
+    check(! r.sampler950.programNames().empty() && r.sampler950.program() >= 0, "the 950 loads a disk and picks a programme",
+          fmt("%zu programmes, %zu key spans", r.sampler950.programNames().size(), r.sampler950.keySpans().size()));
+    r.sampler950.service();
 
     // a chord of the first two keygroups' first keys, on the step that comes next
-    const auto spans = r.mz950.keySpans();
-    auto& p = r.mz950.track.patterns[0];
+    const auto spans = r.sampler950.keySpans();
+    auto& p = r.sampler950.track.patterns[0];
     p.set(spans[0].low, 0, true);
     if (spans.size() > 1) p.set(spans[1].low, 0, true);
 
@@ -654,7 +654,7 @@ void others()
     int voices = 0;
     play(r, 12, 480, [&] (int, auto& l, auto&)
     {
-        voices = std::max(voices, r.mz950.activeVoices());
+        voices = std::max(voices, r.sampler950.activeVoices());
         for (float x : l) peak = std::fmax(peak, std::fabs(x));
     });
     check(voices >= (spans.size() > 1 ? 2 : 1), "the 950 sounds every note on a step", fmt("%d voices", voices));
@@ -825,7 +825,7 @@ void effects()
 
     // FLANGER: routed sound becomes a stable stereo sweep; an unrouted voice remains dry.
     {
-        Mz808 dry(controls808()), flanged(controls808()), unrelated(controls808());
+        Drum808 dry(controls808()), flanged(controls808()), unrelated(controls808());
         for (auto* machine : { &dry, &flanged, &unrelated }) { machine->prepare(rate); machine->update(); }
         flanged.effects.fl[tr808::Voice::BD] = true;
         flanged.effects.depth = 0.9f; flanged.effects.speed = 0.7f;
@@ -846,7 +846,7 @@ void effects()
         check(finite && stereo > 0.01 && changed > 0.01, "the shared drum FLANGER makes only its routed voice a stable stereo sweep");
         check(untouched < 1.0e-4, "enabling FL on another voice leaves an unrouted kick unchanged", fmt("off by %.2e", untouched));
 
-        Mz808 sent(controls808());
+        Drum808 sent(controls808());
         sent.prepare(rate);
         sent.update();
         sent.effects.send[tr808::Voice::BD] = 1.0f;
@@ -1003,7 +1003,7 @@ void effects()
             Rack r;
             r.prepare(48000, 480);
             r.tempo = 125;
-            r.mz808.track.patterns[0].set(tr808::Voice::BD, 0, true);
+            r.drum808.track.patterns[0].set(tr808::Voice::BD, 0, true);
             r.channel[Rack::M808].reverb = send;
             r.fx.set(r.fx.indexOf("reverbDecay"), 0.9f);
             r.playing = true;
@@ -1025,7 +1025,7 @@ void effects()
         Rack r;
         r.prepare(48000, 480);
         r.tempo = 125;
-        r.mz808.track.patterns[0].set(tr808::Voice::BD, 0, true);
+        r.drum808.track.patterns[0].set(tr808::Voice::BD, 0, true);
         auto& ch = r.channel[Rack::M808];
         ch.dist = true;
         ch.pcf = true;
@@ -1074,18 +1074,18 @@ void grooves()
     for (int i = 0; i < patternsPerTrack; ++i)
     {
         bool bass = false, beat = false;
-        for (int s = 0; s < stepsPerPattern; ++s) bass |= r.mz303.track.patterns[i].get(s).gate;
+        for (int s = 0; s < stepsPerPattern; ++s) bass |= r.synth303.track.patterns[i].get(s).gate;
         for (int v = 0; v < DrumPattern::voices; ++v)
-            beat |= ! r.mz808.track.patterns[i].rowIsEmpty(v) || ! r.mz909.track.patterns[i].rowIsEmpty(v);
+            beat |= ! r.drum808.track.patterns[i].rowIsEmpty(v) || ! r.drum909.track.patterns[i].rowIsEmpty(v);
         empty += bass && beat ? 0 : 1;
     }
     check(empty == 0, "all 32 have a bass line and a beat", fmt("%d without", empty));
 
-#ifdef MZ950_DISKS
+#ifdef SAMPLER950_DISKS
     std::string error;
-    if (r.mz950.loadDisk(std::string(MZ950_DISKS) + "/DRUMS.hfe", error))
+    if (r.sampler950.loadDisk(std::string(SAMPLER950_DISKS) + "/DRUMS.hfe", error))
     {
-        const auto sampler = writeSamplerGrooves(r.mz950);
+        const auto sampler = writeSamplerGrooves(r.sampler950);
         check(sampler.empty(), "and the 950's find their sounds on the drum disk", sampler.empty() ? std::string() : sampler.front());
     }
     else
@@ -1095,7 +1095,7 @@ void grooves()
 #endif
 
     // a bar of each, everything playing at once, stays sane
-    r.mz950.service();
+    r.sampler950.service();
     float peak = 0;
     bool finite = true;
     std::vector<float> l(512), rr(512);
@@ -1166,14 +1166,14 @@ void stops()
 
     // 120 bpm at 48 kHz: 6000 samples a step; blocks of 500, twelve a step, 192 a bar
     constexpr int n = 500, perBar = 192;
-    auto hits = [] (Rack& r) { return r.mz808.view().hitCount(tr808::Voice::BD); };
+    auto hits = [] (Rack& r) { return r.drum808.view().hitCount(tr808::Voice::BD); };
 
     // patterns: a kick on every beat, four a bar
     {
         Rack r;
         r.prepare(48000, n);
         r.tempo = 120;
-        for (int s = 0; s < 16; s += 4) r.mz808.track.patterns[0].set(tr808::Voice::BD, s, true);
+        for (int s = 0; s < 16; s += 4) r.drum808.track.patterns[0].set(tr808::Voice::BD, s, true);
         auto& ch = r.channel[Rack::M808];
         r.playing = true;
 
@@ -1225,7 +1225,7 @@ void recording()
     {
         auto rack = std::make_unique<Rack>();
         rack->prepare(48000, 500);
-        auto& track = rack->mz909.track;
+        auto& track = rack->drum909.track;
         for (int i : {0,1,2})
         {
             auto& p = track.patterns[i];
@@ -1255,32 +1255,32 @@ void recording()
         check(parts.size() == 2 && parts[0].notes.size() == 1 && parts[1].notes.size() == 1
               && parts[0].notes[0].pitch == tr909::voiceInfo(tr909::Voice::SD).note
               && parts[1].notes[0].pitch == tr909::voiceInfo(tr909::Voice::BD).note
-              && parts[1].start == ticksPerStep && rack->mz909.view().hitCount(tr909::Voice::BD) == 1
-              && rack->mz909.view().hitCount(tr909::Voice::SD) == 1 && rack->recording,
+              && parts[1].start == ticksPerStep && rack->drum909.view().hitCount(tr909::Voice::BD) == 1
+              && rack->drum909.view().hitCount(tr909::Voice::SD) == 1 && rack->recording,
               "Recording preserves the actual chained drum strikes across mute changes and omits the fully muted clip");
     }
 
     // 120 bpm at 48 kHz: blocks of 500, twelve a step, 192 a bar
     constexpr int n = 500, perBar = 192;
-    auto hits = [] (Rack& r) { return r.mz808.view().hitCount(tr808::Voice::BD); };
+    auto hits = [] (Rack& r) { return r.drum808.view().hitCount(tr808::Voice::BD); };
 
     Rack r;
     r.prepare(48000, n);
     r.tempo = 120;
-    for (int s = 0; s < 16; s += 4) r.mz808.track.patterns[0].set(tr808::Voice::BD, s, true);   // A1: four a bar
-    for (int s = 0; s < 16; s += 8) r.mz808.track.patterns[1].set(tr808::Voice::BD, s, true);   // A2: two
+    for (int s = 0; s < 16; s += 4) r.drum808.track.patterns[0].set(tr808::Voice::BD, s, true);   // A1: four a bar
+    for (int s = 0; s < 16; s += 8) r.drum808.track.patterns[1].set(tr808::Voice::BD, s, true);   // A2: two
     const int recordedLevel = r.paramIndex(Rack::M808, "mixLevel");
     const auto recordedParam = r.paramId(Rack::M808, recordedLevel);
-    r.mz808.track.patterns[0].automation = {
+    r.drum808.track.patterns[0].automation = {
         { recordedParam, { { 0, 0.25f } }, AutoLane::Interpolation::Step, false, 5 },
         { "dlyBD", {{0, .7f}}, AutoLane::Interpolation::Step, false, 7 }
     };
-    r.mz808.track.patterns[1].automation = {
+    r.drum808.track.patterns[1].automation = {
         { recordedParam, { { 0, 0.6f } }, AutoLane::Interpolation::Step }
     };
     r.publishPatternAutomation(Rack::M808, 0);
     r.publishPatternAutomation(Rack::M808, 1);
-    r.mz909.track.patterns[0].set(tr909::Voice::BD, 0, true);                                 // not armed
+    r.drum909.track.patterns[0].set(tr909::Voice::BD, 0, true);                                 // not armed
 
     // the song: a part on the 808 across the take's start, and one well after it
     Song s = defaultSong();
@@ -1305,7 +1305,7 @@ void recording()
         while (r.takePlayed(p)) take.add(r, p);
     };
     play(r, perBar + 100, n, drain);                // A1 for a bar and a half
-    r.mz808.track.selected = 1;                      // A2 from the third bar
+    r.drum808.track.selected = 1;                      // A2 from the third bar
     play(r, 2 * perBar - 100 + 60, n, drain);
     r.channel[Rack::M808].stopWanted = true;         // early in the fourth bar: stopped from the fifth
     play(r, 2 * perBar - 60 + 100, n, drain);        // and on into the sixth, stopped
@@ -1397,13 +1397,13 @@ void livePatterns()
     std::printf("\na pattern picked over the song\n");
 
     constexpr int n = 500, perBar = 192;   // 120 bpm at 48 kHz
-    auto hits = [] (Rack& r) { return r.mz808.view().hitCount(tr808::Voice::BD); };
+    auto hits = [] (Rack& r) { return r.drum808.view().hitCount(tr808::Voice::BD); };
 
     Rack r;
     r.prepare(48000, n);
     r.tempo = 120;
     r.mode = Mode::Song;
-    for (int s = 0; s < 16; s += 4) r.mz808.track.patterns[0].set(tr808::Voice::BD, s, true);   // four a bar
+    for (int s = 0; s < 16; s += 4) r.drum808.track.patterns[0].set(tr808::Voice::BD, s, true);   // four a bar
     Song s = defaultSong();
     std::vector<Note> ones;
     for (int b = 0; b < 4; ++b) ones.push_back(note(b * ticksPerBar, 24, bd808));               // the song: one a bar
@@ -1608,8 +1608,8 @@ void automation()
         }
         check(equal && peak > 0.0001f && different, "Drum automation preserves the sounding tail and updates the next hit", id);
     };
-    const auto tom909 = [] { return std::make_unique<Mz909>(controls909()); };
-    const auto tom808 = [] { return std::make_unique<Mz808>(controls808()); };
+    const auto tom909 = [] { return std::make_unique<Drum909>(controls909()); };
+    const auto tom808 = [] { return std::make_unique<Drum808>(controls808()); };
     checkDrumTail(tom909, tr909::Voice::HT, "htTune");
     checkDrumTail(tom909, tr909::Voice::HT, "htDecay");
     checkDrumTail(tom909, tr909::Voice::SD, "sdSnappy");
@@ -1655,7 +1655,7 @@ void automation()
         rack.tempo = 120;
         const int owner = Rack::M909, index = rack.paramIndex(owner, "sdSnappy");
         rack.paramSet(owner, index, 5.f);
-        auto& p = rack.mz909.track.patterns[0];
+        auto& p = rack.drum909.track.patterns[0];
         p.automation = {{"sdSnappy", {{0,9.f},{3*ticksPerStep,2.f}}, AutoLane::Interpolation::Step}};
         rack.publishPatternAutomation(owner, 0);
         rack.mode = songMode ? Mode::Song : Mode::Pattern;
@@ -1863,8 +1863,8 @@ void overdub()
     r.prepare(48000, n);
     r.tempo = 120;
     r.mode = Mode::Song;
-    for (int s = 0; s < 16; s += 4) r.mz808.track.patterns[2].set(tr808::Voice::BD, s, true);   // A3: four a bar
-    r.mz808.track.selected = 2;
+    for (int s = 0; s < 16; s += 4) r.drum808.track.patterns[2].set(tr808::Voice::BD, s, true);   // A3: four a bar
+    r.drum808.track.selected = 2;
     Song s = defaultSong();
     std::vector<Note> ones;
     for (int b = 0; b < 4; ++b) ones.push_back(note(b * ticksPerBar, 24, bd808));
@@ -2020,8 +2020,8 @@ void song()
         uint32_t before = 0, after = 0;
         play(r, 25, 480, [&] (int k, auto&, auto&)
         {
-            if (k == 23) before = r.mz808.view().hitCount(tr808::Voice::BD);
-            if (k == 24) after = r.mz808.view().hitCount(tr808::Voice::BD);
+            if (k == 23) before = r.drum808.view().hitCount(tr808::Voice::BD);
+            if (k == 24) after = r.drum808.view().hitCount(tr808::Voice::BD);
         });
         check(before == 0 && after == 1, "a song's note lands on its sample", fmt("before %u, after %u", before, after));
     }
@@ -2036,7 +2036,7 @@ void song()
         publish(r, s);
         r.playing = true;
         play(r, 1, 480, [] (int, auto&, auto&) {});
-        check(r.mz808.view().hitCount(tr808::Voice::CH) == 1 && r.mz808.view().hitCount(tr808::Voice::BD) == 0,
+        check(r.drum808.view().hitCount(tr808::Voice::CH) == 1 && r.drum808.view().hitCount(tr808::Voice::BD) == 0,
               "PLAY starts from the cursor", fmt("at tick %.0f", r.songPosition()));
     }
 
@@ -2089,7 +2089,7 @@ void song()
     }
 
     // and the 950's, its ties and chords and all, on the drum disk
-#ifdef MZ950_DISKS
+#ifdef SAMPLER950_DISKS
     {
         double worst = 0;
         bool loaded = true;
@@ -2101,11 +2101,11 @@ void song()
             for (Rack* r : { &a, &b })
             {
                 std::string error;
-                loaded &= r->mz950.loadDisk(std::string(MZ950_DISKS) + "/DRUMS.hfe", error);
+                loaded &= r->sampler950.loadDisk(std::string(SAMPLER950_DISKS) + "/DRUMS.hfe", error);
                 r->prepare(48000, 480);
                 writeGrooves(*r);
-                writeSamplerGrooves(r->mz950);
-                r->mz950.service();
+                writeSamplerGrooves(r->sampler950);
+                r->sampler950.service();
                 r->shuffle = 0.6f;
                 for (int m = 0; m < Rack::channels; ++m)
                 {
@@ -2156,11 +2156,11 @@ void song()
         const int bar = 16 * 12;   // blocks
         play(r, bar * 3 + bar / 2, 480, [&] (int k, auto&, auto&)
         {
-            if (k == bar + 1) gateAfterJump = r.mz303.view().gateIsOn();
-            if (k == bar + bar * 3 / 4) gateMidBar = r.mz303.view().gateIsOn();
+            if (k == bar + 1) gateAfterJump = r.synth303.view().gateIsOn();
+            if (k == bar + bar * 3 / 4) gateMidBar = r.synth303.view().gateIsOn();
         });
-        check(r.mz808.view().hitCount(tr808::Voice::BD) == 4, "the cycle goes round, three and a half times",
-              fmt("%u kicks", r.mz808.view().hitCount(tr808::Voice::BD)));
+        check(r.drum808.view().hitCount(tr808::Voice::BD) == 4, "the cycle goes round, three and a half times",
+              fmt("%u kicks", r.drum808.view().hitCount(tr808::Voice::BD)));
         check(! gateAfterJump && gateMidBar, "and lets go of a note held over its end");
         check(r.songPosition() >= 0 && r.songPosition() < ticksPerBar, "and stays inside the locators",
               fmt("at tick %.0f", r.songPosition()));
@@ -2186,11 +2186,11 @@ void song()
         {
             r.collect();
             if (k % 7 == 3) publish(r, k > 48 ? edited : s);
-            if (k == 100) heldOn = r.mz303.view().gateIsOn();
-            if (k == 16 * 12 + 2) letGo = ! r.mz303.view().gateIsOn();
+            if (k == 100) heldOn = r.synth303.view().gateIsOn();
+            if (k == 16 * 12 + 2) letGo = ! r.synth303.view().gateIsOn();
         });
-        check(r.mz808.view().hitCount(tr808::Voice::CH) == 32, "a song swapped in while playing drops and doubles nothing",
-              fmt("%u of 32 hats", r.mz808.view().hitCount(tr808::Voice::CH)));
+        check(r.drum808.view().hitCount(tr808::Voice::CH) == 32, "a song swapped in while playing drops and doubles nothing",
+              fmt("%u of 32 hats", r.drum808.view().hitCount(tr808::Voice::CH)));
         check(heldOn && letGo, "a note edited away while it sounds still ends");
 
         r.playing = false;
@@ -2201,10 +2201,10 @@ void song()
         publish(r, held);
         r.playing = true;
         play(r, 10, 480, [&] (int, auto&, auto&) { r.collect(); });
-        const bool sounding = r.mz303.view().gateIsOn();
+        const bool sounding = r.synth303.view().gateIsOn();
         r.playing = false;
         play(r, 1, 480, [] (int, auto&, auto&) {});
-        check(sounding && ! r.mz303.view().gateIsOn(), "STOP lets go of the song's notes");
+        check(sounding && ! r.synth303.view().gateIsOn(), "STOP lets go of the song's notes");
     }
 
     // a change of mode waits for the bar
@@ -2247,16 +2247,16 @@ void demo()
     std::printf("\nthe demo song\n");
 
     Rack r;
-#ifdef MZ950_DISKS
+#ifdef SAMPLER950_DISKS
     std::string error;
-    const bool kit = r.mz950.loadDisk(std::string(MZ950_DISKS) + "/DRUMS.hfe", error);
+    const bool kit = r.sampler950.loadDisk(std::string(SAMPLER950_DISKS) + "/DRUMS.hfe", error);
 #else
     const bool kit = false;
 #endif
     r.prepare(48000, 512);
     writeGrooves(r);
     voiceForAcid(r);
-    if (kit) { r.mz950.selectProgram(0); writeSamplerGrooves(r.mz950); r.mz950.service(); }
+    if (kit) { r.sampler950.selectProgram(0); writeSamplerGrooves(r.sampler950); r.sampler950.service(); }
     r.tempo = demoTempo;
     r.mode = Mode::Song;
 
@@ -2360,8 +2360,8 @@ void ambientDemo()
     Rack r;
     r.prepare(48000, 512);
     writeGrooves(r);
-#ifdef MZ950_DISKS
-    const bool whales = voiceForAmbient(r, std::string(MZ950_DISKS) + "/WHALES.hfe");
+#ifdef SAMPLER950_DISKS
+    const bool whales = voiceForAmbient(r, std::string(SAMPLER950_DISKS) + "/WHALES.hfe");
 #else
     const bool whales = voiceForAmbient(r, {});
 #endif
@@ -2369,19 +2369,19 @@ void ambientDemo()
     // rendered, so the engine takes the patch before it, then service
     {
         std::vector<float> l(512), rr(512);
-        for (int i = 0; i < 2; ++i) { r.render(l.data(), rr.data(), 512); r.mz950.service(); }
+        for (int i = 0; i < 2; ++i) { r.render(l.data(), rr.data(), 512); r.sampler950.service(); }
     }
     dressForAmbient(r);
     r.tempo = ambientTempo;
     r.mode = Mode::Song;
 
-    const auto fm = r.mz7.programNames();
-    check(r.mz7.program() >= 0 && r.mz7.program() < (int) fm.size() && fm[(size_t) r.mz7.program()] == "WARM PAD",
-          "the Mz7 is on WARM PAD");
-    const auto junoNames = r.mz106.programNames();
-    check(r.mz106.program() >= 0 && junoNames[(size_t) r.mz106.program()].find("SEQ PLUCK") != std::string::npos,
-          "the Mz106 is on SEQ PLUCK", junoNames[(size_t) std::max(0, r.mz106.program())]);
-#ifdef MZ950_DISKS
+    const auto fm = r.synthDX7.programNames();
+    check(r.synthDX7.program() >= 0 && r.synthDX7.program() < (int) fm.size() && fm[(size_t) r.synthDX7.program()] == "WARM PAD",
+          "the dx7 is on WARM PAD");
+    const auto junoNames = r.synth106.programNames();
+    check(r.synth106.program() >= 0 && junoNames[(size_t) r.synth106.program()].find("SEQ PLUCK") != std::string::npos,
+          "the 106 is on SEQ PLUCK", junoNames[(size_t) std::max(0, r.synth106.program())]);
+#ifdef SAMPLER950_DISKS
     check(whales, "the 950 has the WHALES disk in, on WHALE SEA");
 #endif
 
@@ -2489,16 +2489,16 @@ void leftOut()
 //
 // A part's patch: the machine changes to it on the part's first tick, so the part sounds
 // exactly as it would with the panel on that patch all along - and a part on the panel's own
-// goes back to it. Rendered for the Mz7, the Mz106 and, with its disks, the Mz950.
+// goes back to it. Rendered for the dx7, the 106 and, with its disks, the 950.
 //
 void songPatches()
 {
     std::printf("\nparts on patches of their own\n");
 
     struct Case { int machine; int panel, other; const char* name; };
-    std::vector<Case> cases = { { Rack::M7, 0, 4, "Mz7" }, { Rack::M106, 0, 40, "Mz106" } };   // the Mz7's ORGAN 1: no tail into the next bar
-#ifdef MZ950_DISKS
-    cases.push_back({ Rack::M950, 0, 1, "Mz950" });
+    std::vector<Case> cases = { { Rack::M7, 0, 4, "dx7" }, { Rack::M106, 0, 40, "106" } };   // the dx7's ORGAN 1: no tail into the next bar
+#ifdef SAMPLER950_DISKS
+    cases.push_back({ Rack::M950, 0, 1, "950" });
 #endif
 
     for (const auto& c : cases)
@@ -2507,16 +2507,16 @@ void songPatches()
         auto render = [&] (int panel, int programA, bool withB, bool noteInA = true)
         {
             Rack r;
-#ifdef MZ950_DISKS
+#ifdef SAMPLER950_DISKS
             std::string error;
-            if (c.machine == Rack::M950) r.mz950.loadDisk(std::string(MZ950_DISKS) + "/WHALES.hfe", error);   // WHALES, and SLOW WHALE: the same calls, slow in
+            if (c.machine == Rack::M950) r.sampler950.loadDisk(std::string(SAMPLER950_DISKS) + "/WHALES.hfe", error);   // WHALES, and SLOW WHALE: the same calls, slow in
 #endif
             r.prepare(48000, 512);
-            if (c.machine == Rack::M7)   r.mz7.selectProgram(panel);
-            if (c.machine == Rack::M106) r.mz106.selectProgram(panel);
-            if (c.machine == Rack::M950) { r.mz950.selectProgram(panel); r.mz950.prepareProgram(c.other); }
+            if (c.machine == Rack::M7)   r.synthDX7.selectProgram(panel);
+            if (c.machine == Rack::M106) r.synth106.selectProgram(panel);
+            if (c.machine == Rack::M950) { r.sampler950.selectProgram(panel); r.sampler950.prepareProgram(c.other); }
             std::vector<float> l(512), rr(512);
-            for (int i = 0; i < 2; ++i) { r.render(l.data(), rr.data(), 512); r.mz950.service(); }
+            for (int i = 0; i < 2; ++i) { r.render(l.data(), rr.data(), 512); r.sampler950.service(); }
             r.tempo = 120;
             r.mode = Mode::Song;
             for (int m = 0; m < Rack::channels; ++m) r.channel[m].mute = m != c.machine;
@@ -2554,7 +2554,7 @@ void songPatches()
 
         // How far apart two renders are over a stretch: their loudness, 10 ms at a time, compared.
         // Not the samples: a DX7's oscillators run free, so a voice that last played another
-        // patch starts this one at another phase; LFOs - the Mz7's vibrato, the 106's chorus -
+        // patch starts this one at another phase; LFOs - the dx7's vibrato, the 106's chorus -
         // run free too; and a 106 smooths a change of slider over a few milliseconds through
         // the sample-and-holds, as the machine does. The shape of the note is the patch.
         auto apartBy = [] (const std::vector<float>& a, const std::vector<float>& b, size_t from, size_t to)
@@ -2591,25 +2591,25 @@ void songPatches()
 }
 
 //
-// The Mz106's MORPH: at 0 the patch, at 1 the MORPH TO patch, exactly - sliders and switches
+// The 106's MORPH: at 0 the patch, at 1 the MORPH TO patch, exactly - sliders and switches
 // - and half way neither.
 //
 void morph()
 {
-    std::printf("\nthe Mz106's MORPH\n");
+    std::printf("\nthe 106's MORPH\n");
 
     // a chord held a second, on patch `a`, morphed `amount` of the way to `b`
     auto render = [] (int a, int b, float amount)
     {
         Rack r;
         r.prepare(48000, 512);
-        r.mz106.selectProgram(a);
-        r.mz106.setMorphTarget(b);
-        r.mz106.knobs.set(r.mz106.knobs.indexOf("morph"), amount);
+        r.synth106.selectProgram(a);
+        r.synth106.setMorphTarget(b);
+        r.synth106.knobs.set(r.synth106.knobs.indexOf("morph"), amount);
         for (int m = 0; m < Rack::channels; ++m) r.channel[m].mute = m != Rack::M106;
         std::vector<float> l(512), rr(512), out;
         r.render(l.data(), rr.data(), 512);   // the patch and the morph in
-        for (int k : { 60, 64, 67 }) r.mz106.songNoteOn(k, 100);
+        for (int k : { 60, 64, 67 }) r.synth106.songNoteOn(k, 100);
         for (int i = 0; i < 94; ++i)
         {
             r.render(l.data(), rr.data(), 512);
@@ -2656,7 +2656,7 @@ void seconds()
         Song s = defaultSong();
         const int first = Rack::typeOf(slot);
         Part p = partFromPattern(r, first, 0, 4);   // the first's pattern, played on this slot
-        if (p.notes.empty())                         // the Mz7 and Mz106 have none in the factory banks
+        if (p.notes.empty())                         // the dx7 and 106 have none in the factory banks
         {
             for (int b = 0; b < 4; ++b)
                 for (int k : { 60, 64, 67 })
@@ -2682,7 +2682,7 @@ void seconds()
                     for (int i = 0; i < x.knobs.size(); ++i) x.knobs.set(i, y.knobs.get(i));
             });
         });
-        if (slot == Rack::M106 + Rack::types) r.mz106b.selectProgram(r.mz106.program());   // and the patch
+        if (slot == Rack::M106 + Rack::types) r.synth106b.selectProgram(r.synth106.program());   // and the patch
         r.channel[slot].level = r.channel[first].level.load();
         r.channel[slot].pan = r.channel[first].pan.load();
         r.channel[slot].dist = r.channel[first].dist.load();
@@ -2727,7 +2727,7 @@ void midiIn()
 {
     std::printf("\nMIDI in\n");
 
-    // a note on the Mz7, its note-on `at` samples into the first block; the output from there
+    // a note on the dx7, its note-on `at` samples into the first block; the output from there
     auto render = [] (int machine, int at, uint8_t key, bool inRack = true)
     {
         Rack r;
@@ -2777,7 +2777,7 @@ void midiIn()
     for (float v : render(Rack::M808, 0, (uint8_t) tr808::voiceInfo(tr808::Voice::BD).note)) kick = std::max(kick, (double) std::fabs(v));
     check(kick > 0.1, "a drum machine's keys strike its instruments", fmt("the kick peaks at %.2f", kick));
 
-    // and the Mz7 out of the rack hears nothing
+    // and the dx7 out of the rack hears nothing
     double out = 0;
     for (float v : render(Rack::M7, 0, 60, false)) out = std::max(out, (double) std::fabs(v));
     check(out == 0.0, "a machine out of the rack hears nothing", fmt("%.6f", out));
@@ -2837,8 +2837,8 @@ void limit()
     Rack r;
     r.prepare(48000, 512);
     r.tempo = 120;
-    for (int s = 0; s < 16; s += 2) r.mz808.track.patterns[0].set(tr808::Voice::BD, s, true);
-    for (int s = 0; s < 16; ++s) r.mz909.track.patterns[0].set(tr909::Voice::BD, s, true);
+    for (int s = 0; s < 16; s += 2) r.drum808.track.patterns[0].set(tr808::Voice::BD, s, true);
+    for (int s = 0; s < 16; ++s) r.drum909.track.patterns[0].set(tr909::Voice::BD, s, true);
     for (auto& ch : r.channel) ch.level = 1.0f;
     r.master = 1.0f;
     r.playing = true;

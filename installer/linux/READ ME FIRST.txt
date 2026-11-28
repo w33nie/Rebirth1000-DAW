@@ -1,9 +1,9 @@
 Rebirth1000 for Linux - BETA
 ==========================
 
-A rack of the Mz synths - Mz303, Mz101, Mz808, Mz909 and Mz950 - played from a
+A rack of seven instruments - 303, 101, 808, 909, 950, dx7 and 106 - played from a
 step sequencer, with an Arrange window for whole songs, in the spirit of the
-old ReBirth RB-338. A standalone app, with the Mz950's sample disks.
+old ReBirth RB-338. A standalone app, with the 950's sample disks.
 Free and open source (AGPLv3). Created by Simon Moscrop. Independent - not
 affiliated with Reason Studios (Propellerhead), Steinberg or Roland.
 
@@ -28,7 +28,7 @@ it, from a file manager or a terminal:
   ./Rebirth1000
 
 Nothing is installed and no password is needed. Keep the disks folder beside
-Rebirth1000: the Mz950 opens on disks/DRUMS.hfe. If it isn't there, the Mz950
+Rebirth1000: the 950 opens on disks/DRUMS.hfe. If it isn't there, the 950
 starts with no disk - use LOAD DISK on it to open one.
 
 For compatibility with existing installations, the rack retains settings in

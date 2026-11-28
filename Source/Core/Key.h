@@ -6,7 +6,7 @@
 #include <string>
 #include <vector>
 
-namespace debirth
+namespace rebirth1000
 {
 
 //
@@ -48,4 +48,4 @@ struct Key
 //
 Key likeliestKey(const double* weights);
 
-} // namespace debirth
+} // namespace rebirth1000

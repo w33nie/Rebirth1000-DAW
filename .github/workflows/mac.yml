@@ -1,6 +1,6 @@
 #
 # Rebirth1000 for macOS: a universal (Apple Silicon and Intel) app, ad-hoc signed and zipped
-# with the Mz950's disks and an install script, as a beta.
+# with the 950's disks and an install script, as a beta.
 #
 # Nothing here goes through Apple. The app carries only the free ad-hoc signature Apple
 # Silicon needs before it will run code at all - no Developer ID, no notarization - so a
@@ -12,7 +12,7 @@
 # made the release, and it attaches the zip there.
 #
 # The rack plays the synths' own engines, compiled from their repositories, so those are
-# checked out beside this one, as on Windows. The Mz950's disks are made here too, by its
+# checked out beside this one, as on Windows. The 950's disks are made here too, by its
 # generator built with the .NET SDK (installer/mac/MakeDisks.csproj).
 #
 # Nobody working on this has a Mac, so a compile error is read back through the API rather
@@ -58,7 +58,7 @@ jobs:
         with:
           dotnet-version: "8.0.x"
 
-      - name: Mz950's disks
+      - name: 950's disks
         run: |
           mkdir -p ../Mz950/disks
           dotnet run --project installer/mac/MakeDisks.csproj -c Release --property:SynthRoot="$PWD/../Mz950" -- "$PWD/../Mz950/disks"

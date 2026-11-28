@@ -9,7 +9,7 @@
 #include <random>
 #include <sstream>
 
-namespace debirth
+namespace rebirth1000
 {
 
 namespace
@@ -40,11 +40,11 @@ namespace
 
 struct Bank
 {
-    const char* mz303[patternsPerBank];
-    const char* mz101[patternsPerBank];
-    const char* mz808[patternsPerBank];
-    const char* mz909[patternsPerBank];
-    const char* mz950[patternsPerBank];
+    const char* synth303[patternsPerBank];
+    const char* synth101[patternsPerBank];
+    const char* drum808[patternsPerBank];
+    const char* drum909[patternsPerBank];
+    const char* sampler950[patternsPerBank];
 };
 
 const Bank banksOfGrooves[banks] = {
@@ -387,30 +387,30 @@ std::vector<std::string> writeGrooves(Rack& rack)
         {
             const int index = b * patternsPerBank + n;
             const Bank& bank = banksOfGrooves[b];
-            mono(rack.mz303.track, index, bank.mz303[n], where(letter, index, "Mz303"), problems);
-            mono(rack.mz101.track, index, bank.mz101[n], where(letter, index, "Mz101"), problems);
-            drums(rack.mz808.track, index, tr808::Voice::count, tr808::voiceInfo, bank.mz808[n],
-                  where(letter, index, "Mz808"), problems);
-            drums(rack.mz909.track, index, tr909::Voice::count, tr909::voiceInfo, bank.mz909[n],
-                  where(letter, index, "Mz909"), problems);
+            mono(rack.synth303.track, index, bank.synth303[n], where(letter, index, "303"), problems);
+            mono(rack.synth101.track, index, bank.synth101[n], where(letter, index, "101"), problems);
+            drums(rack.drum808.track, index, tr808::Voice::count, tr808::voiceInfo, bank.drum808[n],
+                  where(letter, index, "808"), problems);
+            drums(rack.drum909.track, index, tr909::Voice::count, tr909::voiceInfo, bank.drum909[n],
+                  where(letter, index, "909"), problems);
         }
     }
 
     // the knobs the grooves were written against
     auto knob = [] (auto& knobs, const char* id, float v) { knobs.set(knobs.indexOf(id), v); };
 
-    knob(rack.mz303.knobs, "cutoff", 3.0f);
-    knob(rack.mz303.knobs, "res", 7.5f);
-    knob(rack.mz303.knobs, "envMod", 6.5f);
-    knob(rack.mz303.knobs, "decay", 4.0f);
+    knob(rack.synth303.knobs, "cutoff", 3.0f);
+    knob(rack.synth303.knobs, "res", 7.5f);
+    knob(rack.synth303.knobs, "envMod", 6.5f);
+    knob(rack.synth303.knobs, "decay", 4.0f);
 
-    knob(rack.mz101.knobs, "saw", 6.0f);
-    knob(rack.mz101.knobs, "pulse", 5.0f);
-    knob(rack.mz101.knobs, "cutoff", 5.5f);
-    knob(rack.mz101.knobs, "res", 4.0f);
-    knob(rack.mz101.knobs, "portaMode", 1.0f);   // AUTO: the slides glide
-    knob(rack.mz101.knobs, "portaTime", 2.5f);
-    knob(rack.mz101.knobs, "release", 3.5f);
+    knob(rack.synth101.knobs, "saw", 6.0f);
+    knob(rack.synth101.knobs, "pulse", 5.0f);
+    knob(rack.synth101.knobs, "cutoff", 5.5f);
+    knob(rack.synth101.knobs, "res", 4.0f);
+    knob(rack.synth101.knobs, "portaMode", 1.0f);   // AUTO: the slides glide
+    knob(rack.synth101.knobs, "portaTime", 2.5f);
+    knob(rack.synth101.knobs, "release", 3.5f);
 
     //
     // The mix, set to be heard at the level a record is. An 808 kick starts with one big
@@ -455,7 +455,7 @@ namespace
 {
 
 // A sampler pattern, written from its text, the kit's keys found by their sample names.
-void sampler(const std::vector<Mz950::Span>& spans, NotePattern& p, const char* text,
+void sampler(const std::vector<Sampler950::Span>& spans, NotePattern& p, const char* text,
              const std::string& at, std::vector<std::string>& problems)
 {
     auto keyOf = [&spans] (const std::string& name)
@@ -482,7 +482,7 @@ void sampler(const std::vector<Mz950::Span>& spans, NotePattern& p, const char* 
 
 } // namespace
 
-std::vector<std::string> writeSamplerGrooves(Mz950& s)
+std::vector<std::string> writeSamplerGrooves(Sampler950& s)
 {
     std::vector<std::string> problems;
     const auto spans = s.keySpans();
@@ -491,11 +491,11 @@ std::vector<std::string> writeSamplerGrooves(Mz950& s)
         for (int n = 0; n < patternsPerBank; ++n)
         {
             const int index = b * patternsPerBank + n;
-            sampler(spans, s.track.patterns[index], banksOfGrooves[b].mz950[n],
-                    where((char) ('A' + b), index, "Mz950"), problems);
+            sampler(spans, s.track.patterns[index], banksOfGrooves[b].sampler950[n],
+                    where((char) ('A' + b), index, "950"), problems);
         }
 
     return problems;
 }
 
-} // namespace debirth
+} // namespace rebirth1000

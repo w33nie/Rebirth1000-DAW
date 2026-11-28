@@ -3,7 +3,7 @@
 
 #include "DrumRack.h"
 
-using namespace debirth;
+using namespace rebirth1000;
 
 int paintDrumStepRange(DrumPattern& pattern, int row, int firstStep, int lastStep, bool on)
 {
@@ -25,7 +25,7 @@ int paintDrumStepRange(DrumPattern& pattern, int row, int firstStep, int lastSte
 DrumRack::DrumRack(Track<DrumPattern>& t, DrumEffects& effects, Channel& c, std::function<bool()> p,
                    const Theme& th, std::vector<VoiceSpec> list, Palette pal, Rack& rack, int owner)
     : track(t), rack(rack), owner(owner), drumEffects(effects), playing(p), theme(th), palette(std::move(pal)),
-      patterns(t, c, p), voiceList(std::move(list)), automation(rack, t, owner, true), strip(c, th.name.toUpperCase())
+      patterns(t, c, p), voiceList(std::move(list)), automation(rack, t, owner, true), strip(c, th.name)
 {
     patterns.setTrackName(th.name);
     patterns.onChange = [this] { this->rack.publishPatternAutomation(this->owner, patterns.patternIndex()); automation.refresh(); repaint(); };
@@ -158,7 +158,7 @@ void DrumRack::selectMaster()
 void DrumRack::selectAutomationParameter(const std::string& id, bool clear)
 {
     int context = -1;
-    if (rack.typeOf(owner) == debirth::Rack::M909)
+    if (rack.typeOf(owner) == rebirth1000::Rack::M909)
     {
         const unsigned mask = rack.automationVoices909(id);
         if (id == "accent") context = -2;
@@ -230,7 +230,7 @@ void DrumRack::updateAutomationContext(int voice)
             include = id == "volume" || id == "mixLevel" || id == "mixPan" || id == "mixDelay"
                    || id == "mixReverb" || id == "mixMute" || id == "mixDist" || id == "mixPcf"
                    || id == "mixComp" || id == "flDepth" || id == "flSpeed";
-        else if (rack.typeOf(owner) == debirth::Rack::M909)
+        else if (rack.typeOf(owner) == rebirth1000::Rack::M909)
             include = (rack.automationVoices909(id) & (1u << voice)) != 0;
         else
         {

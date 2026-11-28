@@ -10,7 +10,7 @@
 #include <algorithm>
 #include <cmath>
 
-namespace debirth
+namespace rebirth1000
 {
 
 namespace
@@ -636,4 +636,4 @@ void SpringReverb::process(const float* input, float* left, float* right, int n,
     }
 }
 
-} // namespace debirth
+} // namespace rebirth1000

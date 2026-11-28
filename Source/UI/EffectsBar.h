@@ -12,13 +12,13 @@
 class PcfDisplay final : public juce::Component, public juce::SettableTooltipClient
 {
 public:
-    explicit PcfDisplay(debirth::Rack&);
+    explicit PcfDisplay(rebirth1000::Rack&);
 
     void tick();
     void paint(juce::Graphics&) override;
 
 private:
-    debirth::Rack& rack;
+    rebirth1000::Rack& rack;
     int shownPattern = -1, shownStep = -2;
 };
 
@@ -30,7 +30,7 @@ private:
 class EffectsBar final : public juce::Component
 {
 public:
-    explicit EffectsBar(debirth::Rack&);
+    explicit EffectsBar(rebirth1000::Rack&);
 
     void tick();
     void refresh();
@@ -38,6 +38,8 @@ public:
 
     void paint(juce::Graphics&) override;
     void resized() override;
+    enum class Group { masterLeft, send, masterRight };
+    juce::Rectangle<int> panelBounds(Group) const;
     bool layoutIsContained() const;
     bool headerControlsAligned() const;
 
@@ -52,19 +54,19 @@ private:
 
     juce::Component* control(const char* id);
     Pad* toggle(const char* id, const char* text, const char* tip);
-    debirth::DrumEffects* selectedDrumEffects();
+    rebirth1000::DrumEffects* selectedDrumEffects();
     void chooseFlangerTarget();
     void chooseReverbType();
     void refreshDynamicControls();
 
-    debirth::Rack& rack;
+    rebirth1000::Rack& rack;
     Theme theme;
 
     std::vector<std::unique_ptr<juce::Component>> owned;
     std::unique_ptr<LedNumber> pcfPattern, delaySteps, sendSteps;
     Knob *flDepth = nullptr, *flSpeed = nullptr, *reverbDecay = nullptr, *reverbMiddle = nullptr, *reverbPre = nullptr;
     Pad *flTarget = nullptr, *reverbHeader = nullptr, *compMaster = nullptr;
-    int flangerMachine = debirth::Rack::M808;
+    int flangerMachine = rebirth1000::Rack::M808;
     PcfDisplay pcfDisplay;
     std::vector<Unit> units;
     std::vector<std::pair<Pad*, int>> toggles;   // a pad, and the control it switches

@@ -8,7 +8,7 @@
 
 #include <vector>
 
-namespace debirth
+namespace rebirth1000
 {
 
 //
@@ -70,4 +70,4 @@ private:
     int64_t lastStep = -1;
 };
 
-} // namespace debirth
+} // namespace rebirth1000

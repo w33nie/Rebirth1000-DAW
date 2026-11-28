@@ -7,14 +7,14 @@
 #include "Widgets.h"
 
 //
-// The Mz106: a bank and a patch from it on an LCD, its performance sliders, and the same note
+// The 106: a bank and a patch from it on an LCD, its performance sliders, and the same note
 // roll as the sampler's - chords, any number of notes on a step, accents and ties.
 //
 class JunoRack final : public juce::Component
 {
 public:
-    JunoRack(debirth::Mz106&, debirth::Channel&, std::function<bool()> playing, const Theme&, ScaleBinding,
-             debirth::Rack&, int owner);
+    JunoRack(rebirth1000::Synth106&, rebirth1000::Channel&, std::function<bool()> playing, const Theme&, ScaleBinding,
+             rebirth1000::Rack&, int owner);
     PatternPanel& patternPanel() { return patterns; }
     void selectAutomationParameter(const std::string& id, bool clear) { automation.selectParameter(id); if (clear) automation.clearSelectedParameter(); }
     bool hasAutomation(const std::string& id) const { return automation.parameterAutomated(id); }
@@ -41,7 +41,7 @@ private:
     void chooseSyx();
     void showBank();
 
-    debirth::Mz106& juno;
+    rebirth1000::Synth106& juno;
     std::function<bool()> playing;
     Theme theme;
 

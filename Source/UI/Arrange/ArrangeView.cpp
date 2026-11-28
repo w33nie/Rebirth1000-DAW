@@ -6,7 +6,7 @@
 #include <algorithm>
 #include <cmath>
 
-using namespace debirth;
+using namespace rebirth1000;
 
 namespace arrange
 {
@@ -31,7 +31,7 @@ namespace
     };
 }
 
-ArrangeView::ArrangeView(DebirthProcessor& p)
+ArrangeView::ArrangeView(RebirthProcessor& p)
     : state(p), tracks(state), ruler(state), lane(state), transport(state)
 {
     state.changed = [this] { update(); };

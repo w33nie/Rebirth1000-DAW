@@ -112,7 +112,7 @@ set(CORE_INCLUDES
     "${MZPCD_PATH}/Source")   # PCD/RebirthDist.h: the DIST, ReBirth's own, shared with MzPCD
 
 # The sample disks that come with Mz950, for the rack to open with and the check to play.
-set(CORE_DEFINITIONS "MZ950_DISKS=\"${MZ950_PATH}/disks\"")
+set(CORE_DEFINITIONS "SAMPLER950_DISKS=\"${MZ950_PATH}/disks\"")
 
 #
 # A standalone app for now. It is built as a plugin with only the Standalone format, which
@@ -201,7 +201,7 @@ target_include_directories(KickProbe PRIVATE ${CORE_INCLUDES})
 target_compile_definitions(KickProbe PRIVATE ${CORE_DEFINITIONS})
 target_link_libraries(KickProbe PRIVATE Rebirth1000Assets juce::juce_dsp juce::juce_audio_formats)
 
-# Both make whole racks as locals, and a rack - six machines' patterns, the Mz7's sixteen
+# Both make whole racks as locals, and a rack - six machines' patterns, the dx7's sixteen
 # voices, the recording ring - is a good fraction of Windows' 1 MB default stack. Linux and
 # macOS give a program 8 MB; this gives it 16 on Windows too. The app keeps its rack on the heap.
 if(MSVC)

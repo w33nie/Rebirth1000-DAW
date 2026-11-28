@@ -5,7 +5,7 @@
 
 #include <algorithm>
 
-namespace debirth
+namespace rebirth1000
 {
 
 const std::vector<Control<SamplerSettings>>& controls950()
@@ -28,7 +28,7 @@ const std::vector<Control<SamplerSettings>>& controls950()
 
 //============================================================================== the disk
 
-bool Mz950::loadDisk(const std::string& p, std::string& error)
+bool Sampler950::loadDisk(const std::string& p, std::string& error)
 {
     auto d = std::make_unique<s950::Disk>();
     if (! d->loadFile(p, error)) return false;
@@ -55,19 +55,19 @@ bool Mz950::loadDisk(const std::string& p, std::string& error)
     return true;   // loaded, but silent
 }
 
-void Mz950::resetPerformance()
+void Sampler950::resetPerformance()
 {
     const int gain = knobs.indexOf("gain");
     for (int i = 0; i < knobs.size(); ++i)
         if (i != gain) knobs.set(i, knobs.defaultOf(i));
 }
 
-std::string Mz950::diskName() const
+std::string Sampler950::diskName() const
 {
     return disk != nullptr ? disk->getName() : std::string();
 }
 
-const s950::Disk::Entry* Mz950::entry(int index) const
+const s950::Disk::Entry* Sampler950::entry(int index) const
 {
     if (disk == nullptr || index < 0) return nullptr;
 
@@ -80,7 +80,7 @@ const s950::Disk::Entry* Mz950::entry(int index) const
     return nullptr;
 }
 
-std::vector<std::string> Mz950::programNames() const
+std::vector<std::string> Sampler950::programNames() const
 {
     std::vector<std::string> names;
     if (disk != nullptr)
@@ -89,7 +89,7 @@ std::vector<std::string> Mz950::programNames() const
     return names;
 }
 
-s950::PatchPtr Mz950::build(int index)
+s950::PatchPtr Sampler950::build(int index)
 {
     if (index >= 0 && index < (int) built.size() && built[(size_t) index] != nullptr) return built[(size_t) index];
 
@@ -107,7 +107,7 @@ s950::PatchPtr Mz950::build(int index)
     return p;
 }
 
-bool Mz950::selectProgram(int index)
+bool Sampler950::selectProgram(int index)
 {
     auto p = build(index);
     if (p == nullptr) return false;
@@ -119,7 +119,7 @@ bool Mz950::selectProgram(int index)
     return true;
 }
 
-void Mz950::prepareProgram(int index)
+void Sampler950::prepareProgram(int index)
 {
     build(index);
 }
@@ -129,13 +129,13 @@ void Mz950::prepareProgram(int index)
 // handed to the engine if the lock and the engine's exchange are free - otherwise wanted
 // still, and tried again at the top of the next block.
 //
-void Mz950::songProgram(int index)
+void Sampler950::songProgram(int index)
 {
     wantProgram = index;
     trySongProgram();
 }
 
-void Mz950::trySongProgram()
+void Sampler950::trySongProgram()
 {
     if (wantProgram < -1 || engine == nullptr) return;
 
@@ -147,7 +147,7 @@ void Mz950::trySongProgram()
     if (p == nullptr || engine->trySetPatch(p)) wantProgram = -2;
 }
 
-std::vector<Mz950::Span> Mz950::keySpans() const
+std::vector<Sampler950::Span> Sampler950::keySpans() const
 {
     std::vector<Span> spans;
     if (const auto* e = entry(programIndex))
@@ -158,7 +158,7 @@ std::vector<Mz950::Span> Mz950::keySpans() const
     return spans;
 }
 
-void Mz950::service()
+void Sampler950::service()
 {
     std::lock_guard<std::mutex> g(lock);
 
@@ -174,7 +174,7 @@ void Mz950::service()
 
 //============================================================================== playing
 
-void Mz950::prepare(double sampleRate)
+void Sampler950::prepare(double sampleRate)
 {
     std::lock_guard<std::mutex> g(lock);
     engine = std::make_unique<s950::Engine>(sampleRate);
@@ -183,7 +183,7 @@ void Mz950::prepare(double sampleRate)
     std::fill(std::begin(held), std::end(held), false);
 }
 
-void Mz950::update(bool running, double quarters, double bpm)
+void Sampler950::update(bool running, double quarters, double bpm)
 {
     if (engine == nullptr) return;
 
@@ -205,7 +205,7 @@ void Mz950::update(bool running, double quarters, double bpm)
     engine->setTransport(bpm, quarters, running, 4.0);
 }
 
-void Mz950::render(float* left, float* right, int n)
+void Sampler950::render(float* left, float* right, int n)
 {
     if (engine == nullptr)
     {
@@ -216,7 +216,7 @@ void Mz950::render(float* left, float* right, int n)
     engine->render(left, right, n);
 }
 
-void Mz950::releaseAll()
+void Sampler950::releaseAll()
 {
     if (engine != nullptr)
         for (int k = 0; k < NotePattern::notes; ++k)
@@ -225,34 +225,34 @@ void Mz950::releaseAll()
     std::fill(std::begin(songHeld), std::end(songHeld), (uint8_t) 0);
 }
 
-void Mz950::songNoteOn(int key, int vel)
+void Sampler950::songNoteOn(int key, int vel)
 {
     if (engine == nullptr || key < 0 || key >= NotePattern::notes) return;
     engine->noteOn(key, vel);
     if (songHeld[key] < 255) ++songHeld[key];
 }
 
-void Mz950::songNoteOff(int key)
+void Sampler950::songNoteOff(int key)
 {
     if (engine == nullptr || key < 0 || key >= NotePattern::notes || songHeld[key] == 0) return;
     if (--songHeld[key] == 0) engine->noteOff(key);
 }
 
-void Mz950::start()
+void Sampler950::start()
 {
     track.rewind();
     releaseAll();
     playing = nullptr;
 }
 
-void Mz950::stop()
+void Sampler950::stop()
 {
     releaseAll();
     track.position = -1;
     playing = nullptr;
 }
 
-void Mz950::step()
+void Sampler950::step()
 {
     int i = 0;
     const NotePattern& p = track.advance(i);
@@ -281,7 +281,7 @@ void Mz950::step()
     }
 }
 
-void Mz950::gateOff()
+void Sampler950::gateOff()
 {
     if (engine == nullptr || playing == nullptr) return;
 
@@ -298,4 +298,4 @@ void Mz950::gateOff()
     }
 }
 
-} // namespace debirth
+} // namespace rebirth1000

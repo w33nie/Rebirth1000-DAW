@@ -9,7 +9,7 @@
 #include <memory>
 #include <vector>
 
-namespace debirth
+namespace rebirth1000
 {
 
 //
@@ -95,4 +95,4 @@ private:
     std::unique_ptr<std::atomic<float>[]> values;
 };
 
-} // namespace debirth
+} // namespace rebirth1000

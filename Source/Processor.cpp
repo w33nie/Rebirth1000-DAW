@@ -9,21 +9,21 @@
 
 #include <type_traits>
 
-using namespace debirth;
+using namespace rebirth1000;
 
 //============================================================================== the first time
 
 namespace
 {
     //
-    // One of the disks that come with Mz950 - DRUMS.hfe, say: where the installer puts it, or
+    // One of the disks that come with 950 - DRUMS.hfe, say: where the installer puts it, or
     // failing that where the app was built from.
     //
     // On Windows that is the disks folder beside the app. A Mac app is a bundle, sealed by its
     // signature, so nothing can be put beside its executable; install.sh puts the disks in the
-    // user's Application Support instead, as Mz950's own Mac install does.
+    // user's Application Support instead, as 950's own Mac install does.
     //
-    juce::File mz950Disk(const juce::String& file)
+    juce::File sampler950Disk(const juce::String& file)
     {
        #if JUCE_MAC
         const auto support = juce::File::getSpecialLocation(juce::File::userApplicationDataDirectory)
@@ -40,18 +40,18 @@ namespace
         if (installed.existsAsFile()) return installed;
        #endif
 
-       #ifdef MZ950_DISKS
-        const auto built = juce::File(juce::String(MZ950_DISKS)).getChildFile(file);
+       #ifdef SAMPLER950_DISKS
+        const auto built = juce::File(juce::String(SAMPLER950_DISKS)).getChildFile(file);
         if (built.existsAsFile()) return built;
        #endif
 
         return {};
     }
 
-    juce::File defaultDisk() { return mz950Disk("DRUMS.hfe"); }
+    juce::File defaultDisk() { return sampler950Disk("DRUMS.hfe"); }
 }
 
-DebirthProcessor::DebirthProcessor()
+RebirthProcessor::RebirthProcessor()
     : AudioProcessor(BusesProperties().withOutput("Output", juce::AudioChannelSet::stereo(), true))
 {
     // Every change to the song is compiled and handed to the audio thread.
@@ -81,21 +81,21 @@ DebirthProcessor::DebirthProcessor()
     startTimerHz(20);
 }
 
-bool DebirthProcessor::trackMuted(int machine) const
+bool RebirthProcessor::trackMuted(int machine) const
 {
     for (const auto& track : song.song().tracks)
         if (track.machine == machine) return track.mute;
     return false;
 }
 
-bool DebirthProcessor::trackSoloed(int machine) const
+bool RebirthProcessor::trackSoloed(int machine) const
 {
     for (const auto& track : song.song().tracks)
         if (track.machine == machine) return track.solo;
     return false;
 }
 
-bool DebirthProcessor::recordEligible(int owner) const
+bool RebirthProcessor::recordEligible(int owner) const
 {
     if (owner == Rack::FX) return true;
     if (!rack.channel[owner].inRack || rack.channel[owner].mute) return false;
@@ -104,7 +104,7 @@ bool DebirthProcessor::recordEligible(int owner) const
     return true;
 }
 
-void DebirthProcessor::markRecordingEligibility(int tick)
+void RebirthProcessor::markRecordingEligibility(int tick)
 {
     for (int m = 0; m < Rack::channels; ++m)
         take.setEligible(m, tick, recordEligible(m));
@@ -112,7 +112,7 @@ void DebirthProcessor::markRecordingEligibility(int tick)
         if (tweak.open && !recordEligible(tweak.owner)) tweak.open = false;
 }
 
-void DebirthProcessor::editMixer(const std::function<void(Song&)>& change)
+void RebirthProcessor::editMixer(const std::function<void(Song&)>& change)
 {
     if (!taking()) { song.edit(change); return; }
     drainTake();
@@ -134,7 +134,7 @@ void DebirthProcessor::editMixer(const std::function<void(Song&)>& change)
     tweaksChanged = true;
 }
 
-void DebirthProcessor::setTrackMuted(int machine, bool muted)
+void RebirthProcessor::setTrackMuted(int machine, bool muted)
 {
     if (machine < 0 || machine >= Rack::channels || trackMuted(machine) == muted) return;
     editMixer([machine, muted] (Song& s)
@@ -143,7 +143,7 @@ void DebirthProcessor::setTrackMuted(int machine, bool muted)
     });
 }
 
-void DebirthProcessor::setTrackSoloed(int machine, bool soloed)
+void RebirthProcessor::setTrackSoloed(int machine, bool soloed)
 {
     if (machine < 0 || machine >= Rack::channels || trackSoloed(machine) == soloed) return;
     editMixer([machine, soloed] (Song& s)
@@ -152,7 +152,7 @@ void DebirthProcessor::setTrackSoloed(int machine, bool soloed)
     });
 }
 
-void DebirthProcessor::toggleTrackSolo(int machine, bool additive)
+void RebirthProcessor::toggleTrackSolo(int machine, bool additive)
 {
     if (machine < 0 || machine >= Rack::channels) return;
     const bool wasSolo = trackSoloed(machine);
@@ -167,26 +167,26 @@ void DebirthProcessor::toggleTrackSolo(int machine, bool additive)
     });
 }
 
-void DebirthProcessor::setMasterRoot(int root)
+void RebirthProcessor::setMasterRoot(int root)
 {
     root = ((root % 12) + 12) % 12;
     if (masterRootValue.exchange(root) != root) ++scaleRevision;
 }
 
-void DebirthProcessor::setMasterScale(ScaleType scale)
+void RebirthProcessor::setMasterScale(ScaleType scale)
 {
     const int value = juce::jlimit(0, scaleTypeCount - 1, (int) scale);
     if (masterScaleValue.exchange(value) != value) ++scaleRevision;
 }
 
-bool DebirthProcessor::trackScaleLocked(int machine) const
+bool RebirthProcessor::trackScaleLocked(int machine) const
 {
     for (const auto& track : song.song().tracks)
         if (track.machine == machine) return track.scaleLock;
     return false;
 }
 
-void DebirthProcessor::setTrackScaleLocked(int machine, bool locked)
+void RebirthProcessor::setTrackScaleLocked(int machine, bool locked)
 {
     if (machine < 0 || machine >= Rack::channels || machineKind(machine) == MachineKind::Drums
         || trackScaleLocked(machine) == locked) return;
@@ -197,7 +197,7 @@ void DebirthProcessor::setTrackScaleLocked(int machine, bool locked)
     ++scaleRevision;
 }
 
-void DebirthProcessor::syncTrackSwitches(const Song& s)
+void RebirthProcessor::syncTrackSwitches(const Song& s)
 {
     for (int machine = 0; machine < Rack::channels; ++machine)
     {
@@ -213,7 +213,7 @@ void DebirthProcessor::syncTrackSwitches(const Song& s)
 // The factory grooves, in every bank of every machine - the 950's on the drum disk that
 // comes with it, which is loaded for them if it is not in already.
 //
-void DebirthProcessor::writeFactoryGrooves()
+void RebirthProcessor::writeFactoryGrooves()
 {
     // SeqCheck reads every one of them, so a problem here is a groove typed wrongly since
     const auto problems = writeGrooves(rack);
@@ -223,29 +223,29 @@ void DebirthProcessor::writeFactoryGrooves()
     const auto disk = defaultDisk();
     std::string error;
     if (disk.existsAsFile()
-        && (rack.mz950.diskPath() == disk.getFullPathName().toStdString()
-            || rack.mz950.loadDisk(disk.getFullPathName().toStdString(), error)))
+        && (rack.sampler950.diskPath() == disk.getFullPathName().toStdString()
+            || rack.sampler950.loadDisk(disk.getFullPathName().toStdString(), error)))
     {
-        rack.mz950.selectProgram(0);
-        writeSamplerGrooves(rack.mz950);   // a kit without those sample names just goes without
+        rack.sampler950.selectProgram(0);
+        writeSamplerGrooves(rack.sampler950);   // a kit without those sample names just goes without
     }
 }
 
 //============================================================================== the KEY section
 
 // the 950s' programmes the song's parts change to, built ahead so each lands on its beat
-void DebirthProcessor::prepareSongPatches()
+void RebirthProcessor::prepareSongPatches()
 {
     for (const auto& t : song.song().tracks)
         if (Rack::typeOf(t.machine) == Rack::M950)
             for (const auto& p : t.parts)
-                if (p.program >= 0) (t.machine == Rack::M950 ? rack.mz950 : rack.mz950b).prepareProgram(p.program);
+                if (p.program >= 0) (t.machine == Rack::M950 ? rack.sampler950 : rack.sampler950b).prepareProgram(p.program);
 }
 
-void DebirthProcessor::timerCallback()
+void RebirthProcessor::timerCallback()
 {
-    rack.mz950.service();
-    rack.mz950b.service();
+    rack.sampler950.service();
+    rack.sampler950b.service();
 
     prepareSongPatches();
     rack.collect();   // the song the audio thread handed back
@@ -280,9 +280,9 @@ void DebirthProcessor::timerCallback()
 // rack goes back to the mode it was in once the take is over and the rack has stopped - from
 // SONG mode, PLAY then plays the song, take and all.
 //
-void DebirthProcessor::play()
+void RebirthProcessor::play()
 {
-    using namespace debirth;
+    using namespace rebirth1000;
     if (rack.playing.load()) return;
 
     if (recordReady)
@@ -312,10 +312,10 @@ void DebirthProcessor::play()
 // The first time it is an edit, to be undone; after that it is only adjusted. Should anything
 // else change the song meanwhile - a load, an edit - the take stops there, as it is.
 //
-void DebirthProcessor::drainTake()
+void RebirthProcessor::drainTake()
 {
     bool more = false;
-    debirth::Rack::Played p;
+    rebirth1000::Rack::Played p;
     while (rack.takePlayed(p))
     {
         take.add(rack, p);
@@ -331,7 +331,7 @@ void DebirthProcessor::drainTake()
         return;
     }
 
-    auto put = [this] (debirth::Song& s)
+    auto put = [this] (rebirth1000::Song& s)
     {
         s = beforeTake;
         take.apply(rack, s, [this] (int machine, int start, int end)
@@ -350,7 +350,7 @@ void DebirthProcessor::drainTake()
     takeVersion = song.version();
 }
 
-void DebirthProcessor::endTake()
+void RebirthProcessor::endTake()
 {
     if (! taking()) return;
 
@@ -370,7 +370,7 @@ void DebirthProcessor::endTake()
     overdubEnding = false;
 }
 
-bool DebirthProcessor::overdubbing() const
+bool RebirthProcessor::overdubbing() const
 {
     return taking() && take.overdubbing();
 }
@@ -378,9 +378,9 @@ bool DebirthProcessor::overdubbing() const
 //============================================================================== automation by hand
 
 // which control a panel's table and place are: a machine's knobs, the effects units', or a mixer channel's
-bool DebirthProcessor::controlOf(const void* table, int index, int& owner, int& param) const
+bool RebirthProcessor::controlOf(const void* table, int index, int& owner, int& param) const
 {
-    using debirth::Rack;
+    using rebirth1000::Rack;
     for (int o = 0; o < Rack::owners; ++o)
     {
         const void* knobs = o == Rack::FX ? static_cast<const void*>(&rack.fx)
@@ -396,7 +396,7 @@ bool DebirthProcessor::controlOf(const void* table, int index, int& owner, int& 
         {
             panel = machine.knobs.size();
             using T = std::decay_t<decltype(machine)>;
-            if constexpr (debirth::isDrums<T>) found = table == static_cast<const void*>(&machine.effects);
+            if constexpr (rebirth1000::isDrums<T>) found = table == static_cast<const void*>(&machine.effects);
         });
         if (found)
         {
@@ -416,7 +416,7 @@ bool DebirthProcessor::controlOf(const void* table, int index, int& owner, int& 
     return false;
 }
 
-double DebirthProcessor::takeTick() const
+double RebirthProcessor::takeTick() const
 {
     if (! taking() || ! rack.playing.load()) return -1.0;
     if (overdubbing()) return rack.songPosition();
@@ -424,7 +424,7 @@ double DebirthProcessor::takeTick() const
     return clock < 0.0 ? -1.0 : take.start() + clock;
 }
 
-void DebirthProcessor::controlMoved(const void* table, int index, float value)
+void RebirthProcessor::controlMoved(const void* table, int index, float value)
 {
     int owner = 0, param = 0;
     if (! controlOf(table, index, owner, param)) return;
@@ -448,7 +448,7 @@ void DebirthProcessor::controlMoved(const void* table, int index, float value)
     tweaksChanged = true;
 }
 
-void DebirthProcessor::controlHeld(const void* table, int index, bool held)
+void RebirthProcessor::controlHeld(const void* table, int index, bool held)
 {
     int owner = 0, param = 0;
     if (! controlOf(table, index, owner, param)) return;
@@ -488,13 +488,13 @@ void DebirthProcessor::controlHeld(const void* table, int index, bool held)
 }
 
 // the moves recorded so far, over the song's automation
-void DebirthProcessor::putTweaks(debirth::Song& s) const
+void RebirthProcessor::putTweaks(rebirth1000::Song& s) const
 {
     for (const auto& t : tweaks)
     {
         if (t.points.empty()) continue;
-        std::vector<debirth::AutoLane>* lanes = nullptr;
-        if (t.owner == debirth::Rack::FX) lanes = &s.fx;
+        std::vector<rebirth1000::AutoLane>* lanes = nullptr;
+        if (t.owner == rebirth1000::Rack::FX) lanes = &s.fx;
         else
             for (auto& track : s.tracks)
                 if (track.machine == t.owner)
@@ -502,19 +502,19 @@ void DebirthProcessor::putTweaks(debirth::Song& s) const
                     bool assigned = false;
                     for (auto& part : track.parts)
                     {
-                        std::vector<debirth::AutoPoint> local;
+                        std::vector<rebirth1000::AutoPoint> local;
                         for (const auto& p : t.points)
                             if (p.tick >= part.start && p.tick < part.end())
                                 local.push_back({ part.sourceOffset + p.tick - part.start, p.value });
                         if (! local.empty())
                         {
-                            debirth::writeAutomation(part.automation, rack.paramId(t.owner, t.param), local);
+                            rebirth1000::writeAutomation(part.automation, rack.paramId(t.owner, t.param), local);
                             assigned = true;
                         }
                     }
                     if (! assigned) lanes = &track.automation;
                 }
-        if (lanes != nullptr) debirth::writeAutomation(*lanes, rack.paramId(t.owner, t.param), t.points);
+        if (lanes != nullptr) rebirth1000::writeAutomation(*lanes, rack.paramId(t.owner, t.param), t.points);
     }
 }
 
@@ -523,9 +523,9 @@ void DebirthProcessor::putTweaks(debirth::Song& s) const
 // starts an OVERDUB at once. Pressed during a take, it ends it there; during an overdub, it
 // hands every machine back to the song at the next bar, where the overdub ends.
 //
-void DebirthProcessor::rec()
+void RebirthProcessor::rec()
 {
-    using namespace debirth;
+    using namespace rebirth1000;
 
     if (overdubbing())
     {
@@ -560,19 +560,19 @@ void DebirthProcessor::rec()
     rack.recording = true;
 }
 
-void DebirthProcessor::prepareToPlay(double sampleRate, int samplesPerBlock)
+void RebirthProcessor::prepareToPlay(double sampleRate, int samplesPerBlock)
 {
     rack.prepare(sampleRate, samplesPerBlock);
     spare.assign((size_t) juce::jmax(1, samplesPerBlock), 0.0f);
 }
 
-bool DebirthProcessor::isBusesLayoutSupported(const BusesLayout& layout) const
+bool RebirthProcessor::isBusesLayoutSupported(const BusesLayout& layout) const
 {
     const auto out = layout.getMainOutputChannelSet();
     return out == juce::AudioChannelSet::stereo() || out == juce::AudioChannelSet::mono();
 }
 
-void DebirthProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce::MidiBuffer& midi)
+void RebirthProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce::MidiBuffer& midi)
 {
     juce::ScopedNoDenormals noDenormals;
 
@@ -605,9 +605,9 @@ void DebirthProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce::Midi
     for (int i = 0; i < n; ++i) left[i] = 0.5f * (left[i] + spare[(size_t) i]);
 }
 
-juce::AudioProcessorEditor* DebirthProcessor::createEditor()
+juce::AudioProcessorEditor* RebirthProcessor::createEditor()
 {
-    return new DebirthEditor(*this);
+    return new RebirthEditor(*this);
 }
 
 //============================================================================== saving
@@ -616,6 +616,7 @@ namespace
 {
     // the machines, as saved: their element names, in rack order - no spaces, since they are
     // XML elements, and listed with spaces between them
+    // Stable XML element and routing IDs shared by existing rack files.
     const char* const machineNames[Rack::channels] = { "Mz303", "Mz101", "Mz808", "Mz909", "Mz950", "Mz7", "Mz106",
                                                        "Mz303-2", "Mz101-2", "Mz808-2", "Mz909-2", "Mz950-2", "Mz7-2", "Mz106-2" };
 
@@ -794,20 +795,20 @@ namespace
     //
     // A machine as saved, with what its kind has besides its knobs and patterns. The sampler's
     // disk by where it is, not what is on it: a disk is a megabyte, and it is still on the disk
-    // it came from. The Mz7's cartridge whole - 4 KB - since it may be an edit, or a .syx that
-    // has since moved; one of the four it comes with by its number. The Mz106's bank likewise:
+    // it came from. The dx7's cartridge whole - 4 KB - since it may be an edit, or a .syx that
+    // has since moved; one of the four it comes with by its number. The 106's bank likewise:
     // the factory's by name, or whole - 3 KB - when it came from a .syx.
     //
     template <class Machine>
     juce::ValueTree saveWhole(const char* name, const Machine& m)
     {
         auto t = saveMachine(name, m);
-        if constexpr (std::is_same_v<Machine, Mz950>)
+        if constexpr (std::is_same_v<Machine, Sampler950>)
         {
             t.setProperty("disk", juce::String(m.diskPath()), nullptr);
             t.setProperty("program", m.program(), nullptr);
         }
-        else if constexpr (std::is_same_v<Machine, Mz7>)
+        else if constexpr (std::is_same_v<Machine, SynthDX7>)
         {
             t.setProperty("bank", m.bank(), nullptr);
             t.setProperty("program", m.program(), nullptr);
@@ -818,7 +819,7 @@ namespace
                 t.setProperty("cartridgeName", juce::String(m.cartridgeName()), nullptr);
             }
         }
-        else if constexpr (std::is_same_v<Machine, Mz106>)
+        else if constexpr (std::is_same_v<Machine, Synth106>)
         {
             t.setProperty("program", m.program(), nullptr);
             t.setProperty("morphTo", m.morphTarget(), nullptr);
@@ -840,7 +841,7 @@ namespace
         const auto t = root.getChildWithName(name);
         if (! t.isValid()) return;
 
-        if constexpr (std::is_same_v<Machine, Mz950>)
+        if constexpr (std::is_same_v<Machine, Sampler950>)
         {
             // the disk, if it is still there, and not already in
             const auto disk = t.getProperty("disk").toString();
@@ -849,7 +850,7 @@ namespace
                 && (disk.toStdString() == m.diskPath() || m.loadDisk(disk.toStdString(), error)))
                 m.selectProgram((int) t.getProperty("program", 0));
         }
-        else if constexpr (std::is_same_v<Machine, Mz7>)
+        else if constexpr (std::is_same_v<Machine, SynthDX7>)
         {
             const int b = t.getProperty("bank", 0);
             juce::MemoryOutputStream bytes;
@@ -864,7 +865,7 @@ namespace
                 m.loadBank(juce::jmax(0, b));
             m.selectProgram((int) t.getProperty("program", 0));
         }
-        else if constexpr (std::is_same_v<Machine, Mz106>)
+        else if constexpr (std::is_same_v<Machine, Synth106>)
         {
             juce::MemoryOutputStream bytes;
             j106::Bank b = j106::factoryBank();
@@ -995,8 +996,16 @@ namespace
             SongTrack track;
             track.name = tt.getProperty("name").toString().toStdString();
             track.machine = -1;
+            const auto savedMachine = tt.getProperty("machine").toString();
             for (int m = 0; m < Rack::channels; ++m)
-                if (tt.getProperty("machine").toString() == machineName(m)) track.machine = m;
+            {
+                const auto legacyName = juce::String(machineNames[m]).replaceCharacter('-', ' ');
+                if (savedMachine != machineName(m) && savedMachine != legacyName) continue;
+                track.machine = m;
+                if (savedMachine == legacyName && track.name == legacyName.toStdString())
+                    track.name = machineName(m);
+                break;
+            }
             if (track.machine < 0) continue;   // a machine this rack does not have
             track.mute = (bool) tt.getProperty("mute", false);
             track.solo = (bool) tt.getProperty("solo", false);
@@ -1041,7 +1050,7 @@ namespace
     }
 }
 
-void DebirthProcessor::setMachinePresent(int machine, bool present)
+void RebirthProcessor::setMachinePresent(int machine, bool present)
 {
     if (machine < 0 || machine >= Rack::channels || rack.channel[machine].inRack == present) return;
     // Inactive machine slots keep their instruments and their position in the Song.
@@ -1086,7 +1095,7 @@ void DebirthProcessor::setMachinePresent(int machine, bool present)
     song.rememberRackEdit(std::move(apply));
 }
 
-juce::ValueTree DebirthProcessor::save() const
+juce::ValueTree RebirthProcessor::save() const
 {
     juce::ValueTree root("MzDebirth");
     root.setProperty("version", 3, nullptr);
@@ -1145,7 +1154,7 @@ juce::ValueTree DebirthProcessor::save() const
     return root;
 }
 
-void DebirthProcessor::load(const juce::ValueTree& root)
+void RebirthProcessor::load(const juce::ValueTree& root)
 {
     if (! root.hasType("MzDebirth")) return;
     if ((int) root.getProperty("version", 0) < 2) return;   // 0.1's racks: two machines, and gone
@@ -1231,7 +1240,7 @@ void DebirthProcessor::load(const juce::ValueTree& root)
     ++loads;
 }
 
-void DebirthProcessor::startAfresh(Fresh fresh)
+void RebirthProcessor::startAfresh(Fresh fresh)
 {
     knobStarts.clear();
     rack.tempo = 120.0f;
@@ -1244,7 +1253,7 @@ void DebirthProcessor::startAfresh(Fresh fresh)
     for (int m = 0; m < Rack::channels; ++m)
         rack.visit(m, [] (auto& x)
         {
-            if constexpr (std::is_same_v<std::decay_t<decltype(x)>, Mz106>)
+            if constexpr (std::is_same_v<std::decay_t<decltype(x)>, Synth106>)
             {
                 if (x.isFactory() && !x.currentFactory()) x.loadFactory();
                 x.resetControls();
@@ -1281,8 +1290,8 @@ void DebirthProcessor::startAfresh(Fresh fresh)
     }
 
     // With the factory grooves comes the acid demo made from them, ready to play in the
-    // Arrange window, on the voices it was written for: the drum disk's first kit, the Mz7's
-    // E.PIANO 1 and the Mz106's ARP PULSE. An empty rack starts with an empty song, and its
+    // Arrange window, on the voices it was written for: the drum disk's first kit, the dx7's
+    // E.PIANO 1 and the 106's ARP PULSE. An empty rack starts with an empty song, and its
     // patterns.
     if (fresh == Fresh::AcidDemo)
     {
@@ -1297,12 +1306,12 @@ void DebirthProcessor::startAfresh(Fresh fresh)
     //
     // The ambient demo has the factory grooves in the banks too, for the rack to play
     // afterwards - all but the 950's, which want the drum disk, and the 950 has the WHALES
-    // disk in instead, on WHALE SEA. The Mz7 is on WARM PAD, the Mz106 on SEQ PLUCK.
+    // disk in instead, on WHALE SEA. The dx7 is on WARM PAD, the 106 on SEQ PLUCK.
     //
     else if (fresh == Fresh::AmbientDemo)
     {
         writeFactoryGrooves();
-        const auto disk = mz950Disk("WHALES.hfe");
+        const auto disk = sampler950Disk("WHALES.hfe");
         const bool whales = voiceForAmbient(rack, disk.existsAsFile() ? disk.getFullPathName().toStdString() : std::string());
         dressForAmbient(rack);
         rack.tempo = ambientTempo;
@@ -1322,7 +1331,7 @@ void DebirthProcessor::startAfresh(Fresh fresh)
     ++loads;
 }
 
-void DebirthProcessor::getStateInformation(juce::MemoryBlock& dest)
+void RebirthProcessor::getStateInformation(juce::MemoryBlock& dest)
 {
     auto tree = save();
     if (windowWidth > 0 && windowHeight > 0)
@@ -1334,7 +1343,7 @@ void DebirthProcessor::getStateInformation(juce::MemoryBlock& dest)
         copyXmlToBinary(*xml, dest);
 }
 
-void DebirthProcessor::setStateInformation(const void* data, int size)
+void RebirthProcessor::setStateInformation(const void* data, int size)
 {
     if (auto xml = getXmlFromBinary(data, size))
     {
@@ -1352,14 +1361,14 @@ void DebirthProcessor::setStateInformation(const void* data, int size)
 
 juce::AudioProcessor* JUCE_CALLTYPE createPluginFilter()
 {
-    return new DebirthProcessor();
+    return new RebirthProcessor();
 }
 
 //============================================================================== saved, or not
 
 // the rack as saved, less where you are in it: the song's cursor, the view, the folds, the
 // machine the keyboard plays
-juce::String DebirthProcessor::fingerprint() const
+juce::String RebirthProcessor::fingerprint() const
 {
     auto t = save();
     t.removeProperty("folded", nullptr);
@@ -1370,12 +1379,12 @@ juce::String DebirthProcessor::fingerprint() const
     return t.toXmlString();
 }
 
-void DebirthProcessor::markSaved()
+void RebirthProcessor::markSaved()
 {
     savedPrint = fingerprint();
 }
 
-bool DebirthProcessor::hasUnsavedChanges() const
+bool RebirthProcessor::hasUnsavedChanges() const
 {
     return fingerprint() != savedPrint;
 }

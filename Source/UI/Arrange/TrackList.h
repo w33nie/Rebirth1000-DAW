@@ -13,7 +13,7 @@ namespace arrange
 // True only when this stable parameter id has actual stored automation points.
 // Kept separate from the menu drawing so loaded, recorded and hand-drawn data all
 // use the same test.
-bool hasAutomation(const std::vector<debirth::AutoLane>&, const std::string& param);
+bool hasAutomation(const std::vector<rebirth1000::AutoLane>&, const std::string& param);
 
 //
 // The tracks down the left of the Arrange window, as Cubase listed them - one for each
@@ -32,7 +32,7 @@ public:
     std::function<void(int)> onTrackMenu;
 
     // which machines are sounding, for the activity lights
-    void setActivity(const std::array<bool, debirth::Rack::channels>&);
+    void setActivity(const std::array<bool, rebirth1000::Rack::channels>&);
 
     void paint(juce::Graphics&) override;
     void mouseDown(const juce::MouseEvent&) override;
@@ -52,14 +52,14 @@ private:
     void menu(int row);
     void fxMenu();
     void paintBadge(juce::Graphics&, juce::Rectangle<int> row) const;
-    void paintSelector(juce::Graphics&, int row, int owner, const std::vector<debirth::AutoLane>&) const;
+    void paintSelector(juce::Graphics&, int row, int owner, const std::vector<rebirth1000::AutoLane>&) const;
     void automationMenu(int row);
     juce::String controlName(int owner, const std::string& param) const;
     juce::Rectangle<int> nameBounds(juce::Rectangle<int> row) const;
     juce::Rectangle<int> selectorBounds(int row) const;
 
     State& state;
-    std::array<bool, debirth::Rack::channels> active {};
+    std::array<bool, rebirth1000::Rack::channels> active {};
 };
 
 } // namespace arrange

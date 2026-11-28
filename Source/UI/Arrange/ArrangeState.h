@@ -19,9 +19,9 @@
 namespace arrange
 {
 
-using debirth::ticksPerBar;
-using debirth::ticksPerQuarter;
-using debirth::ticksPerStep;
+using rebirth1000::ticksPerBar;
+using rebirth1000::ticksPerQuarter;
+using rebirth1000::ticksPerStep;
 
 namespace Tool { enum { Arrow, Pencil, Eraser, Scissors, Glue, count }; }
 namespace Snap { enum { Bar, Beat, Step, Off, count }; }
@@ -35,8 +35,8 @@ constexpr int trackHeight = 72;
 constexpr int automationHeight = 62;
 
 // The rows down the window: a track for each machine, then FX - the effects units' automation.
-inline int fxRow(const debirth::Song& s) { return (int) s.tracks.size(); }
-inline int rowCount(const debirth::Song& s) { return fxRow(s) + 1; }
+inline int fxRow(const rebirth1000::Song& s) { return (int) s.tracks.size(); }
+inline int rowCount(const rebirth1000::Song& s) { return fxRow(s) + 1; }
 
 // The track colours: the machines' own first, then more to choose from.
 juce::Colour trackColour(int index);
@@ -51,11 +51,11 @@ using PartRef = std::pair<int, int>;
 
 struct State
 {
-    explicit State(DebirthProcessor& p) : processor(p) {}
+    explicit State(RebirthProcessor& p) : processor(p) {}
 
-    DebirthProcessor& processor;
-    debirth::SongDocument& doc() { return processor.song; }
-    const debirth::Song& song() const { return processor.song.song(); }
+    RebirthProcessor& processor;
+    rebirth1000::SongDocument& doc() { return processor.song; }
+    const rebirth1000::Song& song() const { return processor.song.song(); }
 
     // the time axis: pixels a tick, and the tick at the left edge of the lanes
     double pxPerTick = 64.0 / ticksPerBar;
@@ -76,7 +76,7 @@ struct State
 
     // which automation each row draws, by owner (a machine, or Rack::FX): "" every lane,
     // "-" none, or one control's id - see TrackList's selector
-    std::array<std::string, debirth::Rack::owners> shownAutomation;
+    std::array<std::string, rebirth1000::Rack::owners> shownAutomation;
     bool shows(int owner, const std::string& param) const;
 
     double xOf(double tick) const  { return (tick - scrollTick) * pxPerTick; }
@@ -106,7 +106,7 @@ struct State
         if (row == (int) tracks.size()) return true;   // FX
         if (row < 0 || row > (int) tracks.size()) return false;
         const int m = tracks[(size_t) row].machine;
-        return m < 0 || m >= debirth::Rack::channels || processor.rack.channel[m].inRack.load();
+        return m < 0 || m >= rebirth1000::Rack::channels || processor.rack.channel[m].inRack.load();
     }
     // where a row comes down the window, as the rack has its machines: each machine's second
     // under its first, FX last
@@ -115,7 +115,7 @@ struct State
         const auto& tracks = song().tracks;
         if (row < 0 || row >= (int) tracks.size()) return 1 << 20;   // FX
         const int m = tracks[(size_t) row].machine;
-        return debirth::Rack::typeOf(m) * debirth::Rack::copies + debirth::Rack::copyOf(m);
+        return rebirth1000::Rack::typeOf(m) * rebirth1000::Rack::copies + rebirth1000::Rack::copyOf(m);
     }
     int slotOf(int row) const
     {

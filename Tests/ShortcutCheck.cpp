@@ -124,31 +124,31 @@ int main()
     modal.exitModalState(0);
 
     for (const auto [grid, expected] : std::initializer_list<std::pair<int, int>> {
-             { debirth::ticksPerQuarter, 4 }, { debirth::ticksPerQuarter / 2, 8 },
-             { debirth::ticksPerStep, 16 }, { debirth::ticksPerStep / 2, 32 }, { 64, 12 }, { 32, 24 } })
+             { rebirth1000::ticksPerQuarter, 4 }, { rebirth1000::ticksPerQuarter / 2, 8 },
+             { rebirth1000::ticksPerStep, 16 }, { rebirth1000::ticksPerStep / 2, 32 }, { 64, 12 }, { 32, 24 } })
     {
-        std::vector<debirth::Note> painted;
-        arrange::paintMidiNotes(painted, 0, debirth::ticksPerBar - 1, grid, 42, grid, 100);
+        std::vector<rebirth1000::Note> painted;
+        arrange::paintMidiNotes(painted, 0, rebirth1000::ticksPerBar - 1, grid, 42, grid, 100);
         check((int) painted.size() == expected, "MIDI painting follows each straight and triplet Q grid");
     }
-    std::vector<debirth::Note> swept;
-    arrange::paintMidiNotes(swept, 4 * debirth::ticksPerStep, 0, debirth::ticksPerStep,
-                            60, debirth::ticksPerStep, 100);
-    check(swept.size() == 5 && swept.front().tick == 0 && swept.back().tick == 4 * debirth::ticksPerStep,
+    std::vector<rebirth1000::Note> swept;
+    arrange::paintMidiNotes(swept, 4 * rebirth1000::ticksPerStep, 0, rebirth1000::ticksPerStep,
+                            60, rebirth1000::ticksPerStep, 100);
+    check(swept.size() == 5 && swept.front().tick == 0 && swept.back().tick == 4 * rebirth1000::ticksPerStep,
           "Painting left fills every intermediate grid position on the starting pitch");
 
-    debirth::Track<debirth::BassPattern> patternTrack;
-    debirth::Channel patternChannel;
+    rebirth1000::Track<rebirth1000::BassPattern> patternTrack;
+    rebirth1000::Channel patternChannel;
     PatternPanel patternPanel(patternTrack, patternChannel, [] { return false; });
-    debirth::BassStep copiedStep; copiedStep.gate = true; copiedStep.note = 7; copiedStep.accent = true;
+    rebirth1000::BassStep copiedStep; copiedStep.gate = true; copiedStep.note = 7; copiedStep.accent = true;
     patternTrack.patterns[0].set(3, copiedStep);
     patternTrack.patterns[0].length = 12;
     patternTrack.patterns[0].automation = {
-        { "cutoff", { { 0, 0.2f }, { 4 * debirth::ticksPerStep, 0.8f } },
-          debirth::AutoLane::Interpolation::Linear, false, 5 },
-        {"resonance", {}, debirth::AutoLane::Interpolation::Step, false, 7}
+        { "cutoff", { { 0, 0.2f }, { 4 * rebirth1000::ticksPerStep, 0.8f } },
+          rebirth1000::AutoLane::Interpolation::Linear, false, 5 },
+        {"resonance", {}, rebirth1000::AutoLane::Interpolation::Step, false, 7}
     };
-    debirth::BassStep oldDestination; oldDestination.gate = true; oldDestination.note = 1;
+    rebirth1000::BassStep oldDestination; oldDestination.gate = true; oldDestination.note = 1;
     patternTrack.patterns[3].set(8, oldDestination);
     patternTrack.selected = 0;
     patternPanel.copySelected();
@@ -171,48 +171,48 @@ int main()
     patternPanel.setBounds(0, 0, 168, PatternPanel::compactHeight);
     check(patternPanel.chainButtonBounds().getWidth() == patternPanel.editChainButtonBounds().getWidth()
           && patternPanel.chainButtonBounds().getHeight() == patternPanel.editChainButtonBounds().getHeight(),
-          "Compact Chain and Edit buttons share the Mz808 reference size");
+          "Compact Chain and Edit buttons share the 808 reference size");
     const auto sweptOnce = swept;
-    check(arrange::paintMidiNotes(swept, 0, 4 * debirth::ticksPerStep, debirth::ticksPerStep,
-                                  60, debirth::ticksPerStep, 127) == 0
+    check(arrange::paintMidiNotes(swept, 0, 4 * rebirth1000::ticksPerStep, rebirth1000::ticksPerStep,
+                                  60, rebirth1000::ticksPerStep, 127) == 0
           && swept == sweptOnce, "Backtracking over painted notes creates no duplicates or velocity changes");
 
-    std::vector<debirth::Note> existing { { debirth::ticksPerStep, 2 * debirth::ticksPerStep, 64, 73 },
-                                           { debirth::ticksPerStep, debirth::ticksPerStep, 67, 91 } };
+    std::vector<rebirth1000::Note> existing { { rebirth1000::ticksPerStep, 2 * rebirth1000::ticksPerStep, 64, 73 },
+                                           { rebirth1000::ticksPerStep, rebirth1000::ticksPerStep, 67, 91 } };
     const auto existingBefore = existing;
-    arrange::paintMidiNotes(existing, 0, 4 * debirth::ticksPerStep, debirth::ticksPerStep,
-                            64, debirth::ticksPerStep, 100);
+    arrange::paintMidiNotes(existing, 0, 4 * rebirth1000::ticksPerStep, rebirth1000::ticksPerStep,
+                            64, rebirth1000::ticksPerStep, 100);
     check(std::find(existing.begin(), existing.end(), existingBefore[0]) != existing.end()
           && std::find(existing.begin(), existing.end(), existingBefore[1]) != existing.end()
           && existing.size() == 5,
           "Painting skips same-pitch overlaps without modifying existing notes or other pitches");
 
-    debirth::SongDocument paintDocument;
-    auto paintSong = debirth::defaultSong();
-    paintSong.tracks[0].parts.push_back({ 0, debirth::ticksPerBar, "Paint test" });
+    rebirth1000::SongDocument paintDocument;
+    auto paintSong = rebirth1000::defaultSong();
+    paintSong.tracks[0].parts.push_back({ 0, rebirth1000::ticksPerBar, "Paint test" });
     paintDocument.replace(std::move(paintSong));
     auto paintedRun = paintDocument.song().tracks[0].parts[0].notes;
-    arrange::paintMidiNotes(paintedRun, 0, debirth::ticksPerBar - 1, debirth::ticksPerStep,
-                            60, debirth::ticksPerStep, 100);
-    paintDocument.edit([paintedRun] (debirth::Song& song) { song.tracks[0].parts[0].notes = paintedRun; });
+    arrange::paintMidiNotes(paintedRun, 0, rebirth1000::ticksPerBar - 1, rebirth1000::ticksPerStep,
+                            60, rebirth1000::ticksPerStep, 100);
+    paintDocument.edit([paintedRun] (rebirth1000::Song& song) { song.tracks[0].parts[0].notes = paintedRun; });
     check(paintDocument.song().tracks[0].parts[0].notes.size() == 16 && paintDocument.undo()
           && paintDocument.song().tracks[0].parts[0].notes.empty() && paintDocument.redo()
           && paintDocument.song().tracks[0].parts[0].notes.size() == 16,
           "One painted run is one undoable and redoable song edit");
 
-    debirth::DrumPattern drumPaint;
+    rebirth1000::DrumPattern drumPaint;
     drumPaint.length = 12;
     drumPaint.set(0, 1, true);
     drumPaint.set(0, 3, true);
     drumPaint.set(1, 2, true);
-    drumPaint.set(debirth::DrumPattern::accentRow, 2, true);
+    drumPaint.set(rebirth1000::DrumPattern::accentRow, 2, true);
     check(paintDrumStepRange(drumPaint, 0, 0, 7, true) == 6
           && [&drumPaint]
              {
                  for (int step = 0; step <= 7; ++step) if (! drumPaint.get(0, step)) return false;
                  return true;
              }(),
-          "Mz808/Mz909 painting on fills a mixed run without toggling existing hits off");
+          "808/909 painting on fills a mixed run without toggling existing hits off");
     check(paintDrumStepRange(drumPaint, 0, 7, 2, false) == 6
           && [&drumPaint]
              {
@@ -221,26 +221,26 @@ int main()
              }(),
           "Drum-step painting off works right-to-left with one fixed target state");
     const auto rowOneBefore = drumPaint.hits[1].load();
-    const auto accentBefore = drumPaint.hits[debirth::DrumPattern::accentRow].load();
+    const auto accentBefore = drumPaint.hits[rebirth1000::DrumPattern::accentRow].load();
     check(paintDrumStepRange(drumPaint, 0, 0, 15, true) == 14
           && paintDrumStepRange(drumPaint, 0, 0, 15, true) == 0
           && drumPaint.hits[1].load() == rowOneBefore
-          && drumPaint.hits[debirth::DrumPattern::accentRow].load() == accentBefore
+          && drumPaint.hits[rebirth1000::DrumPattern::accentRow].load() == accentBefore
           && drumPaint.len() == 12,
           "Rapid and repeated drum painting is idempotent and preserves other rows and pattern length");
-    debirth::Track<debirth::DrumPattern> drumPatterns;
+    rebirth1000::Track<rebirth1000::DrumPattern> drumPatterns;
     drumPatterns.selected = 3;
     paintDrumStepRange(drumPatterns.edited(), 4, 0, 15, true);
     check(! drumPatterns.patterns[3].rowIsEmpty(4) && drumPatterns.patterns[2].rowIsEmpty(4),
           "Drum painting changes only the currently selected pattern");
 
     {
-        using namespace debirth;
-        auto test = std::make_unique<DebirthProcessor>();
-        test->rack.mz808.effects.fl[0] = true;
-        test->rack.mz909b.effects.fl[1] = true;
-        test->startAfresh(DebirthProcessor::Fresh::Empty);
-        check(test->rack.mz808.effects.mask(Mz808::voices) == 0 && test->rack.mz909b.effects.mask(Mz909::voices) == 0,
+        using namespace rebirth1000;
+        auto test = std::make_unique<RebirthProcessor>();
+        test->rack.drum808.effects.fl[0] = true;
+        test->rack.drum909b.effects.fl[1] = true;
+        test->startAfresh(RebirthProcessor::Fresh::Empty);
+        check(test->rack.drum808.effects.mask(Drum808::voices) == 0 && test->rack.drum909b.effects.mask(Drum909::voices) == 0,
               "New clears first and second machine FL routes");
         auto& rack = test->rack;
         rack.channel[Rack::M808].inRack = rack.channel[Rack::M909].inRack = true;
@@ -253,9 +253,9 @@ int main()
                   && Rack::automationVoices909("chDecay") == (1u << CH)
                   && Rack::automationVoices909("ohDecay") == (1u << OH)
                   && Rack::automationVoices909("rsLevel") == (1u << RS)
-                  && Rack::automationVoices909("cpLevel") == (1u << CP), "Mz909 shared and individual control ownership");
+                  && Rack::automationVoices909("cpLevel") == (1u << CP), "909 shared and individual control ownership");
             RackView view(*test);
-            auto& lanes = rack.mz909.track.edited().automation;
+            auto& lanes = rack.drum909.track.edited().automation;
             bool selectable = true;
             for (int i = 0; i < rack.paramCount(Rack::M909); ++i)
             {
@@ -267,10 +267,10 @@ int main()
                 selectable &= lanes.empty();
                 lanes.clear();
             }
-            check(selectable, "Every registered Mz909 control selects and clears its own Rack lane");
+            check(selectable, "Every registered 909 control selects and clears its own Rack lane");
         }
-        auto& bd = rack.mz808.track.patterns[0];
-        auto& sd = rack.mz909.track.patterns[0];
+        auto& bd = rack.drum808.track.patterns[0];
+        auto& sd = rack.drum909.track.patterns[0];
         for (int step = 0; step < 16; ++step) { bd.set(0, step, true); sd.set(0, step, true); }
         sd.automation = {{"dlyBD", {{0, .3f}, {ticksPerStep, .9f}, {3*ticksPerStep, .1f}}, AutoLane::Interpolation::Step}};
         rack.publishPatternAutomation(Rack::M909, 0);
@@ -284,8 +284,8 @@ int main()
         };
         auto tweakSend = [&](float value)
         {
-            const auto* table = &rack.mz909.effects;
-            const int send = 2 + Mz909::voices;
+            const auto* table = &rack.drum909.effects;
+            const int send = 2 + Drum909::voices;
             test->controlHeld(table, send, true);
             test->controlMoved(table, send, value);
             test->controlHeld(table, send, false);
@@ -318,7 +318,7 @@ int main()
         // Drum editor at one pixel per tick: 150px keyboard, 8px inset, 12px scrollbar.
         arrange::State state(*test);
         const int kick = tr808::voiceInfo(0).note, snare = tr808::voiceInfo(1).note;
-        test->song.edit([&](debirth::Song& song)
+        test->song.edit([&](rebirth1000::Song& song)
         {
             Part p;
             p.notes = {{0,12,kick,85},{ticksPerStep,12,kick,77},{ticksPerStep,12,snare,91},{2*ticksPerStep,12,kick,99}};
@@ -375,7 +375,7 @@ int main()
         check(test->song.undo() && test->song.song().tracks[Rack::M808].parts[0].notes.size() == 8
               && test->song.redo(), "One Undo and Redo cover a complete duplicated phrase");
 
-        test->song.edit([&](debirth::Song& song)
+        test->song.edit([&](rebirth1000::Song& song)
         {
             Part source, destination;
             source.start = 10;
@@ -408,16 +408,16 @@ int main()
               "Repeated clip duplication follows the copied clip and is undoable");
     }
     {
-        using namespace debirth;
-        auto test = std::make_unique<DebirthProcessor>();
+        using namespace rebirth1000;
+        auto test = std::make_unique<RebirthProcessor>();
         auto& rack = test->rack;
-        auto& track = rack.mz909.track;
+        auto& track = rack.drum909.track;
         auto& pattern = track.patterns[0];
-        const int slot = debirth::Rack::M909;
+        const int slot = rebirth1000::Rack::M909;
         auto gesture = track.beginWordEdit<DrumPattern::rows>(0, pattern.hits);
         for (int i = 1; i <= 5; ++i) pattern.set(0, i, true);
         gesture();
-        test->song.edit([slot](debirth::Song& song)
+        test->song.edit([slot](rebirth1000::Song& song)
         {
             Part clip;
             clip.colour = 4;
@@ -429,10 +429,10 @@ int main()
               && test->song.song().tracks[slot].parts.front().colour == 4, "Redo preserves cross-view order and clip colour");
         const int knob = rack.paramIndex(slot, "crTune");
         const auto before = rack.paramGet(slot, knob);
-        test->controlHeld(&rack.mz909.knobs, knob, true);
+        test->controlHeld(&rack.drum909.knobs, knob, true);
         rack.paramSet(slot, knob, 2);
         rack.paramSet(slot, knob, 3);
-        test->controlHeld(&rack.mz909.knobs, knob, false);
+        test->controlHeld(&rack.drum909.knobs, knob, false);
         check(test->song.undo() && rack.paramGet(slot, knob) == before
               && test->song.redo() && rack.paramGet(slot, knob) == 3, "One undo entry for a knob drag");
 
@@ -459,22 +459,22 @@ int main()
               "Undo deletion restores populated instrument, chain, automation length, send, mute and clip appearance");
         check(test->song.redo() && !rack.channel[slot].inRack && test->song.undo(), "Redo removes restored track");
         auto saved = test->save();
-        test->startAfresh(DebirthProcessor::Fresh::Empty);
+        test->startAfresh(RebirthProcessor::Fresh::Empty);
         test->load(saved);
         check(pattern.mutedVoices == (1u << tr909::Voice::CH)
               && test->song.song().tracks[slot].parts.front().colour == 4, "Project restores drum mute mask and independent clip colour");
     }
 
-    auto processor = std::make_unique<DebirthProcessor>();
-    processor->startAfresh(DebirthProcessor::Fresh::AcidDemo);
+    auto processor = std::make_unique<RebirthProcessor>();
+    processor->startAfresh(RebirthProcessor::Fresh::AcidDemo);
     {
-        auto& drum = processor->rack.mz909.track;
+        auto& drum = processor->rack.drum909.track;
         const int selected = drum.selected.load();
         auto& pattern = drum.edited();
         auto original = pattern.automation;
-        pattern.automation = {{"dlySD", {{0, .8f}, {debirth::ticksPerStep, .3f}}},
+        pattern.automation = {{"dlySD", {{0, .8f}, {rebirth1000::ticksPerStep, .3f}}},
                               {"dlyBD", {{0, .6f}}}};
-        RackAutomationLane lane(processor->rack, drum, debirth::Rack::M909, true);
+        RackAutomationLane lane(processor->rack, drum, rebirth1000::Rack::M909, true);
         lane.setBounds(0, 0, 320, 90);
         lane.selectParameter("dlySD");
         auto click = [&](float x, int clicks)
@@ -487,8 +487,8 @@ int main()
             lane.mouseDown(event);
             lane.mouseUp(event);
         };
-        const auto sendIndex = processor->rack.paramIndex(debirth::Rack::M909, "dlySD");
-        processor->rack.paramSet(debirth::Rack::M909, sendIndex, .6f);
+        const auto sendIndex = processor->rack.paramIndex(rebirth1000::Rack::M909, "dlySD");
+        processor->rack.paramSet(rebirth1000::Rack::M909, sendIndex, .6f);
         click(45, 1);
         auto image = lane.createComponentSnapshot(lane.getLocalBounds());
         const auto red = juce::Colour(0xffe04444);
@@ -528,31 +528,31 @@ int main()
         pattern.automation = original;
         drum.automationUndo.clear();
         drum.automationRedo.clear();
-        processor->rack.publishPatternAutomation(debirth::Rack::M909, selected);
+        processor->rack.publishPatternAutomation(rebirth1000::Rack::M909, selected);
     }
     EffectsBar effectsLayout(processor->rack);
     effectsLayout.setBounds(0, 0, 1244, 92);
     check(effectsLayout.layoutIsContained(), "Every Effects-row control remains inside its content-sized box");
     check(effectsLayout.headerControlsAligned(), "Flanger selector and COMP switch share the common header height");
-    check(processor->masterRoot() == 0 && processor->masterScale() == debirth::ScaleType::Major
-          && ! processor->trackScaleLocked(debirth::Rack::M303),
+    check(processor->masterRoot() == 0 && processor->masterScale() == rebirth1000::ScaleType::Major
+          && ! processor->trackScaleLocked(rebirth1000::Rack::M303),
           "New projects start in C Major with Scale Lock disabled");
     processor->setMasterRoot(6);
-    processor->setMasterScale(debirth::ScaleType::Dorian);
-    processor->setTrackScaleLocked(debirth::Rack::M303, true);
-    processor->setTrackScaleLocked(debirth::Rack::M101, false);
-    processor->setTrackScaleLocked(debirth::Rack::M808, true);
-    processor->setTrackScaleLocked(debirth::Rack::M909, true);
-    check(processor->masterRoot() == 6 && processor->masterScale() == debirth::ScaleType::Dorian
-          && processor->trackScaleLocked(debirth::Rack::M303)
-          && ! processor->trackScaleLocked(debirth::Rack::M101)
-          && ! processor->trackScaleLocked(debirth::Rack::M808)
-          && ! processor->trackScaleLocked(debirth::Rack::M909),
+    processor->setMasterScale(rebirth1000::ScaleType::Dorian);
+    processor->setTrackScaleLocked(rebirth1000::Rack::M303, true);
+    processor->setTrackScaleLocked(rebirth1000::Rack::M101, false);
+    processor->setTrackScaleLocked(rebirth1000::Rack::M808, true);
+    processor->setTrackScaleLocked(rebirth1000::Rack::M909, true);
+    check(processor->masterRoot() == 6 && processor->masterScale() == rebirth1000::ScaleType::Dorian
+          && processor->trackScaleLocked(rebirth1000::Rack::M303)
+          && ! processor->trackScaleLocked(rebirth1000::Rack::M101)
+          && ! processor->trackScaleLocked(rebirth1000::Rack::M808)
+          && ! processor->trackScaleLocked(rebirth1000::Rack::M909),
           "Master scale is shared while melodic Scale Locks remain independent and drums are excluded");
-    check(processor->song.undo() && ! processor->trackScaleLocked(debirth::Rack::M303)
-          && processor->song.redo() && processor->trackScaleLocked(debirth::Rack::M303),
+    check(processor->song.undo() && ! processor->trackScaleLocked(rebirth1000::Rack::M303)
+          && processor->song.redo() && processor->trackScaleLocked(rebirth1000::Rack::M303),
           "Per-track Scale Lock uses the shared undoable Song state");
-    processor->setTrackScaleLocked(debirth::Rack::M303, false);
+    processor->setTrackScaleLocked(rebirth1000::Rack::M303, false);
     RackView scaleRack(*processor);
     const int unlockedRackHeight = scaleRack.preferredHeight();
     scaleRack.refresh();
@@ -581,10 +581,10 @@ int main()
                     if (pad->getTooltip().startsWith("Mute ") && pad->getTooltip().endsWith(" in this pattern")) mutes.push_back(pad);
                     if (pad->getTooltip().startsWith("Unmute every voice")) unmute = pad;
                 }
-            const int owner = mutes.size() == debirth::Mz808::voices ? debirth::Rack::M808 : debirth::Rack::M909;
-            auto& track = static_cast<debirth::Track<debirth::DrumPattern>&>(processor->rack.track(owner));
+            const int owner = mutes.size() == rebirth1000::Drum808::voices ? rebirth1000::Rack::M808 : rebirth1000::Rack::M909;
+            auto& track = static_cast<rebirth1000::Track<rebirth1000::DrumPattern>&>(processor->rack.track(owner));
             unsigned mask = 0;
-            bool independent = unmute != nullptr && mutes.size() == (size_t)(owner == debirth::Rack::M808 ? debirth::Mz808::voices : debirth::Mz909::voices);
+            bool independent = unmute != nullptr && mutes.size() == (size_t)(owner == rebirth1000::Rack::M808 ? rebirth1000::Drum808::voices : rebirth1000::Drum909::voices);
             for (int i = 0; i < (int)mutes.size(); ++i)
             {
                 mutes[i]->onPress();
@@ -612,45 +612,45 @@ int main()
                     roll->setLowest(54);
                     const int low = roll->lowest();
                     bool stable = true;
-                    for (int i = 0; i < processor->rack.mz950.knobs.size(); ++i)
+                    for (int i = 0; i < processor->rack.sampler950.knobs.size(); ++i)
                     {
-                        scaleRack.selectAutomation(debirth::Rack::M950, i, false);
+                        scaleRack.selectAutomation(rebirth1000::Rack::M950, i, false);
                         stable &= roll->lowest() == low;
                     }
-                    check(stable, "Selecting every Mz950 knob preserves the manually chosen octave");
+                    check(stable, "Selecting every 950 knob preserves the manually chosen octave");
                 }
-    check(checkedRows == debirth::Rack::types && fits, "All seven Rack automation length panels fit below patterns beside equal-height mixers");
-    processor->setTrackScaleLocked(debirth::Rack::M303, true);
+    check(checkedRows == rebirth1000::Rack::types && fits, "All seven Rack automation length panels fit below patterns beside equal-height mixers");
+    processor->setTrackScaleLocked(rebirth1000::Rack::M303, true);
     check(scaleRack.preferredHeight() == unlockedRackHeight,
           "Scale Lock keeps the Rack unit and mixer-strip height unchanged");
-    processor->setTrackMuted(debirth::Rack::M808, true);
-    check(processor->trackMuted(debirth::Rack::M808)
-          && processor->rack.channel[debirth::Rack::M808].mute.load(),
+    processor->setTrackMuted(rebirth1000::Rack::M808, true);
+    check(processor->trackMuted(rebirth1000::Rack::M808)
+          && processor->rack.channel[rebirth1000::Rack::M808].mute.load(),
           "Track Mute has one shared Arrange/Rack state");
-    check(processor->song.undo() && ! processor->trackMuted(debirth::Rack::M808)
-          && ! processor->rack.channel[debirth::Rack::M808].mute.load()
-          && processor->song.redo() && processor->trackMuted(debirth::Rack::M808)
-          && processor->rack.channel[debirth::Rack::M808].mute.load(),
+    check(processor->song.undo() && ! processor->trackMuted(rebirth1000::Rack::M808)
+          && ! processor->rack.channel[rebirth1000::Rack::M808].mute.load()
+          && processor->song.redo() && processor->trackMuted(rebirth1000::Rack::M808)
+          && processor->rack.channel[rebirth1000::Rack::M808].mute.load(),
           "Shared Track Mute follows the Song undo and redo history");
-    processor->setTrackMuted(debirth::Rack::M808, false);
-    processor->setTrackSoloed(debirth::Rack::M808, true);
-    processor->setTrackSoloed(debirth::Rack::M303, true);
-    check(processor->trackSoloed(debirth::Rack::M808) && processor->trackSoloed(debirth::Rack::M303)
-          && processor->rack.channel[debirth::Rack::M808].solo.load()
-          && processor->rack.channel[debirth::Rack::M303].solo.load()
-          && ! processor->trackMuted(debirth::Rack::M808),
+    processor->setTrackMuted(rebirth1000::Rack::M808, false);
+    processor->setTrackSoloed(rebirth1000::Rack::M808, true);
+    processor->setTrackSoloed(rebirth1000::Rack::M303, true);
+    check(processor->trackSoloed(rebirth1000::Rack::M808) && processor->trackSoloed(rebirth1000::Rack::M303)
+          && processor->rack.channel[rebirth1000::Rack::M808].solo.load()
+          && processor->rack.channel[rebirth1000::Rack::M303].solo.load()
+          && ! processor->trackMuted(rebirth1000::Rack::M808),
           "Shared Solo supports several tracks without altering explicit Mute");
-    processor->toggleTrackSolo(debirth::Rack::M303, false);
-    check(processor->trackSoloed(debirth::Rack::M303) && !processor->trackSoloed(debirth::Rack::M808),
+    processor->toggleTrackSolo(rebirth1000::Rack::M303, false);
+    check(processor->trackSoloed(rebirth1000::Rack::M303) && !processor->trackSoloed(rebirth1000::Rack::M808),
           "Clicking one member of a solo group keeps only that member");
-    processor->toggleTrackSolo(debirth::Rack::M808, true);
-    processor->toggleTrackSolo(debirth::Rack::M303, true);
-    check(processor->trackSoloed(debirth::Rack::M808) && !processor->trackSoloed(debirth::Rack::M303),
+    processor->toggleTrackSolo(rebirth1000::Rack::M808, true);
+    processor->toggleTrackSolo(rebirth1000::Rack::M303, true);
+    check(processor->trackSoloed(rebirth1000::Rack::M808) && !processor->trackSoloed(rebirth1000::Rack::M303),
           "Ctrl-click adds and removes individual solo members");
-    processor->toggleTrackSolo(debirth::Rack::M808, false);
-    check(!processor->trackSoloed(debirth::Rack::M808), "Clicking the only soloed track releases Solo");
-    processor->setTrackSoloed(debirth::Rack::M808, false);
-    processor->setTrackSoloed(debirth::Rack::M303, false);
+    processor->toggleTrackSolo(rebirth1000::Rack::M808, false);
+    check(!processor->trackSoloed(rebirth1000::Rack::M808), "Clicking the only soloed track releases Solo");
+    processor->setTrackSoloed(rebirth1000::Rack::M808, false);
+    processor->setTrackSoloed(rebirth1000::Rack::M303, false);
     {
         arrange::State layout(*processor);
         check(layout.arrangeTool == arrange::Tool::Arrow && layout.editorTool == arrange::Tool::Arrow,
@@ -665,10 +665,10 @@ int main()
               "Each visible track reserves a separate automation lane below its clips");
         check(layout.inAutomation(first, layout.rowTop(first) + arrange::trackHeight + 1),
               "Automation lane hit testing is separate from the clip row");
-        const std::vector<debirth::AutoLane> indicatorLanes {
+        const std::vector<rebirth1000::AutoLane> indicatorLanes {
             { "volume", { { 0, 0.25f } } },
             { "empty", {} },
-            { "cutoff", { { debirth::ticksPerBar, 0.75f } } }
+            { "cutoff", { { rebirth1000::ticksPerBar, 0.75f } } }
         };
         check(arrange::hasAutomation(indicatorLanes, "volume")
               && arrange::hasAutomation(indicatorLanes, "cutoff")
@@ -676,22 +676,22 @@ int main()
               && ! arrange::hasAutomation(indicatorLanes, "pan"),
               "Automation menu indicators follow actual points by stable parameter id");
         auto independentLanes = indicatorLanes;
-        debirth::deleteAutomationPoint(independentLanes, "volume", 0);
+        rebirth1000::deleteAutomationPoint(independentLanes, "volume", 0);
         check(! arrange::hasAutomation(independentLanes, "volume")
               && arrange::hasAutomation(indicatorLanes, "volume"),
               "Removing a last point clears only that track's automation indicator");
         layout.snap = arrange::Snap::Step;
-        check(layout.snapped(70.0) == debirth::ticksPerStep, "Automation point timing follows the Arrange snap grid");
+        check(layout.snapped(70.0) == rebirth1000::ticksPerStep, "Automation point timing follows the Arrange snap grid");
 
         const int automationRow = first;
         const int automationOwner = layout.song().tracks[(size_t) automationRow].machine;
         const std::string automationParam = "mixLevel";
         layout.shownAutomation[(size_t) automationOwner] = automationParam;
-        processor->song.edit([automationRow, automationParam] (debirth::Song& song)
+        processor->song.edit([automationRow, automationParam] (rebirth1000::Song& song)
         {
-            debirth::replaceAutomation(song.tracks[(size_t) automationRow].automation, automationParam,
-                                       { { 2 * debirth::ticksPerStep, 0.5f },
-                                         { 4 * debirth::ticksPerStep, 0.5f } });
+            rebirth1000::replaceAutomation(song.tracks[(size_t) automationRow].automation, automationParam,
+                                       { { 2 * rebirth1000::ticksPerStep, 0.5f },
+                                         { 4 * rebirth1000::ticksPerStep, 0.5f } });
         });
         arrange::PartLane automationLane(layout);
         automationLane.setBounds(0, 0, 900, 500);
@@ -711,22 +711,22 @@ int main()
                                     juce::MouseInputSource::defaultTiltX, juce::MouseInputSource::defaultTiltY,
                                     &automationLane, &automationLane, juce::Time::getCurrentTime(), down, downTime, 1, false);
         };
-        const juce::Point<float> firstPoint { (float) layout.xOf(2 * debirth::ticksPerStep), automationY };
+        const juce::Point<float> firstPoint { (float) layout.xOf(2 * rebirth1000::ticksPerStep), automationY };
         auto downTime = juce::Time::getCurrentTime();
         automationLane.mouseDown(automationEvent(firstPoint, firstPoint, juce::ModifierKeys::leftButtonModifier, downTime));
         automationLane.mouseUp(automationEvent(firstPoint, firstPoint, 0, downTime));
         const auto unchanged = layout.song().tracks[(size_t) automationRow].automation;
-        const auto unchangedLane = std::find_if(unchanged.begin(), unchanged.end(), [&] (const debirth::AutoLane& lane)
+        const auto unchangedLane = std::find_if(unchanged.begin(), unchanged.end(), [&] (const rebirth1000::AutoLane& lane)
         { return lane.param == automationParam; });
         check(automationLane.selectedAutomationPointCount() == 1
               && unchangedLane != unchanged.end()
-              && unchangedLane->points[0].tick == 2 * debirth::ticksPerStep
+              && unchangedLane->points[0].tick == 2 * rebirth1000::ticksPerStep
               && std::abs(unchangedLane->points[0].value - 0.5f) < 1.0e-6f,
               "Clicking an Arrange automation point selects it without moving or rewriting it");
 
-        const juce::Point<float> marqueeFrom { (float) layout.xOf(debirth::ticksPerStep),
+        const juce::Point<float> marqueeFrom { (float) layout.xOf(rebirth1000::ticksPerStep),
                                                 automationY - arrange::automationHeight / 3.0f };
-        const juce::Point<float> marqueeTo { (float) layout.xOf(5 * debirth::ticksPerStep),
+        const juce::Point<float> marqueeTo { (float) layout.xOf(5 * rebirth1000::ticksPerStep),
                                               automationY + arrange::automationHeight / 3.0f };
         downTime = juce::Time::getCurrentTime();
         automationLane.mouseDown(automationEvent(marqueeTo, marqueeTo, juce::ModifierKeys::leftButtonModifier, downTime));
@@ -736,47 +736,47 @@ int main()
               "Reverse-direction marquee selects multiple automation points without selecting clips");
 
         downTime = juce::Time::getCurrentTime();
-        const juce::Point<float> movedPoint { (float) layout.xOf(3 * debirth::ticksPerStep), automationY };
+        const juce::Point<float> movedPoint { (float) layout.xOf(3 * rebirth1000::ticksPerStep), automationY };
         automationLane.mouseDown(automationEvent(firstPoint, firstPoint, juce::ModifierKeys::leftButtonModifier, downTime));
         automationLane.mouseDrag(automationEvent(movedPoint, firstPoint, juce::ModifierKeys::leftButtonModifier, downTime));
         automationLane.mouseUp(automationEvent(movedPoint, firstPoint, 0, downTime));
         const auto& movedLanes = layout.song().tracks[(size_t) automationRow].automation;
-        const auto movedLane = std::find_if(movedLanes.begin(), movedLanes.end(), [&] (const debirth::AutoLane& lane)
+        const auto movedLane = std::find_if(movedLanes.begin(), movedLanes.end(), [&] (const rebirth1000::AutoLane& lane)
         { return lane.param == automationParam; });
         const auto& movedAutomation = movedLane->points;
         check(movedAutomation.size() == 2
-              && movedAutomation[0].tick == 3 * debirth::ticksPerStep
-              && movedAutomation[1].tick == 5 * debirth::ticksPerStep,
+              && movedAutomation[0].tick == 3 * rebirth1000::ticksPerStep
+              && movedAutomation[1].tick == 5 * rebirth1000::ticksPerStep,
               "Dragging one selected automation point moves the full selection from its original timing");
 
         automationLane.copySelection();
-        processor->song.edit([] (debirth::Song& song) { song.cursor = 2 * debirth::ticksPerBar; });
+        processor->song.edit([] (rebirth1000::Song& song) { song.cursor = 2 * rebirth1000::ticksPerBar; });
         layout.track = automationRow;
         automationLane.paste();
         const auto& pastedLanes = layout.song().tracks[(size_t) automationRow].automation;
-        const auto pastedLane = std::find_if(pastedLanes.begin(), pastedLanes.end(), [&] (const debirth::AutoLane& lane)
+        const auto pastedLane = std::find_if(pastedLanes.begin(), pastedLanes.end(), [&] (const rebirth1000::AutoLane& lane)
         { return lane.param == automationParam; });
         check(pastedLane != pastedLanes.end() && pastedLane->points.size() == 4
-              && pastedLane->points[2].tick == 2 * debirth::ticksPerBar
-              && pastedLane->points[3].tick == 2 * debirth::ticksPerBar + 2 * debirth::ticksPerStep,
+              && pastedLane->points[2].tick == 2 * rebirth1000::ticksPerBar
+              && pastedLane->points[3].tick == 2 * rebirth1000::ticksPerBar + 2 * rebirth1000::ticksPerStep,
               "Automation Copy/Paste preserves relative timing at the Arrange cursor");
         automationLane.deleteSelection();
         const auto afterDelete = std::find_if(layout.song().tracks[(size_t) automationRow].automation.begin(),
                                                layout.song().tracks[(size_t) automationRow].automation.end(),
-                                               [&] (const debirth::AutoLane& lane) { return lane.param == automationParam; });
+                                               [&] (const rebirth1000::AutoLane& lane) { return lane.param == automationParam; });
         check(afterDelete != layout.song().tracks[(size_t) automationRow].automation.end()
               && afterDelete->points.size() == 2 && processor->song.undo(),
               "Deleting a pasted automation selection is one undoable edit");
 
-        processor->song.edit([&] (debirth::Song& song)
+        processor->song.edit([&] (rebirth1000::Song& song)
         {
             auto& track = song.tracks[(size_t)automationRow];
             track.parts.clear();
-            debirth::replaceAutomation(track.automation, automationParam,
-                                       {{0, 0.25f}, {8 * debirth::ticksPerStep, 0.75f}});
+            rebirth1000::replaceAutomation(track.automation, automationParam,
+                                       {{0, 0.25f}, {8 * rebirth1000::ticksPerStep, 0.75f}});
         });
         layout.arrangeTool = arrange::Tool::Pencil;
-        const int step = debirth::ticksPerStep;
+        const int step = rebirth1000::ticksPerStep;
         const juce::Point<float> strokeStart {(float)layout.xOf(2 * step), automationY};
         const juce::Point<float> strokeEnd {(float)layout.xOf(6 * step), automationTop};
         automationLane.mouseDown(automationEvent(strokeStart, strokeStart, juce::ModifierKeys::leftButtonModifier, downTime));
@@ -966,87 +966,87 @@ int main()
         view.closeEditor();
     }
 
-    processor->song.edit([] (debirth::Song& song)
+    processor->song.edit([] (rebirth1000::Song& song)
     {
-        debirth::replaceAutomation(song.tracks[debirth::Rack::M808].automation, "mixLevel",
-                                   { { 0, 0.25f }, { debirth::ticksPerBar, 0.75f } });
-        debirth::replaceAutomation(song.fx, "reverbDecay",
-                                   { { debirth::ticksPerStep, 0.2f }, { 2 * debirth::ticksPerStep, 0.6f } });
-        debirth::Part trimmed;
+        rebirth1000::replaceAutomation(song.tracks[rebirth1000::Rack::M808].automation, "mixLevel",
+                                   { { 0, 0.25f }, { rebirth1000::ticksPerBar, 0.75f } });
+        rebirth1000::replaceAutomation(song.fx, "reverbDecay",
+                                   { { rebirth1000::ticksPerStep, 0.2f }, { 2 * rebirth1000::ticksPerStep, 0.6f } });
+        rebirth1000::Part trimmed;
         trimmed.name = "Source offset test";
-        trimmed.start = 4 * debirth::ticksPerBar;
-        trimmed.length = 2 * debirth::ticksPerBar;
-        trimmed.sourceOffset = debirth::ticksPerBar;
-        trimmed.notes = { { 0, debirth::ticksPerStep, 60, 100 },
-                          { debirth::ticksPerBar, debirth::ticksPerStep, 62, 100 },
-                          { 2 * debirth::ticksPerBar, debirth::ticksPerStep, 64, 100 } };
+        trimmed.start = 4 * rebirth1000::ticksPerBar;
+        trimmed.length = 2 * rebirth1000::ticksPerBar;
+        trimmed.sourceOffset = rebirth1000::ticksPerBar;
+        trimmed.notes = { { 0, rebirth1000::ticksPerStep, 60, 100 },
+                          { rebirth1000::ticksPerBar, rebirth1000::ticksPerStep, 62, 100 },
+                          { 2 * rebirth1000::ticksPerBar, rebirth1000::ticksPerStep, 64, 100 } };
         trimmed.automation = {
-            { "cutoff", { { debirth::ticksPerBar, 0.25f },
-                            { 2 * debirth::ticksPerBar, 0.75f } },
-              debirth::AutoLane::Interpolation::Linear }
+            { "cutoff", { { rebirth1000::ticksPerBar, 0.25f },
+                            { 2 * rebirth1000::ticksPerBar, 0.75f } },
+              rebirth1000::AutoLane::Interpolation::Linear }
         };
-        song.tracks[debirth::Rack::M101].parts.push_back(std::move(trimmed));
+        song.tracks[rebirth1000::Rack::M101].parts.push_back(std::move(trimmed));
     });
-    processor->setTrackMuted(debirth::Rack::M808, true);
-    processor->setTrackSoloed(debirth::Rack::M303, true);
-    processor->rack.track(debirth::Rack::M808).setChain({ 0, 1, 0, 3 });
-    processor->rack.track(debirth::Rack::M808).enableChain(true);
-    auto& acid = processor->rack.track(debirth::Rack::M303).acid;
+    processor->setTrackMuted(rebirth1000::Rack::M808, true);
+    processor->setTrackSoloed(rebirth1000::Rack::M303, true);
+    processor->rack.track(rebirth1000::Rack::M808).setChain({ 0, 1, 0, 3 });
+    processor->rack.track(rebirth1000::Rack::M808).enableChain(true);
+    auto& acid = processor->rack.track(rebirth1000::Rack::M303).acid;
     acid.seed = 987654321; acid.type = 73; acid.density = 81; acid.melody = 14; acid.rhythm = 9;
     acid.rate = 1; acid.gate = 66; acid.accent = 77; acid.slide = 48; acid.octaves = 3; acid.transpose = -7;
     acid.pitchLock = true; acid.gateLock = true;
-    processor->rack.mz808.effects.depth = 0.73f;
-    processor->rack.mz808.effects.speed = 0.31f;
-    processor->rack.mz808.effects.fl[tr808::Voice::SD] = true;
-    processor->rack.mz808.effects.fl[tr808::Voice::CH] = true;
+    processor->rack.drum808.effects.depth = 0.73f;
+    processor->rack.drum808.effects.speed = 0.31f;
+    processor->rack.drum808.effects.fl[tr808::Voice::SD] = true;
+    processor->rack.drum808.effects.fl[tr808::Voice::CH] = true;
     processor->rack.fx.set(processor->rack.fx.indexOf("reverbType"), 1.0f);
     processor->rack.fx.set(processor->rack.fx.indexOf("springDecay"), 0.81f);
     processor->rack.fx.set(processor->rack.fx.indexOf("springTension"), 0.29f);
     processor->rack.fx.set(processor->rack.fx.indexOf("springPre"), 0.12f);
     processor->rack.fx.set(processor->rack.fx.indexOf("compMaster"), 1.0f);
-    auto& automatedPattern = processor->rack.track(debirth::Rack::M303).pattern(2);
-    const auto automatedParam = processor->rack.paramId(debirth::Rack::M303, 0);
+    auto& automatedPattern = processor->rack.track(rebirth1000::Rack::M303).pattern(2);
+    const auto automatedParam = processor->rack.paramId(rebirth1000::Rack::M303, 0);
     automatedPattern.automation = { { automatedParam,
-                                      { { 0, 0.2f }, { debirth::ticksPerBar, 0.8f } },
-                                      debirth::AutoLane::Interpolation::Linear } };
+                                      { { 0, 0.2f }, { rebirth1000::ticksPerBar, 0.8f } },
+                                      rebirth1000::AutoLane::Interpolation::Linear } };
     automatedPattern.automation[0].lengthSteps = 5;
-    automatedPattern.automation.push_back({"mixPan", {}, debirth::AutoLane::Interpolation::Step, false, 7});
-    processor->rack.publishPatternAutomation(debirth::Rack::M303, 2);
-    processor->rack.mz950.track.patterns[5].velocities[4] = 37;
-    processor->rack.mz106.knobs.set(processor->rack.mz106.knobs.indexOf("freq"), -2.25f);
+    automatedPattern.automation.push_back({"mixPan", {}, rebirth1000::AutoLane::Interpolation::Step, false, 7});
+    processor->rack.publishPatternAutomation(rebirth1000::Rack::M303, 2);
+    processor->rack.sampler950.track.patterns[5].velocities[4] = 37;
+    processor->rack.synth106.knobs.set(processor->rack.synth106.knobs.indexOf("freq"), -2.25f);
     const auto savedRack = processor->save();
-    auto loaded = std::make_unique<DebirthProcessor>();
+    auto loaded = std::make_unique<RebirthProcessor>();
     loaded->load(savedRack);
-    check(loaded->rack.mz950.track.patterns[5].velocityAt(4, 100, 127) == 37,
-          "Mz950 step velocities survive project reload");
-    check(loaded->rack.mz106.currentFactory() && loaded->rack.mz106.knobs.read().freq == -2.25f,
-          "Factory-bank revision and edited Mz106 cutoff survive project reload");
-    check(loaded->trackMuted(debirth::Rack::M808)
-          && loaded->rack.channel[debirth::Rack::M808].mute.load()
-          && loaded->trackSoloed(debirth::Rack::M303)
-          && loaded->rack.channel[debirth::Rack::M303].solo.load(),
+    check(loaded->rack.sampler950.track.patterns[5].velocityAt(4, 100, 127) == 37,
+          "950 step velocities survive project reload");
+    check(loaded->rack.synth106.currentFactory() && loaded->rack.synth106.knobs.read().freq == -2.25f,
+          "Factory-bank revision and edited 106 cutoff survive project reload");
+    check(loaded->trackMuted(rebirth1000::Rack::M808)
+          && loaded->rack.channel[rebirth1000::Rack::M808].mute.load()
+          && loaded->trackSoloed(rebirth1000::Rack::M303)
+          && loaded->rack.channel[rebirth1000::Rack::M303].solo.load(),
           "Shared Mute and Solo survive project save and load in both views");
-    check(loaded->rack.track(debirth::Rack::M808).chainEnabled.load()
-          && loaded->rack.track(debirth::Rack::M808).chain() == std::vector<int>({ 0, 1, 0, 3 }),
+    check(loaded->rack.track(rebirth1000::Rack::M808).chainEnabled.load()
+          && loaded->rack.track(rebirth1000::Rack::M808).chain() == std::vector<int>({ 0, 1, 0, 3 }),
           "Pattern chains, including repeated entries, survive project save and load");
-    const auto& loadedPatternAutomation = loaded->rack.track(debirth::Rack::M303).pattern(2).automation;
+    const auto& loadedPatternAutomation = loaded->rack.track(rebirth1000::Rack::M303).pattern(2).automation;
     check(loadedPatternAutomation.size() == 2 && loadedPatternAutomation[0].lengthSteps == 5
           && loadedPatternAutomation[1].lengthSteps == 7 && loadedPatternAutomation[1].points.empty() && loadedPatternAutomation[0].param == automatedParam
           && loadedPatternAutomation[0].points.size() == 2
-          && loadedPatternAutomation[0].interpolation == debirth::AutoLane::Interpolation::Linear,
+          && loadedPatternAutomation[0].interpolation == rebirth1000::AutoLane::Interpolation::Linear,
           "Pattern-relative Rack automation points and interpolation survive project save and load");
-    const auto& loadedAcid = loaded->rack.track(debirth::Rack::M303).acid;
+    const auto& loadedAcid = loaded->rack.track(rebirth1000::Rack::M303).acid;
     check(loadedAcid.seed == acid.seed && loadedAcid.type == 73 && loadedAcid.density == 81
           && loadedAcid.melody == 14 && loadedAcid.rhythm == 9 && loadedAcid.rate == 1
           && loadedAcid.gate == 66 && loadedAcid.accent == 77 && loadedAcid.slide == 48
           && loadedAcid.octaves == 3 && loadedAcid.transpose == -7
           && loadedAcid.pitchLock && loadedAcid.gateLock && ! loadedAcid.rhythmLock,
           "Acid generator settings persist independently with the track");
-    check(std::abs(loaded->rack.mz808.effects.depth.load() - 0.73f) < 1.0e-6f
-          && std::abs(loaded->rack.mz808.effects.speed.load() - 0.31f) < 1.0e-6f
-          && loaded->rack.mz808.effects.fl[tr808::Voice::SD].load()
-          && loaded->rack.mz808.effects.fl[tr808::Voice::CH].load()
-          && ! loaded->rack.mz808.effects.fl[tr808::Voice::BD].load(),
+    check(std::abs(loaded->rack.drum808.effects.depth.load() - 0.73f) < 1.0e-6f
+          && std::abs(loaded->rack.drum808.effects.speed.load() - 0.31f) < 1.0e-6f
+          && loaded->rack.drum808.effects.fl[tr808::Voice::SD].load()
+          && loaded->rack.drum808.effects.fl[tr808::Voice::CH].load()
+          && ! loaded->rack.drum808.effects.fl[tr808::Voice::BD].load(),
           "Per-drum-machine Flanger settings and independent voice routes survive save/load");
     check((int) loaded->rack.fx.get(loaded->rack.fx.indexOf("reverbType")) == 1
           && std::abs(loaded->rack.fx.get(loaded->rack.fx.indexOf("springDecay")) - 0.81f) < 1.0e-6f
@@ -1054,22 +1054,75 @@ int main()
           && std::abs(loaded->rack.fx.get(loaded->rack.fx.indexOf("springPre")) - 0.12f) < 1.0e-6f
           && loaded->rack.fx.get(loaded->rack.fx.indexOf("compMaster")) > 0.5f,
           "Spring Reverb settings, selected type, and COMP switch survive save/load");
-    const auto& loadedParts = loaded->song.song().tracks[debirth::Rack::M101].parts;
-    const auto loadedTrim = std::find_if(loadedParts.begin(), loadedParts.end(), [] (const debirth::Part& part)
+    const auto& loadedParts = loaded->song.song().tracks[rebirth1000::Rack::M101].parts;
+    const auto loadedTrim = std::find_if(loadedParts.begin(), loadedParts.end(), [] (const rebirth1000::Part& part)
     {
         return part.name == "Source offset test";
     });
-    check(loadedTrim != loadedParts.end() && loadedTrim->start == 4 * debirth::ticksPerBar
-          && loadedTrim->length == 2 * debirth::ticksPerBar && loadedTrim->sourceOffset == debirth::ticksPerBar
+    check(loadedTrim != loadedParts.end() && loadedTrim->start == 4 * rebirth1000::ticksPerBar
+          && loadedTrim->length == 2 * rebirth1000::ticksPerBar && loadedTrim->sourceOffset == rebirth1000::ticksPerBar
           && loadedTrim->notes.size() == 3 && loadedTrim->automation.size() == 1
           && loadedTrim->automation[0].points.size() == 2
-          && loadedTrim->automation[0].interpolation == debirth::AutoLane::Interpolation::Linear,
+          && loadedTrim->automation[0].interpolation == rebirth1000::AutoLane::Interpolation::Linear,
           "A left-trimmed clip preserves source offset, hidden notes, and automation through save/load");
-    check(loaded->masterRoot() == 6 && loaded->masterScale() == debirth::ScaleType::Dorian
-          && loaded->trackScaleLocked(debirth::Rack::M303)
-          && ! loaded->trackScaleLocked(debirth::Rack::M101),
+    check(loaded->masterRoot() == 6 && loaded->masterScale() == rebirth1000::ScaleType::Dorian
+          && loaded->trackScaleLocked(rebirth1000::Rack::M303)
+          && ! loaded->trackScaleLocked(rebirth1000::Rack::M101),
           "Master key, scale, and independent track Scale Locks survive project save and load");
 
+    // Exercise every historical slot ID, including second instances and a user track name.
+    {
+        const char* const oldNames[] = { "Mz303", "Mz101", "Mz808", "Mz909", "Mz950", "Mz7", "Mz106" };
+        const char* const labels[] = { "303", "101", "808", "909", "950", "dx7", "106" };
+        auto oldProject = savedRack.createCopy();
+        auto tracks = oldProject.getChildWithName("Song");
+        int slot = 0;
+        for (auto track : tracks)
+        {
+            if (!track.hasType("Track")) continue;
+            const auto suffix = slot >= 7 ? " 2" : "";
+            const auto oldName = juce::String(oldNames[slot % 7]) + suffix;
+            track.setProperty("machine", oldName, nullptr);
+            track.setProperty("name", slot == 1 ? juce::String("My Lead") : oldName, nullptr);
+            ++slot;
+        }
+        auto migrated = std::make_unique<RebirthProcessor>();
+        migrated->load(oldProject);
+        bool correct = slot == rebirth1000::Rack::channels;
+        for (int m = 0; m < slot; ++m)
+        {
+            const auto expected = std::string(labels[m % 7]) + (m >= 7 ? " 2" : "");
+            const auto& track = migrated->song.song().tracks.at(m);
+            correct &= expected == rebirth1000::machineName(m) && track.machine == m
+                       && track.name == (m == 1 ? "My Lead" : expected);
+        }
+        check(correct, "Legacy instrument slots acquire the current labels and retain custom track names");
+    }
+    // Optional read-only smoke test against a real project from an earlier release.
+    const auto legacyFile = juce::SystemStats::getEnvironmentVariable("REBIRTH1000_LEGACY_PROJECT", {});
+    if (legacyFile.isNotEmpty())
+    {
+        const auto xml = juce::XmlDocument::parse(juce::File(legacyFile));
+        const auto original = xml ? juce::ValueTree::fromXml(*xml) : juce::ValueTree{};
+        auto project = std::make_unique<RebirthProcessor>();
+        project->load(original);
+        auto converted = project->save();
+        auto tracks = original.getChildWithName("Song");
+        bool intact = original.hasType("MzDebirth") && tracks.getNumChildren() > 0;
+        for (const auto track : tracks)
+        {
+            if (!track.hasType("Track")) continue;
+            const auto id = track.getProperty("machine").toString();
+            auto label = id.substring(2);
+            if (label == "7" || label == "7 2") label = "dx7" + label.substring(1);
+            const auto convertedTrack = converted.getChildWithName("Song").getChildWithProperty("machine", label);
+            intact &= convertedTrack.isValid() && convertedTrack.getNumChildren() == track.getNumChildren()
+                   && convertedTrack.getProperty("name").toString() ==
+                          (track.getProperty("name").toString() == id ? label : track.getProperty("name").toString());
+        }
+        project->load(converted);
+        check(intact && project->save().isEquivalentTo(converted), "Real legacy project migrates and round-trips");
+    }
     auto legacyScale = savedRack.createCopy();
     legacyScale.removeProperty("masterRoot", nullptr);
     legacyScale.removeProperty("masterScale", nullptr);
@@ -1081,16 +1134,16 @@ int main()
             if (pattern.hasType("Pattern"))
                 for (auto lane : pattern)
                     if (lane.hasType("Automation")) lane.removeProperty("lengthSteps", nullptr);
-    auto legacyScaleLoaded = std::make_unique<DebirthProcessor>();
+    auto legacyScaleLoaded = std::make_unique<RebirthProcessor>();
     legacyScaleLoaded->load(legacyScale);
-    const auto& legacyPattern = legacyScaleLoaded->rack.track(debirth::Rack::M303).pattern(2);
+    const auto& legacyPattern = legacyScaleLoaded->rack.track(rebirth1000::Rack::M303).pattern(2);
     check(!legacyPattern.automation.empty() && legacyPattern.automation.front().lengthSteps == legacyPattern.len(),
           "A legacy Rack automation lane inherits its saved note length");
     bool legacyLocksOff = true;
-    for (int machine = 0; machine < debirth::Rack::channels; ++machine)
+    for (int machine = 0; machine < rebirth1000::Rack::channels; ++machine)
         legacyLocksOff &= ! legacyScaleLoaded->trackScaleLocked(machine);
     check(legacyScaleLoaded->masterRoot() == 0
-          && legacyScaleLoaded->masterScale() == debirth::ScaleType::Major && legacyLocksOff,
+          && legacyScaleLoaded->masterScale() == rebirth1000::ScaleType::Major && legacyLocksOff,
           "Older projects default safely to C Major with every Scale Lock disabled");
 
     auto legacyOffsets = savedRack.createCopy();
@@ -1098,7 +1151,7 @@ int main()
         for (auto trackNode : songNode)
             for (auto partNode : trackNode)
                 if (partNode.hasType("Part")) partNode.removeProperty("sourceOffset", nullptr);
-    auto legacyOffsetsLoaded = std::make_unique<DebirthProcessor>();
+    auto legacyOffsetsLoaded = std::make_unique<RebirthProcessor>();
     legacyOffsetsLoaded->load(legacyOffsets);
     bool offsetsZero = true;
     for (const auto& track : legacyOffsetsLoaded->song.song().tracks)
@@ -1111,10 +1164,10 @@ int main()
         machine.removeProperty("chainEnabled", nullptr);
         machine.removeProperty("chain", nullptr);
     }
-    auto legacyChainsLoaded = std::make_unique<DebirthProcessor>();
+    auto legacyChainsLoaded = std::make_unique<RebirthProcessor>();
     legacyChainsLoaded->load(legacyChains);
-    check(! legacyChainsLoaded->rack.track(debirth::Rack::M808).chainEnabled.load()
-          && legacyChainsLoaded->rack.track(debirth::Rack::M808).chain().empty(),
+    check(! legacyChainsLoaded->rack.track(rebirth1000::Rack::M808).chainEnabled.load()
+          && legacyChainsLoaded->rack.track(rebirth1000::Rack::M808).chain().empty(),
           "Older projects load with pattern chaining disabled");
 
     auto legacyEffects = savedRack.createCopy();
@@ -1128,10 +1181,10 @@ int main()
         effects.removeProperty("reverbType", nullptr); effects.removeProperty("springDecay", nullptr);
         effects.removeProperty("springTension", nullptr); effects.removeProperty("springPre", nullptr);
     }
-    auto legacyEffectsLoaded = std::make_unique<DebirthProcessor>();
+    auto legacyEffectsLoaded = std::make_unique<RebirthProcessor>();
     legacyEffectsLoaded->load(legacyEffects);
     bool allFlOff = true;
-    for (int voice = 0; voice < tr808::Voice::count; ++voice) allFlOff &= ! legacyEffectsLoaded->rack.mz808.effects.fl[voice].load();
+    for (int voice = 0; voice < tr808::Voice::count; ++voice) allFlOff &= ! legacyEffectsLoaded->rack.drum808.effects.fl[voice].load();
     check(allFlOff && legacyEffectsLoaded->rack.fx.get(legacyEffectsLoaded->rack.fx.indexOf("reverbType")) == 0.0f,
           "Older projects default every FL route off and retain standard Reverb");
 
@@ -1144,20 +1197,20 @@ int main()
     legacyEffectsLoaded->load(standard);
     check(legacyEffectsLoaded->rack.fx.get(legacyEffectsLoaded->rack.fx.indexOf("reverbType")) == 0,
           "Projects without any effects block retain standard Reverb");
-    legacyEffectsLoaded->startAfresh(DebirthProcessor::Fresh::Empty);
+    legacyEffectsLoaded->startAfresh(RebirthProcessor::Fresh::Empty);
     check(legacyEffectsLoaded->rack.fx.get(legacyEffectsLoaded->rack.fx.indexOf("reverbType")) == 1,
           "New after loading a room project restores Spring Reverb");
 
-    const debirth::Song notesBeforeScale = loaded->song.song();
-    const auto playbackBeforeScale = debirth::compile(notesBeforeScale, &loaded->rack);
+    const rebirth1000::Song notesBeforeScale = loaded->song.song();
+    const auto playbackBeforeScale = rebirth1000::compile(notesBeforeScale, &loaded->rack);
     loaded->setMasterRoot(11);
-    loaded->setMasterScale(debirth::ScaleType::Blues);
-    loaded->setTrackScaleLocked(debirth::Rack::M303, false);
-    loaded->setTrackScaleLocked(debirth::Rack::M303, true);
-    const auto playbackAfterScale = debirth::compile(loaded->song.song(), &loaded->rack);
+    loaded->setMasterScale(rebirth1000::ScaleType::Blues);
+    loaded->setTrackScaleLocked(rebirth1000::Rack::M303, false);
+    loaded->setTrackScaleLocked(rebirth1000::Rack::M303, true);
+    const auto playbackAfterScale = rebirth1000::compile(loaded->song.song(), &loaded->rack);
     const bool sameScaleEvents = playbackAfterScale.events.size() == playbackBeforeScale.events.size()
         && std::equal(playbackAfterScale.events.begin(), playbackAfterScale.events.end(), playbackBeforeScale.events.begin(),
-                      [] (const debirth::SongEvent& a, const debirth::SongEvent& b)
+                      [] (const rebirth1000::SongEvent& a, const rebirth1000::SongEvent& b)
                       {
                           return a.tick == b.tick && a.endTick == b.endTick && a.machine == b.machine
                               && a.key == b.key && a.velocity == b.velocity && a.slide == b.slide
@@ -1169,40 +1222,40 @@ int main()
     auto legacyConflict = savedRack.createCopy();
     auto legacySong = legacyConflict.getChildWithName("Song");
     for (auto trackNode : legacySong)
-        if (trackNode.hasType("Track") && trackNode.getProperty("machine").toString() == debirth::machineName(debirth::Rack::M808))
+        if (trackNode.hasType("Track") && trackNode.getProperty("machine").toString() == rebirth1000::machineName(rebirth1000::Rack::M808))
             trackNode.setProperty("mute", false, nullptr);
     auto legacyMixer = legacyConflict.getChildWithName("Mixer");
     for (auto channelNode : legacyMixer)
-        if (channelNode.getProperty("machine").toString() == debirth::machineName(debirth::Rack::M808))
+        if (channelNode.getProperty("machine").toString() == rebirth1000::machineName(rebirth1000::Rack::M808))
             channelNode.setProperty("mute", true, nullptr);
-    auto migrated = std::make_unique<DebirthProcessor>();
+    auto migrated = std::make_unique<RebirthProcessor>();
     migrated->load(legacyConflict);
-    check(migrated->trackMuted(debirth::Rack::M808)
-          && migrated->rack.channel[debirth::Rack::M808].mute.load(),
+    check(migrated->trackMuted(rebirth1000::Rack::M808)
+          && migrated->rack.channel[rebirth1000::Rack::M808].mute.load(),
           "Legacy conflicting Rack/Song mute loads conservatively as one shared mute");
-    const auto& loadedTrackLanes = loaded->song.song().tracks[debirth::Rack::M808].automation;
+    const auto& loadedTrackLanes = loaded->song.song().tracks[rebirth1000::Rack::M808].automation;
     const auto& loadedFxLanes = loaded->song.song().fx;
-    const auto trackLane = std::find_if(loadedTrackLanes.begin(), loadedTrackLanes.end(), [] (const debirth::AutoLane& lane)
+    const auto trackLane = std::find_if(loadedTrackLanes.begin(), loadedTrackLanes.end(), [] (const rebirth1000::AutoLane& lane)
     {
         return lane.param == "mixLevel";
     });
-    const auto fxLane = std::find_if(loadedFxLanes.begin(), loadedFxLanes.end(), [] (const debirth::AutoLane& lane)
+    const auto fxLane = std::find_if(loadedFxLanes.begin(), loadedFxLanes.end(), [] (const rebirth1000::AutoLane& lane)
     {
         return lane.param == "reverbDecay";
     });
     check(trackLane != loadedTrackLanes.end() && trackLane->points.size() == 2
-          && trackLane->points[0] == debirth::AutoPoint { 0, 0.25f }
-          && trackLane->points[1] == debirth::AutoPoint { debirth::ticksPerBar, 0.75f }
+          && trackLane->points[0] == rebirth1000::AutoPoint { 0, 0.25f }
+          && trackLane->points[1] == rebirth1000::AutoPoint { rebirth1000::ticksPerBar, 0.75f }
           && fxLane != loadedFxLanes.end() && fxLane->points.size() == 2,
           "Manually edited track and FX automation survives project save and load");
-    const auto playback = debirth::compile(loaded->song.song(), &loaded->rack);
-    const int levelIndex = loaded->rack.paramIndex(debirth::Rack::M808, "mixLevel");
-    const auto playLane = std::find_if(playback.automation.begin(), playback.automation.end(), [levelIndex] (const debirth::PlayLane& lane)
+    const auto playback = rebirth1000::compile(loaded->song.song(), &loaded->rack);
+    const int levelIndex = loaded->rack.paramIndex(rebirth1000::Rack::M808, "mixLevel");
+    const auto playLane = std::find_if(playback.automation.begin(), playback.automation.end(), [levelIndex] (const rebirth1000::PlayLane& lane)
     {
-        return lane.owner == debirth::Rack::M808 && lane.index == levelIndex;
+        return lane.owner == rebirth1000::Rack::M808 && lane.index == levelIndex;
     });
     check(playLane != playback.automation.end() && ! playLane->stepped
-          && std::abs(debirth::automationAt(playLane->points, debirth::ticksPerBar / 2, playLane->stepped) - 0.5f) < 1.0e-6f,
+          && std::abs(rebirth1000::automationAt(playLane->points, rebirth1000::ticksPerBar / 2, playLane->stepped) - 0.5f) < 1.0e-6f,
           "Loaded, manually drawn continuous automation compiles for linear playback");
     auto& track = processor->rack.track(0);
     auto& channel = processor->rack.channel[0];

@@ -13,11 +13,11 @@
 #include <string>
 #include <vector>
 
-namespace debirth
+namespace rebirth1000
 {
 
 //
-// The Mz7's front panel, as the rack shows it: a few performance controls laid over the voice,
+// The dx7's front panel, as the rack shows it: a few performance controls laid over the voice,
 // which move every operator from where the voice has it, and the output gain. The voice
 // itself is the DX7's, from a cartridge; these are what a player reaches for mid-song.
 //
@@ -34,17 +34,17 @@ struct FmSettings
 const std::vector<Control<FmSettings>>& controls7();
 
 //
-// The Mz7's engine, played from a pattern, with the cartridge it is playing from.
+// The dx7's engine, played from a pattern, with the cartridge it is playing from.
 //
 // THREADS. The cartridge and the voice belong to the message thread. The voice reaches the
 // audio thread through a lock the audio thread only ever tries - if the panel happens to
 // hold it, the voice arrives a block later rather than the audio waiting. The engine itself
 // is the audio thread's alone.
 //
-class Mz7
+class SynthDX7
 {
 public:
-    Mz7();
+    SynthDX7();
 
     Knobs<FmSettings> knobs;
     Track<NotePattern> track;
@@ -53,7 +53,7 @@ public:
 
     // ---------------------------------------------------------------- message thread
 
-    // one of the four cartridges Mz7 comes with, or a .syx from disk
+    // one of the four cartridges dx7 comes with, or a .syx from disk
     void loadBank(int bank);
     bool loadSyx(const std::string& path, std::string& error);
 
@@ -125,4 +125,4 @@ private:
     int playingStep = 0;
 };
 
-} // namespace debirth
+} // namespace rebirth1000

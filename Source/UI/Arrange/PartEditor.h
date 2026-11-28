@@ -10,7 +10,7 @@ namespace arrange
 
 // Add notes at every grid position crossed, in either direction. Existing notes at the
 // same pitch are left untouched and block any new note that would overlap them.
-int paintMidiNotes(std::vector<debirth::Note>& notes, int fromTick, int toTick, int grid,
+int paintMidiNotes(std::vector<rebirth1000::Note>& notes, int fromTick, int toTick, int grid,
                    int pitch, int length, int velocity);
 
 //
@@ -70,7 +70,7 @@ private:
     double tickAt(float x) const  { return (x - (float) grid().getX() - inset) / pxPerTick + scrollTick; }
     float yOfRow(int row) const   { return (float) (grid().getY() + row * rowHeight() - scrollY); }
     int rowAt(float y) const;
-    juce::Rectangle<float> noteBounds(const debirth::Note&) const;
+    juce::Rectangle<float> noteBounds(const rebirth1000::Note&) const;
     int noteAt(juce::Point<float>) const;          // the index of the note there, or -1
     bool onRightEdge(juce::Point<float>, int note) const;
 
@@ -81,7 +81,7 @@ private:
 
     void load();                                   // the part's notes, from the song
     void commit();                                 // and back, as one undo
-    void duplicateNotes(const std::vector<debirth::Note>& source, const std::set<int>& selected,
+    void duplicateNotes(const std::vector<rebirth1000::Note>& source, const std::set<int>& selected,
                         int tickDelta, int pitchDelta);
     void quantize();
     void deleteSelected();
@@ -99,9 +99,9 @@ private:
     std::vector<int> pitchRows;
     uint32_t shownScaleRevision = 0;
 
-    std::vector<debirth::Note> notes;              // the part's, as being edited
+    std::vector<rebirth1000::Note> notes;              // the part's, as being edited
     std::set<int> picked;
-    int partLength = debirth::ticksPerBar;
+    int partLength = rebirth1000::ticksPerBar;
     int seenVersion = -1;
 
     double pxPerTick = 0.5, scrollTick = 0.0;
@@ -113,7 +113,7 @@ private:
     std::set<int> copySelection;
     int dragNote = -1;
     int paintPitch = -1, paintLastTick = -1, paintLength = 1, paintVelocity = 100;
-    std::vector<debirth::Note> before;             // the notes as the drag found them
+    std::vector<rebirth1000::Note> before;             // the notes as the drag found them
     juce::Rectangle<float> box;
 
     Pad back { "< ARRANGE" }, tools[2], qPad, quantizeButton { "QUANTIZE" }, zoomOut { "-" }, zoomIn { "+" };

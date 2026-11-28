@@ -9,8 +9,8 @@
 #include <bitset>
 
 // Apply one fixed paint state across an inclusive run of drum steps. Shared by the
-// Mz808/Mz909 Rack interaction and its deterministic tests.
-int paintDrumStepRange(debirth::DrumPattern&, int row, int firstStep, int lastStep, bool on);
+// 808/909 Rack interaction and its deterministic tests.
+int paintDrumStepRange(rebirth1000::DrumPattern&, int row, int firstStep, int lastStep, bool on);
 
 //
 // A drum machine's strip: its knobs in a column per instrument, as on the hardware, then
@@ -40,9 +40,9 @@ public:
     };
 
     template <class Machine>
-    DrumRack(Machine& m, debirth::Channel& channel, std::function<bool()> playing, const Theme& t,
+    DrumRack(Machine& m, rebirth1000::Channel& channel, std::function<bool()> playing, const Theme& t,
              std::vector<ColumnSpec> layout, std::vector<VoiceSpec> voiceList, Palette palette,
-             debirth::Rack& rack, int owner)
+             rebirth1000::Rack& rack, int owner)
         : DrumRack(m.track, m.effects, channel, std::move(playing), t, std::move(voiceList), std::move(palette), rack, owner)
     {
         for (const auto& spec : layout)
@@ -78,8 +78,8 @@ public:
     void mouseUp(const juce::MouseEvent&) override;
 
 private:
-    DrumRack(debirth::Track<debirth::DrumPattern>&, debirth::DrumEffects&, debirth::Channel&, std::function<bool()> playing,
-             const Theme&, std::vector<VoiceSpec>, Palette, debirth::Rack&, int owner);
+    DrumRack(rebirth1000::Track<rebirth1000::DrumPattern>&, rebirth1000::DrumEffects&, rebirth1000::Channel&, std::function<bool()> playing,
+             const Theme&, std::vector<VoiceSpec>, Palette, rebirth1000::Rack&, int owner);
 
     struct Column
     {
@@ -104,10 +104,10 @@ private:
     void applyPaintedSteps(float fromX, float toX);
     void finishPainting();
 
-    debirth::Track<debirth::DrumPattern>& track;
-    debirth::Rack& rack;
+    rebirth1000::Track<rebirth1000::DrumPattern>& track;
+    rebirth1000::Rack& rack;
     const int owner;
-    debirth::DrumEffects& drumEffects;
+    rebirth1000::DrumEffects& drumEffects;
     std::function<bool()> playing;
     Theme theme;
     Palette palette;
@@ -121,7 +121,7 @@ private:
     std::vector<VoiceSpec> voiceList;
     std::vector<std::unique_ptr<Pad>> voices;   // AC first, then the instruments
     Pad master { "MASTER" };
-    Pad steps[debirth::stepsPerPattern];
+    Pad steps[rebirth1000::stepsPerPattern];
     RackAutomationLane automation;
     int row = 0;                                  // the pattern row the keys show
     int automationVoice = -2;                     // -2 accent, -1 master, otherwise voice
@@ -131,7 +131,7 @@ private:
     float paintLastX = 0.0f;
     std::function<void()> finishSteps;
     std::vector<std::unique_ptr<Pad>> mutes;
-    std::bitset<debirth::stepsPerPattern> paintedSteps;
+    std::bitset<rebirth1000::stepsPerPattern> paintedSteps;
 
     MixerStrip strip;
     juce::Rectangle<int> face;

@@ -14,7 +14,7 @@
 
 #include <cstdint>
 
-namespace debirth
+namespace rebirth1000
 {
 
 //============================================================================== the mono synths
@@ -309,9 +309,9 @@ const std::vector<Control<sh101::Settings>>& controls101();
 const std::vector<Control<tr808::Settings>>& controls808();
 const std::vector<Control<tr909::Settings>>& controls909();
 
-using Mz303 = MonoLine<Tb303Voice>;
-using Mz101 = MonoLine<Sh101Voice>;
-using Mz808 = DrumMachine<tr808::Engine, tr808::Settings, tr808::Voice::count>;
-using Mz909 = DrumMachine<tr909::Engine, tr909::Settings, tr909::Voice::count>;
+using Synth303 = MonoLine<Tb303Voice>;
+using Synth101 = MonoLine<Sh101Voice>;
+using Drum808 = DrumMachine<tr808::Engine, tr808::Settings, tr808::Voice::count>;
+using Drum909 = DrumMachine<tr909::Engine, tr909::Settings, tr909::Voice::count>;
 
-} // namespace debirth
+} // namespace rebirth1000

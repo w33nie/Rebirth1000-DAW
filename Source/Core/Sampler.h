@@ -14,11 +14,11 @@
 #include <string>
 #include <vector>
 
-namespace debirth
+namespace rebirth1000
 {
 
 //
-// The Mz950's front panel, as the rack shows it: the player's trims, which move every
+// The 950's front panel, as the rack shows it: the player's trims, which move every
 // keygroup of the programme from where the disk has it, and the output gain. All but GAIN
 // are offsets, 0 being the disk's own setting.
 //
@@ -39,7 +39,7 @@ struct SamplerSettings
 const std::vector<Control<SamplerSettings>>& controls950();
 
 //
-// The Mz950's engine, played from a pattern, with the disk it is playing from.
+// The 950's engine, played from a pattern, with the disk it is playing from.
 //
 // THREADS. The disk, the programme and the patch built from it belong to the message
 // thread: loading a disk decodes it and building a patch decodes its samples, neither of
@@ -56,10 +56,10 @@ const std::vector<Control<SamplerSettings>>& controls950();
 // patch the engine is given is kept in `built` until the disk changes, and then a while
 // longer, so the engine letting one go never frees it on the audio thread.
 //
-class Mz950
+class Sampler950
 {
 public:
-    Mz950() : knobs(controls950()) {}
+    Sampler950() : knobs(controls950()) {}
 
     Knobs<SamplerSettings> knobs;
     Track<NotePattern> track;
@@ -144,4 +144,4 @@ private:
     int playingStep = 0;
 };
 
-} // namespace debirth
+} // namespace rebirth1000

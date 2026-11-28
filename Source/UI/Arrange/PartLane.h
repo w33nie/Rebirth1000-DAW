@@ -51,33 +51,33 @@ public:
 private:
     struct AutoRef { int row, part, tick; std::string param; };
     struct AutoDragPoint { AutoRef ref; int timeline; float value; };
-    struct AutoClipboard { std::string param; debirth::AutoLane::Interpolation interpolation; std::vector<debirth::AutoPoint> points; };
+    struct AutoClipboard { std::string param; rebirth1000::AutoLane::Interpolation interpolation; std::vector<rebirth1000::AutoPoint> points; };
     enum class Drag { None, Move, Copy, ResizeLeft, ResizeRight, Draw, Box,
                       AutomationDraw, AutomationMove, AutomationBox };
 
     int rowAt(float y) const;
     int automationRowAt(float y) const;
-    void paintAutomation(juce::Graphics&, int row, int owner, const std::vector<debirth::AutoLane>&) const;
+    void paintAutomation(juce::Graphics&, int row, int owner, const std::vector<rebirth1000::AutoLane>&) const;
     float rowY(int row) const { return (float) (state.rowTop(row) - state.scrollY); }
     juce::Rectangle<float> automationBounds(int row) const;
     int automationOwner(int row) const;
-    const std::vector<debirth::AutoLane>& automationLanes(const debirth::Song&, int row) const;
-    std::vector<debirth::AutoLane>& automationLanes(debirth::Song&, int row) const;
+    const std::vector<rebirth1000::AutoLane>& automationLanes(const rebirth1000::Song&, int row) const;
+    std::vector<rebirth1000::AutoLane>& automationLanes(rebirth1000::Song&, int row) const;
     int automationPointAt(int row, juce::Point<float>) const;
     int clipAutomationPointAt(int row, juce::Point<float>, int& part) const;
-    debirth::AutoPoint automationPoint(int row, juce::Point<float>) const;
+    rebirth1000::AutoPoint automationPoint(int row, juce::Point<float>) const;
     void updateAutomationDraft(int row, juce::Point<float>);
     void commitAutomationDraft();
     bool automationRefPoint(const AutoRef&, int& timeline, float& value,
-                            debirth::AutoLane::Interpolation* = nullptr) const;
+                            rebirth1000::AutoLane::Interpolation* = nullptr) const;
     void updateAutomationMove(const juce::MouseEvent&);
     void updateAutomationBox(juce::Rectangle<float>, bool additive);
-    juce::Rectangle<float> partBounds(int track, const debirth::Part&) const;
+    juce::Rectangle<float> partBounds(int track, const rebirth1000::Part&) const;
     bool partAt(juce::Point<float>, PartRef&) const;
     bool onLeftEdge(juce::Point<float>, PartRef) const;
     bool onRightEdge(juce::Point<float>, PartRef) const;
 
-    void paintPart(juce::Graphics&, juce::Rectangle<float>, const debirth::Part&, juce::Colour, bool selected, int machine) const;
+    void paintPart(juce::Graphics&, juce::Rectangle<float>, const rebirth1000::Part&, juce::Colour, bool selected, int machine) const;
     void toolbox(const juce::MouseEvent&);
     void insertPattern(int track, int pattern, int at);
 
@@ -96,10 +96,10 @@ private:
     int automationRow = -1, automationPointIndex = -1;
     int automationPart = -1;
     std::string automationParam;
-    std::vector<debirth::AutoPoint> automationOriginal, automationDraft;
-    debirth::AutoPoint lastPaint { -1, 0 };
+    std::vector<rebirth1000::AutoPoint> automationOriginal, automationDraft;
+    rebirth1000::AutoPoint lastPaint { -1, 0 };
     bool paintStepped = false;
-    void previewAutomation(std::vector<debirth::AutoLane>&, int row, int part) const;
+    void previewAutomation(std::vector<rebirth1000::AutoLane>&, int row, int part) const;
     std::vector<AutoRef> automationSelection;
     std::vector<AutoRef> automationSelectionBeforeBox;
     std::vector<AutoDragPoint> automationDragPoints;
@@ -107,7 +107,7 @@ private:
     float automationMoveValue = 0.0f;
 
     // what COPY took, as parts with the track they came from
-    static std::vector<std::pair<int, debirth::Part>> clipboard;
+    static std::vector<std::pair<int, rebirth1000::Part>> clipboard;
     static AutoClipboard automationClipboard;
 };
 

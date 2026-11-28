@@ -48,10 +48,10 @@ can seem to do nothing at first.
 1. Stop, then press **NEW** and choose **Empty rack**. (NEW and **Acid demo** bring the demo
    back whenever you want it - or try **Ambient demo**, the sea and whales.)
 2. With SONG MODE off, press **PLAY**. Silence: every pattern is empty.
-3. **Drums** - on the Mz808, pick an instrument on the select row (**BD**, the bass drum) and
+3. **Drums** - on the 808, pick an instrument on the select row (**BD**, the bass drum) and
    click steps **1, 5, 9 and 13** on the sixteen keys. Pick **CH**, the closed hat, and click
    every other step. **AC** sets accents.
-4. **Bass** - on the Mz303, click into the grid under the knobs: a click is a note, another
+4. **Bass** - on the 303, click into the grid under the knobs: a click is a note, another
    click is a rest, and you can drag along. The rows under the notes are **UP** and **DOWN**
    (an octave), **ACCENT** and **SLIDE**. If the grid is hidden, click the **STEP SEQUENCER**
    bar over it to unfold it.

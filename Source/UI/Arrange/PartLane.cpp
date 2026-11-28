@@ -8,7 +8,7 @@
 #include <cmath>
 #include <limits>
 
-using namespace debirth;
+using namespace rebirth1000;
 
 namespace arrange
 {
@@ -19,21 +19,21 @@ PartLane::AutoClipboard PartLane::automationClipboard;
 namespace
 {
     // the patches a part on the machine can choose, by number, as the machine names them
-    std::vector<std::string> patchNames(const DebirthProcessor& proc, int machine)
+    std::vector<std::string> patchNames(const RebirthProcessor& proc, int machine)
     {
-        auto& rack = const_cast<DebirthProcessor&>(proc).rack;
+        auto& rack = const_cast<RebirthProcessor&>(proc).rack;
         if (machine < 0 || machine >= Rack::channels) return {};
         return rack.visit(machine, [] (auto& x) -> std::vector<std::string>
         {
             using T = std::decay_t<decltype(x)>;
-            if constexpr (std::is_same_v<T, Mz7>)
+            if constexpr (std::is_same_v<T, SynthDX7>)
             {
                 auto names = x.programNames();
                 for (size_t i = 0; i < names.size(); ++i)
                     names[i] = juce::String(i + 1).paddedLeft('0', 2).toStdString() + " " + names[i];
                 return names;
             }
-            else if constexpr (std::is_same_v<T, Mz950> || std::is_same_v<T, Mz106>) return x.programNames();
+            else if constexpr (std::is_same_v<T, Sampler950> || std::is_same_v<T, Synth106>) return x.programNames();
             else return {};
         });
     }
@@ -1477,7 +1477,7 @@ void PartLane::toolbox(const juce::MouseEvent& e)
             fromRack.addSubMenu(juce::String("Bank ") + juce::String::charToString((juce::juce_wchar) ('A' + b)), bank);
         }
         m.addSeparator();
-        m.addSectionHeader(juce::String("TRACK ") + juce::String(state.song().tracks[(size_t) row].name).toUpperCase());
+        m.addSectionHeader(juce::String("TRACK ") + juce::String(state.song().tracks[(size_t) row].name));
         m.addSubMenu(juce::String("Insert a pattern from the ") + machineName(machine) + " at " + position(at).substring(0, 7), fromRack);
         m.addItem(34, "Insert an empty bar here");
     }

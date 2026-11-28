@@ -5,7 +5,7 @@
 
 #include <cmath>
 
-using namespace debirth;
+using namespace rebirth1000;
 
 namespace arrange
 {

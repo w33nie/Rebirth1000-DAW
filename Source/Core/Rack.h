@@ -18,7 +18,7 @@
 #include <string>
 #include <vector>
 
-namespace debirth
+namespace rebirth1000
 {
 
 // What plays the machines: their patterns, as ReBirth's PATTERN mode, or the song.
@@ -76,9 +76,9 @@ struct Channel
 };
 
 // what a machine is, by its type: each kind is played its own way
-template <class T> constexpr bool isMono   = std::is_same_v<T, Mz303> || std::is_same_v<T, Mz101>;
-template <class T> constexpr bool isDrums  = std::is_same_v<T, Mz808> || std::is_same_v<T, Mz909>;
-template <class T> constexpr bool isStereo = std::is_same_v<T, Mz950> || std::is_same_v<T, Mz106> || isDrums<T>;
+template <class T> constexpr bool isMono   = std::is_same_v<T, Synth303> || std::is_same_v<T, Synth101>;
+template <class T> constexpr bool isDrums  = std::is_same_v<T, Drum808> || std::is_same_v<T, Drum909>;
+template <class T> constexpr bool isStereo = std::is_same_v<T, Sampler950> || std::is_same_v<T, Synth106> || isDrums<T>;
 
 //
 // The whole rack: the clock, the machines on it, top to bottom, and the mixer they go
@@ -91,7 +91,7 @@ public:
     //
     // THE SLOTS. The kinds of machine, in rack order - and the rack's slots: the first of each
     // kind, in that order, then a second of each. A slot's kind never changes - slot % types -
-    // so the second Mz303 is always slot M303 + types, and a song's track for it is always a
+    // so the second 303 is always slot M303 + types, and a song's track for it is always a
     // mono line's. The first of each is where it always was; the seconds start out of the rack.
     //
     enum { M303, M101, M808, M909, M950, M7, M106, types };
@@ -145,22 +145,22 @@ public:
     std::atomic<float> masterOver { 0.0f };
     std::atomic<float> limiting { 0.0f };
 
-    Mz303 mz303;
-    Mz101 mz101;
-    Mz808 mz808;
-    Mz909 mz909;
-    Mz950 mz950;
-    Mz7 mz7;
-    Mz106 mz106;
+    Synth303 synth303;
+    Synth101 synth101;
+    Drum808 drum808;
+    Drum909 drum909;
+    Sampler950 sampler950;
+    SynthDX7 synthDX7;
+    Synth106 synth106;
 
     // the second of each, slots M303 + types and on
-    Mz303 mz303b;
-    Mz101 mz101b;
-    Mz808 mz808b;
-    Mz909 mz909b;
-    Mz950 mz950b;
-    Mz7 mz7b;
-    Mz106 mz106b;
+    Synth303 synth303b;
+    Synth101 synth101b;
+    Drum808 drum808b;
+    Drum909 drum909b;
+    Sampler950 sampler950b;
+    SynthDX7 synthDX7b;
+    Synth106 synth106b;
 
     // f with the machine in slot m, as its own type
     template <class F>
@@ -168,20 +168,20 @@ public:
     {
         switch (m)
         {
-            case M303 + types: return f(mz303b);
-            case M101:         return f(mz101);
-            case M101 + types: return f(mz101b);
-            case M808:         return f(mz808);
-            case M808 + types: return f(mz808b);
-            case M909:         return f(mz909);
-            case M909 + types: return f(mz909b);
-            case M950:         return f(mz950);
-            case M950 + types: return f(mz950b);
-            case M7:           return f(mz7);
-            case M7 + types:   return f(mz7b);
-            case M106:         return f(mz106);
-            case M106 + types: return f(mz106b);
-            default:           return f(mz303);
+            case M303 + types: return f(synth303b);
+            case M101:         return f(synth101);
+            case M101 + types: return f(synth101b);
+            case M808:         return f(drum808);
+            case M808 + types: return f(drum808b);
+            case M909:         return f(drum909);
+            case M909 + types: return f(drum909b);
+            case M950:         return f(sampler950);
+            case M950 + types: return f(sampler950b);
+            case M7:           return f(synthDX7);
+            case M7 + types:   return f(synthDX7b);
+            case M106:         return f(synth106);
+            case M106 + types: return f(synth106b);
+            default:           return f(synth303);
         }
     }
     template <class F>
@@ -367,4 +367,4 @@ private:
     void logPlayed(int64_t step, int machine);
 };
 
-} // namespace debirth
+} // namespace rebirth1000

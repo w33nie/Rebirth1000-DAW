@@ -10,7 +10,7 @@
 #include <fstream>
 #include <iterator>
 
-namespace debirth
+namespace rebirth1000
 {
 
 const std::vector<Control<FmSettings>>& controls7()
@@ -27,14 +27,14 @@ const std::vector<Control<FmSettings>>& controls7()
     return table;
 }
 
-Mz7::Mz7() : knobs(controls7())
+SynthDX7::SynthDX7() : knobs(controls7())
 {
     loadBank(0);
 }
 
 //============================================================================== the cartridge
 
-void Mz7::loadBank(int b)
+void SynthDX7::loadBank(int b)
 {
     b = std::clamp(b, 0, ::banks::count() - 1);
     cart = ::banks::get(b);
@@ -46,7 +46,7 @@ void Mz7::loadBank(int b)
     selectProgram(0);
 }
 
-bool Mz7::loadSyx(const std::string& file, std::string& error)
+bool SynthDX7::loadSyx(const std::string& file, std::string& error)
 {
     std::ifstream in(file, std::ios::binary);
     if (! in) { error = "could not open it"; return false; }
@@ -70,7 +70,7 @@ bool Mz7::loadSyx(const std::string& file, std::string& error)
     return true;
 }
 
-void Mz7::setCartridge(const dx7::Cartridge& c, const std::string& title)
+void SynthDX7::setCartridge(const dx7::Cartridge& c, const std::string& title)
 {
     cart = c;
     name = title;
@@ -83,9 +83,9 @@ void Mz7::setCartridge(const dx7::Cartridge& c, const std::string& title)
     selectProgram(0);
 }
 
-std::string Mz7::cartridgeName() const { return name; }
+std::string SynthDX7::cartridgeName() const { return name; }
 
-std::vector<std::string> Mz7::programNames() const
+std::vector<std::string> SynthDX7::programNames() const
 {
     std::vector<std::string> names;
     for (const auto& v : cart.voices)
@@ -97,7 +97,7 @@ std::vector<std::string> Mz7::programNames() const
     return names;
 }
 
-bool Mz7::selectProgram(int index)
+bool SynthDX7::selectProgram(int index)
 {
     if (index < 0 || index >= 32) return false;
     programIndex = index;
@@ -105,14 +105,14 @@ bool Mz7::selectProgram(int index)
     return true;
 }
 
-void Mz7::send(const dx7::Patch& p)
+void SynthDX7::send(const dx7::Patch& p)
 {
     std::lock_guard<std::mutex> g(lock);
     pending = p;
     pendingNew = true;
 }
 
-void Mz7::sendCartridge()
+void SynthDX7::sendCartridge()
 {
     std::lock_guard<std::mutex> g(lock);
     pendingCart = cart;
@@ -121,7 +121,7 @@ void Mz7::sendCartridge()
 
 //============================================================================== playing
 
-void Mz7::prepare(double sampleRate)
+void SynthDX7::prepare(double sampleRate)
 {
     engine.prepare(sampleRate);
     std::fill(std::begin(held), std::end(held), false);
@@ -132,7 +132,7 @@ void Mz7::prepare(double sampleRate)
 // Once a block: the voice, if the panel has chosen another, and the performance controls laid
 // over it, if they have moved. Held notes follow either, as they would on the DX7.
 //
-void Mz7::update()
+void SynthDX7::update()
 {
     {
         std::unique_lock<std::mutex> g(lock, std::try_to_lock);
@@ -159,13 +159,13 @@ void Mz7::update()
     applyVoice(s);
 }
 
-void Mz7::songProgram(int index)
+void SynthDX7::songProgram(int index)
 {
     voice = index >= 0 && index < (int) audioCart.voices.size() ? audioCart.voices[(size_t) index] : homeVoice;
     applyVoice(applied);
 }
 
-void Mz7::applyVoice(const FmSettings& s)
+void SynthDX7::applyVoice(const FmSettings& s)
 {
     applied = s;
     dirty = false;
@@ -187,7 +187,7 @@ void Mz7::applyVoice(const FmSettings& s)
     engine.setPatch(p);
 }
 
-void Mz7::render(float* out, int n)
+void SynthDX7::render(float* out, int n)
 {
     engine.render(out, n);
     const float g = applied.gain;
@@ -195,7 +195,7 @@ void Mz7::render(float* out, int n)
     voicesSounding.store(engine.activeVoices(), std::memory_order_relaxed);
 }
 
-void Mz7::releaseAll()
+void SynthDX7::releaseAll()
 {
     for (int k = 0; k < NotePattern::notes; ++k)
         if (held[k] || songHeld[k] > 0) engine.noteOff(k);
@@ -203,34 +203,34 @@ void Mz7::releaseAll()
     std::fill(std::begin(songHeld), std::end(songHeld), (uint8_t) 0);
 }
 
-void Mz7::songNoteOn(int key, int vel)
+void SynthDX7::songNoteOn(int key, int vel)
 {
     if (key < 0 || key >= NotePattern::notes) return;
     engine.noteOn(key, vel);
     if (songHeld[key] < 255) ++songHeld[key];
 }
 
-void Mz7::songNoteOff(int key)
+void SynthDX7::songNoteOff(int key)
 {
     if (key < 0 || key >= NotePattern::notes || songHeld[key] == 0) return;
     if (--songHeld[key] == 0) engine.noteOff(key);
 }
 
-void Mz7::start()
+void SynthDX7::start()
 {
     track.rewind();
     releaseAll();
     playing = nullptr;
 }
 
-void Mz7::stop()
+void SynthDX7::stop()
 {
     releaseAll();
     track.position = -1;
     playing = nullptr;
 }
 
-void Mz7::step()
+void SynthDX7::step()
 {
     int i = 0;
     const NotePattern& p = track.advance(i);
@@ -257,7 +257,7 @@ void Mz7::step()
     }
 }
 
-void Mz7::gateOff()
+void SynthDX7::gateOff()
 {
     if (playing == nullptr) return;
 
@@ -274,4 +274,4 @@ void Mz7::gateOff()
     }
 }
 
-} // namespace debirth
+} // namespace rebirth1000

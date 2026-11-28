@@ -15,7 +15,7 @@
 #include <memory>
 #include <vector>
 
-namespace debirth
+namespace rebirth1000
 {
 
 constexpr int stepsPerPattern  = 16;
@@ -544,4 +544,4 @@ private:
     unsigned seenChainRevision = 0;
 };
 
-} // namespace debirth
+} // namespace rebirth1000

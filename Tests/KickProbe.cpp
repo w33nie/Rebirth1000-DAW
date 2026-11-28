@@ -17,7 +17,7 @@
 #include <string>
 #include <vector>
 
-using namespace debirth;
+using namespace rebirth1000;
 
 namespace
 {
@@ -40,9 +40,9 @@ namespace
         t.selected = 0;
         t.current = 0;
         if (machine == Rack::M808)
-            for (int s = 0; s < 16; s += 4) r.mz808.track.patterns[0].set(tr808::Voice::BD, s, true);
+            for (int s = 0; s < 16; s += 4) r.drum808.track.patterns[0].set(tr808::Voice::BD, s, true);
         else
-            for (int s = 0; s < 16; s += 4) r.mz909.track.patterns[0].set(tr909::Voice::BD, s, true);
+            for (int s = 0; s < 16; s += 4) r.drum909.track.patterns[0].set(tr909::Voice::BD, s, true);
 
         r.playing = true;
         std::vector<float> out, l(512), rr(512);
@@ -156,7 +156,7 @@ namespace
             if (soloKick)
             {
                 for (int m = 0; m < Rack::channels; ++m) r.channel[m].mute = m != Rack::M808;
-                auto& t = r.mz808.track;
+                auto& t = r.drum808.track;
                 t.clear(0);
                 for (int s = 0; s < 16; s += 4) t.patterns[0].set(tr808::Voice::BD, s, true);
                 r.tempo = 120;
@@ -191,7 +191,7 @@ namespace
     void settle(Rack& r)
     {
         std::vector<float> l(512), rr(512);
-        for (int i = 0; i < 2; ++i) { r.render(l.data(), rr.data(), 512); r.mz950.service(); }
+        for (int i = 0; i < 2; ++i) { r.render(l.data(), rr.data(), 512); r.sampler950.service(); }
     }
 
     // the demo song to a 16-bit WAV, the factory rack changed by `change` first - or the
@@ -199,10 +199,10 @@ namespace
     void demoWav(const char* path, const std::function<void(Rack&)>& change, bool ambient = false)
     {
         Rack r;
-#ifdef MZ950_DISKS
+#ifdef SAMPLER950_DISKS
         std::string error;
-        const bool kit = ! ambient && r.mz950.loadDisk(std::string(MZ950_DISKS) + "/DRUMS.hfe", error);
-        const std::string whalesDisk = std::string(MZ950_DISKS) + "/WHALES.hfe";
+        const bool kit = ! ambient && r.sampler950.loadDisk(std::string(SAMPLER950_DISKS) + "/DRUMS.hfe", error);
+        const std::string whalesDisk = std::string(SAMPLER950_DISKS) + "/WHALES.hfe";
 #else
         const bool kit = false;
         const std::string whalesDisk;
@@ -210,7 +210,7 @@ namespace
         r.prepare(rate, 512);
         writeGrooves(r);
         if (! ambient) voiceForAcid(r);
-        if (kit) { r.mz950.selectProgram(0); writeSamplerGrooves(r.mz950); r.mz950.service(); }
+        if (kit) { r.sampler950.selectProgram(0); writeSamplerGrooves(r.sampler950); r.sampler950.service(); }
         bool whales = false;
         if (ambient)
         {
@@ -250,7 +250,6 @@ namespace
     // each bank's first groove: every machine's level, crest and low end, and the 909's voices
     void everyBank()
     {
-        const char* names[] = { "303", "101", "808", "909", "950" };
         for (int bank = 0; bank < 4; ++bank)
         {
             auto run = [&] (int solo, const char* only909)
@@ -265,11 +264,11 @@ namespace
                     r.track(m).current = bank * 8;
                 }
                 if (only909 != nullptr)
-                    for (int i = 0; i < r.mz909.knobs.size(); ++i)
+                    for (int i = 0; i < r.drum909.knobs.size(); ++i)
                     {
-                        const std::string id = r.mz909.knobs.control(i).id;
+                        const std::string id = r.drum909.knobs.control(i).id;
                         const bool level = id.find("Level") != std::string::npos;
-                        if (level && id != only909) r.mz909.knobs.set(i, 0);
+                        if (level && id != only909) r.drum909.knobs.set(i, 0);
                     }
                 r.playing = true;
                 std::vector<float> out, l(512), rr(512);
@@ -289,7 +288,7 @@ namespace
             {
                 const auto x = run(m, nullptr);
                 if (rmsAll(x) < 1e-6) continue;
-                std::printf("    %s  %6.1f dB rms (%5.1f under the mix)  crest %4.1f  low end %3.0f%%\n", names[m], db(rmsAll(x)),
+                std::printf("    %s  %6.1f dB rms (%5.1f under the mix)  crest %4.1f  low end %3.0f%%\n", machineName(m), db(rmsAll(x)),
                             db(rmsAll(mix)) - db(rmsAll(x)), db(peakOf(x)) - db(rmsAll(x)),
                             100 * std::pow(rmsAll(lowpass(x, 120)) / low, 2));
             }
@@ -361,7 +360,6 @@ int main(int argc, char** argv)
     }
 
     std::printf("\nbank A pattern 1, the factory mix: each machine's level, and its share below 120 Hz\n\n");
-    const char* names[] = { "303", "101", "808", "909", "950" };
     const auto all = groove(-1);
     const double allLow = rmsAll(lowpass(all, 120));
     double mixPeak = 0;
@@ -375,7 +373,7 @@ int main(int argc, char** argv)
         double p = 0;
         for (float v : x) p = std::max(p, (double) std::fabs(v));
         std::printf("  %s alone     %6.1f dB   below 120 Hz %6.1f dB   %3.0f%% of the mix's low end   peak %5.1f dB, crest %4.1f dB\n",
-                    names[m], db(rmsAll(x)), db(low), 100 * std::pow(low / allLow, 2), db(p), db(p) - db(rmsAll(x)));
+                    machineName(m), db(rmsAll(x)), db(low), 100 * std::pow(low / allLow, 2), db(p), db(p) - db(rmsAll(x)));
     }
     // the 808 in the groove, one voice at a time: which makes the peak
     {
@@ -388,9 +386,9 @@ int main(int argc, char** argv)
             r.prepare(rate, 512);
             writeGrooves(r);
             for (int m = 0; m < Rack::channels; ++m) r.channel[m].mute = m != Rack::M808;
-            const float kept = r.mz808.knobs.get(r.mz808.knobs.indexOf(only));
-            for (const char* v : voices) r.mz808.knobs.set(r.mz808.knobs.indexOf(v), 0);
-            r.mz808.knobs.set(r.mz808.knobs.indexOf(only), kept);
+            const float kept = r.drum808.knobs.get(r.drum808.knobs.indexOf(only));
+            for (const char* v : voices) r.drum808.knobs.set(r.drum808.knobs.indexOf(v), 0);
+            r.drum808.knobs.set(r.drum808.knobs.indexOf(only), kept);
             r.playing = true;
             double p = 0, s = 0; size_t count = 0;
             std::vector<float> l(512), rr(512);
@@ -432,22 +430,22 @@ namespace probe
     {
         struct Probe { const char* name; int machine; std::vector<int> keys; };
         const Probe probes[] = {
-            { "Mz303  C2, four notes", Rack::M303, { 36 } },
-            { "Mz101  C3, four notes", Rack::M101, { 48 } },
-            { "Mz808  kick",           Rack::M808, { tr808::voiceInfo(tr808::Voice::BD).note } },
-            { "Mz909  kick",           Rack::M909, { tr909::voiceInfo(tr909::Voice::BD).note } },
-            { "Mz950  PIANO C4",       Rack::M950, { 60 } },
-            { "Mz7    E.PIANO 1 C4",   Rack::M7,   { 60 } },
-            { "Mz7    E.PIANO 1 chord",Rack::M7,   { 60, 64, 67 } },
-            { "Mz106  A11 C3",         Rack::M106, { 48 } },
-            { "Mz106  A11 chord",      Rack::M106, { 60, 64, 67 } },
+            { "303  C2, four notes", Rack::M303, { 36 } },
+            { "101  C3, four notes", Rack::M101, { 48 } },
+            { "808  kick",           Rack::M808, { tr808::voiceInfo(tr808::Voice::BD).note } },
+            { "909  kick",           Rack::M909, { tr909::voiceInfo(tr909::Voice::BD).note } },
+            { "950  PIANO C4",       Rack::M950, { 60 } },
+            { "dx7    E.PIANO 1 C4",   Rack::M7,   { 60 } },
+            { "dx7    E.PIANO 1 chord",Rack::M7,   { 60, 64, 67 } },
+            { "106  A11 C3",         Rack::M106, { 48 } },
+            { "106  A11 chord",      Rack::M106, { 60, 64, 67 } },
         };
         for (const auto& p : probes)
         {
             Rack r;
-#ifdef MZ950_DISKS
+#ifdef SAMPLER950_DISKS
             std::string error;
-            if (p.machine == Rack::M950) { r.mz950.loadDisk(std::string(MZ950_DISKS) + "/PIANO.hfe", error); r.mz950.selectProgram(0); }
+            if (p.machine == Rack::M950) { r.sampler950.loadDisk(std::string(SAMPLER950_DISKS) + "/PIANO.hfe", error); r.sampler950.selectProgram(0); }
 #endif
             r.prepare(rate, 512);
             r.tempo = 120;

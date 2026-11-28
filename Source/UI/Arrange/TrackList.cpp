@@ -5,7 +5,7 @@
 
 #include <algorithm>
 
-using namespace debirth;
+using namespace rebirth1000;
 
 namespace arrange
 {
@@ -181,7 +181,7 @@ void TrackList::paint(juce::Graphics& g)
                    juce::Justification::centredLeft);
         g.setColour(colour.withAlpha(0.85f));
         g.setFont(fonts::bold(9.5f));
-        g.drawText(juce::String(machineName(t.machine)).toUpperCase(),
+        g.drawText(juce::String(machineName(t.machine)),
                    nameBounds(r).translated(0, 20).withHeight(14),
                    juce::Justification::centredLeft);
 

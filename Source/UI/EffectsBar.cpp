@@ -6,7 +6,7 @@
 #include <algorithm>
 #include <cmath>
 
-using namespace debirth;
+using namespace rebirth1000;
 
 //============================================================================== PcfDisplay
 
@@ -109,7 +109,7 @@ EffectsBar::EffectsBar(Rack& r)
     flSpeed = drumKnob("SPEED", 1);
 
     auto target = std::make_unique<Pad>("808");
-    flTarget = target.get(); flTarget->setShowsLed(false); flTarget->setTooltip("Choose which Mz808 or Mz909 the FLANGER knobs edit.");
+    flTarget = target.get(); flTarget->setShowsLed(false); flTarget->setTooltip("Choose which 808 or 909 the FLANGER knobs edit.");
     flTarget->getProperties().set("width", 42); flTarget->onPress = [this] { chooseFlangerTarget(); };
     addAndMakeVisible(*flTarget); owned.push_back(std::move(target));
 
@@ -159,10 +159,10 @@ DrumEffects* EffectsBar::selectedDrumEffects()
 {
     switch (flangerMachine)
     {
-        case Rack::M808: return &rack.mz808.effects;
-        case Rack::M909: return &rack.mz909.effects;
-        case Rack::M808 + Rack::types: return &rack.mz808b.effects;
-        case Rack::M909 + Rack::types: return &rack.mz909b.effects;
+        case Rack::M808: return &rack.drum808.effects;
+        case Rack::M909: return &rack.drum909.effects;
+        case Rack::M808 + Rack::types: return &rack.drum808b.effects;
+        case Rack::M909 + Rack::types: return &rack.drum909b.effects;
         default: return nullptr;
     }
 }
@@ -172,7 +172,7 @@ void EffectsBar::chooseFlangerTarget()
     juce::PopupMenu menu;
     const int machines[] = { Rack::M808, Rack::M909, Rack::M808 + Rack::types, Rack::M909 + Rack::types };
     for (int i = 0; i < 4; ++i)
-        menu.addItem(i + 1, juce::String(i % 2 == 0 ? "Mz808" : "Mz909") + (i >= 2 ? " 2" : ""),
+        menu.addItem(i + 1, juce::String(i % 2 == 0 ? "808" : "909") + (i >= 2 ? " 2" : ""),
                      rack.channel[machines[i]].inRack.load(), flangerMachine == machines[i]);
     juce::Component::SafePointer<EffectsBar> safe(this);
     menu.showMenuAsync(juce::PopupMenu::Options().withTargetComponent(flTarget), [safe, machines] (int result)
@@ -380,12 +380,13 @@ void EffectsBar::paint(juce::Graphics& g)
 {
     for (const auto& u : units)
     {
-        theme.drawFace(g, u.area);
         if (juce::String(u.name) == "FLANGER" || juce::String(u.name) == "DLY SEND")
         {
             g.setColour(juce::Colour(0xff263a32));
             g.fillRoundedRectangle(u.area.reduced(2).toFloat(), 3.0f);
         }
+        else
+            theme.drawFace(g, u.area);
 
         auto tag = u.area.reduced(8, 6).removeFromTop(18).withWidth(juce::roundToInt(juce::GlyphArrangement::getStringWidth(fonts::bold(9.f), u.name)) + 8);
         if (juce::String(u.name) == "REVERB")
@@ -408,6 +409,20 @@ void EffectsBar::paint(juce::Graphics& g)
                        led->getBounds().withY(led->getY() - 13).withHeight(12).withWidth(60), juce::Justification::centredLeft);
         }
     }
+}
+
+juce::Rectangle<int> EffectsBar::panelBounds(Group group) const
+{
+    juce::Rectangle<int> bounds;
+    for (const auto& unit : units)
+    {
+        const juce::String name(unit.name);
+        const auto owner = (name == "DLY SEND" || name == "FLANGER") ? Group::send
+                         : name == "COMP" ? Group::masterRight : Group::masterLeft;
+        if (owner == group)
+            bounds = bounds.getUnion(unit.area);
+    }
+    return bounds;
 }
 
 bool EffectsBar::layoutIsContained() const

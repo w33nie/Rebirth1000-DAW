@@ -7,7 +7,7 @@
         .\build.ps1             the sequencer check, then the standalone app
         .\build.ps1 -NoApp      the check only
         .\build.ps1 -Release    and the files a release attaches, into dist\: the installer,
-                                and a zip of the app with the Mz950's disks
+                                and a zip of the app with the 950's disks
 
     The engines are compiled from their own repositories, beside this one - ..\Mz101,
     ..\Mz303, ..\Mz808, ..\Mz909, ..\Mz950, ..\Mz7, ..\MzPCF and ..\MzPCD - and JUCE from ..\JUCE.
@@ -104,7 +104,7 @@ $version = $Matches[1]
 $cache = Get-Content (Join-Path $buildDir "CMakeCache.txt") | Where-Object { $_ -like "MZ950_PATH:PATH=*" } | Select-Object -First 1
 if (-not $cache -or $cache -notmatch "^MZ950_PATH:PATH=(.*)$") { Write-Error "no MZ950_PATH in the cmake cache" }
 $disks = Join-Path ($Matches[1] -replace "/", "\") "disks"
-if (-not (Test-Path (Join-Path $disks "DRUMS.hfe"))) { Write-Error "no Mz950 disks at $disks" }
+if (-not (Test-Path (Join-Path $disks "DRUMS.hfe"))) { Write-Error "no 950 disks at $disks" }
 
 $iscc = (Get-Command iscc -ErrorAction SilentlyContinue).Source
 if (-not $iscc) {

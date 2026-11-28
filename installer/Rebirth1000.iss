@@ -2,12 +2,12 @@
 ; Rebirth1000 - based on MzDebirth, created by Simon Moscrop
 ; Free software under the GNU AGPL v3; see LICENSE.
 ;
-; The Windows installer: the standalone app, and the sample disks the Mz950 opens with.
+; The Windows installer: the standalone app, and the sample disks the 950 opens with.
 ;
 ;     .\build.ps1 -Release         builds the app, then this, into dist\
 ;
 ; build.ps1 passes the version read from CMakeLists.txt, so it is written down once, and
-; where Mz950's disks are. Compiled by hand without them, the installer says 0.0.0 and
+; where 950's disks are. Compiled by hand without them, the installer says 0.0.0 and
 ; looks for the disks beside this repository.
 ;
 ; Setup asks whether to install for everyone or just this user. Just me needs no

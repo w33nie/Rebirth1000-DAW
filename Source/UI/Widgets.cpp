@@ -466,15 +466,15 @@ namespace
 {
     juce::String patternLabel(int pattern)
     {
-        pattern = juce::jlimit(0, debirth::patternsPerTrack - 1, pattern);
-        return juce::String::charToString((juce::juce_wchar) ('A' + pattern / debirth::patternsPerBank))
-             + juce::String(pattern % debirth::patternsPerBank + 1);
+        pattern = juce::jlimit(0, rebirth1000::patternsPerTrack - 1, pattern);
+        return juce::String::charToString((juce::juce_wchar) ('A' + pattern / rebirth1000::patternsPerBank))
+             + juce::String(pattern % rebirth1000::patternsPerBank + 1);
     }
 
     class ChainEditor final : public juce::Component, private juce::ListBoxModel, private juce::Timer
     {
     public:
-        ChainEditor(debirth::TrackBase& t, juce::String name, std::function<void()> changed,
+        ChainEditor(rebirth1000::TrackBase& t, juce::String name, std::function<void()> changed,
                     std::function<void()> closeEditor)
             : track(t), trackName(std::move(name)), onChange(std::move(changed)), onClose(std::move(closeEditor))
         {
@@ -596,7 +596,7 @@ namespace
             change(entries, to);
         }
 
-        debirth::TrackBase& track;
+        rebirth1000::TrackBase& track;
         juce::String trackName;
         std::function<void()> onChange;
         std::function<void()> onClose;
@@ -605,9 +605,9 @@ namespace
         int selected = -1;
     };
 
-    std::vector<debirth::AcidNote> readAcidNotes(debirth::TrackBase& track, int root)
+    std::vector<rebirth1000::AcidNote> readAcidNotes(rebirth1000::TrackBase& track, int root)
     {
-        using namespace debirth;
+        using namespace rebirth1000;
         std::vector<AcidNote> notes;
         const int index = track.selected.load();
         if (auto* mono = dynamic_cast<Track<BassPattern>*>(&track))
@@ -631,11 +631,11 @@ namespace
         return notes;
     }
 
-    void editPatternNotes(debirth::TrackBase&, int root, const std::function<void()>& change);
+    void editPatternNotes(rebirth1000::TrackBase&, int root, const std::function<void()>& change);
 
-    void writeAcidNotes(debirth::TrackBase& track, int root, const std::vector<debirth::AcidNote>& notes)
+    void writeAcidNotes(rebirth1000::TrackBase& track, int root, const std::vector<rebirth1000::AcidNote>& notes)
     {
-        using namespace debirth;
+        using namespace rebirth1000;
         const int index = track.selected.load();
         if (auto* mono = dynamic_cast<Track<BassPattern>*>(&track))
         {
@@ -674,7 +674,7 @@ namespace
     class AcidPanel final : public juce::Component
     {
     public:
-        AcidPanel(debirth::TrackBase& t, ScaleBinding b, int rootPitch, juce::String name,
+        AcidPanel(rebirth1000::TrackBase& t, ScaleBinding b, int rootPitch, juce::String name,
                   std::function<void()> changed)
             : track(t), scale(std::move(b)), root(rootPitch), trackName(std::move(name)), onChange(std::move(changed))
         {
@@ -740,14 +740,14 @@ namespace
         void apply()
         {
             auto current = readAcidNotes(track, root);
-            const auto notes = debirth::generateAcid(track.acid, track.pattern(track.selected.load()).len(),
+            const auto notes = rebirth1000::generateAcid(track.acid, track.pattern(track.selected.load()).len(),
                                                      scale.root ? scale.root() : 0,
-                                                     scale.scale ? scale.scale() : debirth::ScaleType::Major,
+                                                     scale.scale ? scale.scale() : rebirth1000::ScaleType::Major,
                                                      scale.isLocked(), current);
             editPatternNotes(track, root, [&] { writeAcidNotes(track, root, notes); });
             if (onChange) onChange();
         }
-        debirth::TrackBase& track; ScaleBinding scale; int root; juce::String trackName; std::function<void()> onChange;
+        rebirth1000::TrackBase& track; ScaleBinding scale; int root; juce::String trackName; std::function<void()> onChange;
         Pad generate { "GENERATE" }, pitchLock { "PITCH" }, rhythmLock { "RHYTHM" }, accentLock { "ACCENT" }, gateLock { "GATE" };
         juce::Slider sliders[8]; juce::Label labels[8]; juce::ComboBox rate, octaves;
     };
@@ -755,10 +755,10 @@ namespace
 
 PatternPanel* PatternPanel::activeChainEditor = nullptr;
 
-PatternPanel::PatternPanel(debirth::TrackBase& t, debirth::Channel& c, std::function<bool()> p)
+PatternPanel::PatternPanel(rebirth1000::TrackBase& t, rebirth1000::Channel& c, std::function<bool()> p)
     : track(t), channel(c), playing(std::move(p))
 {
-    using namespace debirth;
+    using namespace rebirth1000;
 
     for (int i = 0; i < patternsPerBank; ++i)
     {
@@ -811,7 +811,7 @@ PatternPanel::PatternPanel(debirth::TrackBase& t, debirth::Channel& c, std::func
     addAndMakeVisible(stop);
 
     copy.setTooltip("Copy this pattern, to paste over another - on this machine or another. A mono synth's "
-                    "line pastes onto the other mono synth, or onto the Mz950, the Mz7 or the Mz106 as notes; "
+                    "line pastes onto the other mono synth, or onto the 950, the dx7 or the 106 as notes; "
                     "their notes paste onto each other; a drum pattern onto its own machine.");
     copy.onPress = [this] { copySelected(); };
     paste.onPress = [this] { pasteSelected(); };
@@ -948,20 +948,20 @@ namespace
     struct Clip
     {
         enum Kind { None, Mono, Notes, Drums } kind = None;
-        const debirth::TrackBase* from = nullptr;
-        int length = debirth::stepsPerPattern;
+        const rebirth1000::TrackBase* from = nullptr;
+        int length = rebirth1000::stepsPerPattern;
         int root = 36;
         unsigned mutedVoices = 0;
-        uint32_t steps[debirth::stepsPerPattern] {};
-        uint32_t hits[debirth::NotePattern::rows] {};
-        debirth::NotePattern::Velocities velocities {};
-        std::vector<debirth::AutoLane> automation;
+        uint32_t steps[rebirth1000::stepsPerPattern] {};
+        uint32_t hits[rebirth1000::NotePattern::rows] {};
+        rebirth1000::NotePattern::Velocities velocities {};
+        std::vector<rebirth1000::AutoLane> automation;
     };
     Clip patternClipboard;
 
-    Clip::Kind kindOf(const debirth::TrackBase& t)
+    Clip::Kind kindOf(const rebirth1000::TrackBase& t)
     {
-        using namespace debirth;
+        using namespace rebirth1000;
         if (dynamic_cast<const Track<BassPattern>*>(&t) != nullptr) return Clip::Mono;
         if (dynamic_cast<const Track<NotePattern>*>(&t) != nullptr) return Clip::Notes;
         if (dynamic_cast<const Track<DrumPattern>*>(&t) != nullptr) return Clip::Drums;
@@ -969,9 +969,9 @@ namespace
     }
 }
 
-static Clip capturePattern(debirth::TrackBase& track, int index, int monoRoot)
+static Clip capturePattern(rebirth1000::TrackBase& track, int index, int monoRoot)
 {
-    using namespace debirth;
+    using namespace rebirth1000;
     Clip clip;
     clip.kind = kindOf(track);
     clip.from = &track;
@@ -1011,9 +1011,9 @@ bool PatternPanel::canPaste() const
     }
 }
 
-static void pastePattern(debirth::TrackBase& track, int index, int monoRoot, const Clip& clip)
+static void pastePattern(rebirth1000::TrackBase& track, int index, int monoRoot, const Clip& clip)
 {
-    using namespace debirth;
+    using namespace rebirth1000;
 
     if (auto* mono = dynamic_cast<Track<BassPattern>*>(&track))
     {
@@ -1079,7 +1079,7 @@ static void pastePattern(debirth::TrackBase& track, int index, int monoRoot, con
 
 namespace
 {
-    void editPatternNotes(debirth::TrackBase& track, int root, const std::function<void()>& change)
+    void editPatternNotes(rebirth1000::TrackBase& track, int root, const std::function<void()>& change)
     {
         const int index = track.selected.load();
         auto before = capturePattern(track, index, root);
@@ -1106,11 +1106,11 @@ void PatternPanel::pasteSelected()
     if (onChange) onChange();
 }
 
-void PatternPanel::chooseNumber(debirth::TrackBase& track, debirth::Channel& channel,
+void PatternPanel::chooseNumber(rebirth1000::TrackBase& track, rebirth1000::Channel& channel,
                                 bool playing, bool inSong, int number)
 {
-    if (number < 0 || number >= debirth::patternsPerBank) return;
-    const int index = track.selected.load() / debirth::patternsPerBank * debirth::patternsPerBank + number;
+    if (number < 0 || number >= rebirth1000::patternsPerBank) return;
+    const int index = track.selected.load() / rebirth1000::patternsPerBank * rebirth1000::patternsPerBank + number;
     if (track.chainEnabled.load())
     {
         // With a chain armed, the selector is strictly the pattern being edited. The audio
@@ -1132,16 +1132,16 @@ void PatternPanel::chooseNumber(debirth::TrackBase& track, debirth::Channel& cha
     channel.stopWanted = false;
 }
 
-void PatternPanel::chooseBank(debirth::TrackBase& track, bool playing, int bank)
+void PatternPanel::chooseBank(rebirth1000::TrackBase& track, bool playing, int bank)
 {
-    if (bank < 0 || bank >= debirth::banks) return;
-    track.selected = bank * debirth::patternsPerBank + track.selected.load() % debirth::patternsPerBank;
+    if (bank < 0 || bank >= rebirth1000::banks) return;
+    track.selected = bank * rebirth1000::patternsPerBank + track.selected.load() % rebirth1000::patternsPerBank;
     if (! playing && ! track.chainEnabled.load()) track.current = track.selected.load();
 }
 
 void PatternPanel::tick(bool blinkPhase)
 {
-    using namespace debirth;
+    using namespace rebirth1000;
 
     const int sel = track.selected.load(), cur = track.current.load();
     const int bank = sel / patternsPerBank;
@@ -1218,7 +1218,7 @@ void PatternPanel::resized()
 
         r.removeFromTop(2);
         auto line = r.removeFromTop(20);
-        for (int b = 0; b < debirth::banks; ++b)
+        for (int b = 0; b < rebirth1000::banks; ++b)
             bankPads[b].setBounds(line.getX() + b * w, line.getY(), w, 20);
 
         r.removeFromTop(4);
@@ -1258,12 +1258,12 @@ void PatternPanel::resized()
 
     auto grid = r.removeFromTop(64);
     const int w = grid.getWidth() / 4;
-    for (int i = 0; i < debirth::patternsPerBank; ++i)
+    for (int i = 0; i < rebirth1000::patternsPerBank; ++i)
         numbers[i].setBounds(grid.getX() + (i % 4) * w, grid.getY() + (i / 4) * 32, w, 32);
 
     r.removeFromTop(14);
     auto bankRow = r.removeFromTop(24);
-    for (int b = 0; b < debirth::banks; ++b)
+    for (int b = 0; b < rebirth1000::banks; ++b)
         bankPads[b].setBounds(bankRow.getX() + b * w, bankRow.getY(), w, 24);
 
     r.removeFromTop(14);
@@ -1389,7 +1389,7 @@ void LevelMeter::paint(juce::Graphics& g)
 
 //============================================================================== MixerStrip
 
-MixerStrip::MixerStrip(debirth::Channel& c, const juce::String& n)
+MixerStrip::MixerStrip(rebirth1000::Channel& c, const juce::String& n)
     : channel(c), name(n),
       pan("PAN", -1.0f, 1.0f, 0.0f, [&c] { return c.pan.load(); }, [&c] (float v) { c.pan = v; ControlHooks::move(&c, 1, v); }),
       delay("DELAY", 0.0f, 1.0f, 0.0f, [&c] { return c.delay.load(); }, [&c] (float v) { c.delay = v; ControlHooks::move(&c, 2, v); }),
@@ -1588,12 +1588,12 @@ void MixerStrip::tick()
     if ((isMidi && isMidi(channel)) != midiLit) repaint();   // the MIDI light moved, or a rack loaded
 }
 
-std::function<bool(const debirth::Channel&)> MixerStrip::isMidi;
-std::function<void(const debirth::Channel&)> MixerStrip::pickMidi;
-std::function<bool(const debirth::Channel&)> MixerStrip::isMuted;
-std::function<bool(const debirth::Channel&)> MixerStrip::isSoloed;
-std::function<void(const debirth::Channel&, bool)> MixerStrip::setMuted;
-std::function<void(const debirth::Channel&, bool)> MixerStrip::setSoloed;
+std::function<bool(const rebirth1000::Channel&)> MixerStrip::isMidi;
+std::function<void(const rebirth1000::Channel&)> MixerStrip::pickMidi;
+std::function<bool(const rebirth1000::Channel&)> MixerStrip::isMuted;
+std::function<bool(const rebirth1000::Channel&)> MixerStrip::isSoloed;
+std::function<void(const rebirth1000::Channel&, bool)> MixerStrip::setMuted;
+std::function<void(const rebirth1000::Channel&, bool)> MixerStrip::setSoloed;
 
 void MixerStrip::paint(juce::Graphics& g)
 {

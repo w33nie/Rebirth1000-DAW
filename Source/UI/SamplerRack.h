@@ -17,12 +17,12 @@
 class SampleRoll final : public juce::Component
 {
 public:
-    SampleRoll(debirth::Track<debirth::NotePattern>&, ScaleBinding);
+    SampleRoll(rebirth1000::Track<rebirth1000::NotePattern>&, ScaleBinding);
 
     static constexpr int visibleNotes = 24;
     static constexpr int automationLabelWidth = 92;
 
-    void setSpans(std::vector<debirth::Mz950::Span>);
+    void setSpans(std::vector<rebirth1000::Sampler950::Span>);
     void setLowest(int note);
     int lowest() const { return low; }
 
@@ -45,8 +45,8 @@ private:
     std::vector<int> pitchRows() const;
     void apply(int step, int row);
 
-    debirth::Track<debirth::NotePattern>& track;
-    std::vector<debirth::Mz950::Span> spans;
+    rebirth1000::Track<rebirth1000::NotePattern>& track;
+    std::vector<rebirth1000::Sampler950::Span> spans;
     int low = 36;
     ScaleBinding scale;
     uint32_t shownScaleRevision = 0;
@@ -54,7 +54,7 @@ private:
     bool paintOn = true;
     static constexpr int velocityHeight = 40;
     int velocityPattern = -1;
-    debirth::NotePattern::Velocities beforeVelocity {};
+    rebirth1000::NotePattern::Velocities beforeVelocity {};
     std::function<void()> finishNotes;
     int notePattern = -1;
     int lastStep = -1;
@@ -68,8 +68,8 @@ public:
     PatternPanel& patternPanel() { return patterns; }
     void selectAutomationParameter(const std::string& id, bool clear) { automation.selectParameter(id); if (clear) automation.clearSelectedParameter(); }
     bool hasAutomation(const std::string& id) const { return automation.parameterAutomated(id); }
-    SamplerRack(debirth::Mz950&, debirth::Channel&, std::function<bool()> playing, const Theme&, ScaleBinding,
-                debirth::Rack&, int owner);
+    SamplerRack(rebirth1000::Sampler950&, rebirth1000::Channel&, std::function<bool()> playing, const Theme&, ScaleBinding,
+                rebirth1000::Rack&, int owner);
 
     void tick(bool blinkPhase);
     void refresh();
@@ -96,7 +96,7 @@ private:
     void chooseDisk();
     void showDisk();      // the disk and programme have changed: everything that shows them
 
-    debirth::Mz950& sampler;
+    rebirth1000::Sampler950& sampler;
     std::function<bool()> playing;
     Theme theme;
 

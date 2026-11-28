@@ -4,7 +4,7 @@
 #include <algorithm>
 #include <random>
 
-namespace debirth
+namespace rebirth1000
 {
 namespace
 {

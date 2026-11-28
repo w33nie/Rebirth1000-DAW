@@ -14,7 +14,7 @@ public:
     static constexpr int melodicHeight = laneHeight;
     static constexpr int drumHeight = laneHeight + 4 + selectorHeight;
 
-    RackAutomationLane(debirth::Rack&, debirth::TrackBase&, int owner, bool selectorBelow, int labelWidth = 40);
+    RackAutomationLane(rebirth1000::Rack&, rebirth1000::TrackBase&, int owner, bool selectorBelow, int labelWidth = 40);
 
     void layoutInRow(juce::Rectangle<int> laneBounds, juce::Rectangle<int> patternColumn);
     int sequenceLength() const;
@@ -39,24 +39,24 @@ private:
     void clearStep(int step);
     std::vector<int> availableParameters() const;
     int selectedIndex() const;
-    debirth::PatternBase& pattern() const;
-    debirth::AutoLane* lane();
-    const debirth::AutoLane* lane() const;
+    rebirth1000::PatternBase& pattern() const;
+    rebirth1000::AutoLane* lane();
+    const rebirth1000::AutoLane* lane() const;
     float valueAt(float y) const;
     int stepAt(float x) const;
     void publish();
     void putStep(int step, float value);
     void clearAll();
 
-    debirth::Rack& rack;
-    debirth::TrackBase& track;
+    rebirth1000::Rack& rack;
+    rebirth1000::TrackBase& track;
     const int owner;
     const bool below;
     const int labelWidth;
     std::vector<int> parameterFilter;
     std::string parameter;
     int lastPaintedStep = -1;
-    std::vector<debirth::AutoLane> beforeGesture;
+    std::vector<rebirth1000::AutoLane> beforeGesture;
     int gesturePattern = -1;
     int insertedPattern = -1, insertedStep = -1;
     std::string insertedParameter;
@@ -66,7 +66,7 @@ private:
     LedNumber lengthControl;
     int lengthPattern = -1;
     std::string lengthParameter;
-    std::vector<debirth::AutoLane> beforeLength;
+    std::vector<rebirth1000::AutoLane> beforeLength;
     int shownPattern = -1;
     float shownBase = 0;
     int shownPosition = -2;

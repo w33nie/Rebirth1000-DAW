@@ -7,14 +7,14 @@
 #include "Widgets.h"
 
 //
-// The Mz7: a cartridge and a voice from it on an LCD, its performance knobs, and the same
+// The dx7: a cartridge and a voice from it on an LCD, its performance knobs, and the same
 // note roll as the sampler's - chords, any number of notes on a step, accents and ties.
 //
 class FmRack final : public juce::Component
 {
 public:
-    FmRack(debirth::Mz7&, debirth::Channel&, std::function<bool()> playing, const Theme&, ScaleBinding,
-           debirth::Rack&, int owner);
+    FmRack(rebirth1000::SynthDX7&, rebirth1000::Channel&, std::function<bool()> playing, const Theme&, ScaleBinding,
+           rebirth1000::Rack&, int owner);
     PatternPanel& patternPanel() { return patterns; }
     void selectAutomationParameter(const std::string& id, bool clear) { automation.selectParameter(id); if (clear) automation.clearSelectedParameter(); }
     bool hasAutomation(const std::string& id) const { return automation.parameterAutomated(id); }
@@ -41,7 +41,7 @@ private:
     void chooseSyx();
     void showCartridge();
 
-    debirth::Mz7& fm;
+    rebirth1000::SynthDX7& fm;
     std::function<bool()> playing;
     Theme theme;
 

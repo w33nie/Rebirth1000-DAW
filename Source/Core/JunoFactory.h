@@ -3,7 +3,7 @@
 
 #include "J106/Banks.h"
 
-namespace debirth
+namespace rebirth1000
 {
 inline const j106::Bank& currentJunoFactory()
 {

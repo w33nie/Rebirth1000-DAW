@@ -5,7 +5,7 @@
 
 #include <juce_audio_basics/juce_audio_basics.h>
 
-using namespace debirth;
+using namespace rebirth1000;
 
 namespace
 {
@@ -28,7 +28,7 @@ SampleRoll::SampleRoll(Track<NotePattern>& t, ScaleBinding binding) : track(t), 
     shownScaleRevision = scale.revision ? scale.revision() : 0;
 }
 
-void SampleRoll::setSpans(std::vector<Mz950::Span> s)
+void SampleRoll::setSpans(std::vector<Sampler950::Span> s)
 {
     spans = std::move(s);
     repaint();
@@ -201,7 +201,7 @@ void SampleRoll::paint(juce::Graphics& g)
         juce::String label;
         if (row < visibleNotes && pr >= 0)
         {
-            const Mz950::Span* span = nullptr;
+            const Sampler950::Span* span = nullptr;
             for (const auto& s : spans)
                 if (pr >= s.low && pr <= s.high) { span = &s; break; }
 
@@ -277,7 +277,7 @@ void SampleRoll::paint(juce::Graphics& g)
     for (int s = 0; s < length; ++s)
     {
         const auto c = cell(s, 0);
-        const int h = juce::jmax(1, p.velocityAt(s, Mz950::velocity, Mz950::accentVelocity) * (velocityHeight - 4) / 127);
+        const int h = juce::jmax(1, p.velocityAt(s, Sampler950::velocity, Sampler950::accentVelocity) * (velocityHeight - 4) / 127);
         g.setColour(hitColour);
         g.fillRect(c.getX() + 2, getHeight() - 2 - h, c.getWidth() - 4, h);
     }
@@ -296,10 +296,10 @@ void SampleRoll::paint(juce::Graphics& g)
 
 //============================================================================== SamplerRack
 
-SamplerRack::SamplerRack(Mz950& s, Channel& c, std::function<bool()> p, const Theme& t, ScaleBinding scale,
+SamplerRack::SamplerRack(Sampler950& s, Channel& c, std::function<bool()> p, const Theme& t, ScaleBinding scale,
                          Rack& rack, int owner)
     : sampler(s), playing(p), theme(t), patterns(s.track, c, p), roll(s.track, scale),
-      scaleLock(scale), automation(rack, s.track, owner, false, SampleRoll::automationLabelWidth), strip(c, t.name.toUpperCase())
+      scaleLock(scale), automation(rack, s.track, owner, false, SampleRoll::automationLabelWidth), strip(c, t.name)
 {
     addAndMakeVisible(patterns);
     patterns.setTrackName(t.name);

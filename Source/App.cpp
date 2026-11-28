@@ -65,7 +65,7 @@ namespace
         {
             if (result == 5)
             {
-                if (auto* p = dynamic_cast<DebirthProcessor*>(getAudioProcessor()))
+                if (auto* p = dynamic_cast<RebirthProcessor*>(getAudioProcessor()))
                     shortcuts::showEditor(p->keyboardShortcuts, this);
             }
             else handleMenuResult(result);
@@ -73,7 +73,7 @@ namespace
 
         void closeButtonPressed() override
         {
-            auto* processor = dynamic_cast<DebirthProcessor*>(getAudioProcessor());
+            auto* processor = dynamic_cast<RebirthProcessor*>(getAudioProcessor());
             auto quit = [this] (bool keep)
             {
                 if (keep) pluginHolder->savePluginState();   // the rack to reopen with

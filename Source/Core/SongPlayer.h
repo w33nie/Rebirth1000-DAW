@@ -9,7 +9,7 @@
 #include <algorithm>
 #include <cmath>
 
-namespace debirth
+namespace rebirth1000
 {
 
 //
@@ -145,4 +145,4 @@ private:
     int sounding = 0;
 };
 
-} // namespace debirth
+} // namespace rebirth1000

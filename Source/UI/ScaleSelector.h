@@ -5,13 +5,13 @@
 
 #include "Widgets.h"
 
-class DebirthProcessor;
+class RebirthProcessor;
 
 // The project's visual master scale. It filters note rows only; choosing one never edits MIDI.
 class ScaleSelector final : public juce::Component
 {
 public:
-    explicit ScaleSelector(DebirthProcessor&);
+    explicit ScaleSelector(RebirthProcessor&);
 
     void refresh();
     void resized() override;
@@ -19,6 +19,6 @@ public:
 private:
     void showMenu(bool root);
 
-    DebirthProcessor& processor;
+    RebirthProcessor& processor;
     Pad rootButton, button;
 };

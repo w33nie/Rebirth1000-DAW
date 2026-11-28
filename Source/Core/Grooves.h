@@ -9,7 +9,7 @@
 #include <string>
 #include <vector>
 
-namespace debirth
+namespace rebirth1000
 {
 
 //
@@ -31,6 +31,6 @@ namespace debirth
 // unless a pattern below has a typing error in it, which the check makes sure it has not.
 //
 std::vector<std::string> writeGrooves(Rack&);
-std::vector<std::string> writeSamplerGrooves(Mz950&);
+std::vector<std::string> writeSamplerGrooves(Sampler950&);
 
-} // namespace debirth
+} // namespace rebirth1000

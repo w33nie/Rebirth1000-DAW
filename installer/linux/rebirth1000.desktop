@@ -2,7 +2,7 @@
 Type=Application
 Name=Rebirth1000
 GenericName=Synth rack and sequencer
-Comment=A rack of the Mz synths, in the spirit of ReBirth RB-338
+Comment=A rack of electronic instruments, in the spirit of ReBirth RB-338
 Exec=rebirth1000
 Icon=rebirth1000
 Terminal=false

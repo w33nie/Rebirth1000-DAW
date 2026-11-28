@@ -6,7 +6,7 @@
 #include <algorithm>
 #include <cmath>
 
-using namespace debirth;
+using namespace rebirth1000;
 
 namespace arrange
 {
@@ -52,7 +52,7 @@ namespace
 
     bool isBlack(int pitch) { const int k = pitch % 12; return k == 1 || k == 3 || k == 6 || k == 8 || k == 10; }
 
-    int drumVoices(int machine) { return Rack::typeOf(machine) == Rack::M808 ? Mz808::voices : Mz909::voices; }
+    int drumVoices(int machine) { return Rack::typeOf(machine) == Rack::M808 ? Drum808::voices : Drum909::voices; }
 
     const char* drumName(int machine, int voice)
     {
@@ -596,7 +596,7 @@ void PartEditor::paint(juce::Graphics& g)
     if (! drums && Rack::typeOf(machine) == Rack::M950)
     {
         g.setFont(fonts::bold(8.5f));
-        const auto& sampler = machine == Rack::M950 ? state.processor.rack.mz950 : state.processor.rack.mz950b;
+        const auto& sampler = machine == Rack::M950 ? state.processor.rack.sampler950 : state.processor.rack.sampler950b;
         const bool drumDisk = juce::File(sampler.diskPath()).getFileName().equalsIgnoreCase("Drums.hfe");
         for (const auto& span : sampler.keySpans())
         {

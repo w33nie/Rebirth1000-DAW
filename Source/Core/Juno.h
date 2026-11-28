@@ -15,11 +15,11 @@
 #include <string>
 #include <vector>
 
-namespace debirth
+namespace rebirth1000
 {
 
 //
-// The Mz106's front panel, as the rack shows it: the sliders a player reaches for mid-song,
+// The 106's front panel, as the rack shows it: the sliders a player reaches for mid-song,
 // laid over the patch as offsets - 0 is the patch's own setting - and CHORUS, the patch's own
 // unless it is switched to OFF, I or II here, and VOLUME, as the plugin has it.
 //
@@ -38,7 +38,7 @@ struct JunoSettings
 const std::vector<Control<JunoSettings>>& controls106();
 
 //
-// The Mz106's engine, played from a pattern, with the bank of patches it is playing from.
+// The 106's engine, played from a pattern, with the bank of patches it is playing from.
 //
 // THREADS. The bank and the patch chosen from it belong to the message thread. The patch
 // reaches the audio thread through a lock the audio thread only ever tries - if the panel
@@ -47,10 +47,10 @@ const std::vector<Control<JunoSettings>>& controls106();
 //
 // A Juno-106 has no velocity, so neither does this: an accent plays as any other note.
 //
-class Mz106
+class Synth106
 {
 public:
-    Mz106();
+    Synth106();
 
     Knobs<JunoSettings> knobs;
     Track<NotePattern> track;
@@ -59,7 +59,7 @@ public:
 
     // ---------------------------------------------------------------- message thread
 
-    // the 128 patches Mz106 comes with, or a .syx from disk
+    // the 128 patches 106 comes with, or a .syx from disk
     void loadFactory(bool current = true);
     bool currentFactory() const { return revisedFactory.load(); }
     void resetControls();
@@ -146,4 +146,4 @@ private:
     int playingStep = 0;
 };
 
-} // namespace debirth
+} // namespace rebirth1000

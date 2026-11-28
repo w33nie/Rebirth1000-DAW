@@ -5,7 +5,7 @@
 
 #include "DX7/Banks.h"
 
-using namespace debirth;
+using namespace rebirth1000;
 
 namespace
 {
@@ -20,10 +20,10 @@ namespace
     }
 }
 
-FmRack::FmRack(Mz7& f, Channel& c, std::function<bool()> p, const Theme& t, ScaleBinding scale,
+FmRack::FmRack(SynthDX7& f, Channel& c, std::function<bool()> p, const Theme& t, ScaleBinding scale,
                Rack& rack, int owner)
     : fm(f), playing(p), theme(t), patterns(f.track, c, p), roll(f.track, scale),
-      scaleLock(scale), automation(rack, f.track, owner, false, SampleRoll::automationLabelWidth), strip(c, t.name.toUpperCase())
+      scaleLock(scale), automation(rack, f.track, owner, false, SampleRoll::automationLabelWidth), strip(c, t.name)
 {
     addAndMakeVisible(patterns);
     patterns.setTrackName(t.name);
@@ -31,7 +31,7 @@ FmRack::FmRack(Mz7& f, Channel& c, std::function<bool()> p, const Theme& t, Scal
     patterns.onChange = [this, &rack, owner] { rack.publishPatternAutomation(owner, patterns.patternIndex()); roll.repaint(); automation.refresh(); };
 
     styleBox(bankBox);
-    bankBox.setTooltip("The cartridge: one of the four Mz7 comes with, or a .syx you loaded.");
+    bankBox.setTooltip("The cartridge: one of the four dx7 comes with, or a .syx you loaded.");
     bankBox.onChange = [this]
     {
         const int id = bankBox.getSelectedId();

@@ -7,7 +7,7 @@
 #include <string>
 #include <vector>
 
-namespace debirth
+namespace rebirth1000
 {
 
 enum class ScaleType
@@ -46,4 +46,4 @@ bool scaleContains(int root, ScaleType, int midiPitch);
 // The MIDI pitches accepted in an inclusive range, in screen order when descending is true.
 std::vector<int> scalePitches(int root, ScaleType, int low, int high, bool descending = false);
 
-} // namespace debirth
+} // namespace rebirth1000

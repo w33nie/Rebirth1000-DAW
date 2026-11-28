@@ -21,7 +21,7 @@
 class TransportBar final : public juce::Component
 {
 public:
-    explicit TransportBar(DebirthProcessor&);
+    explicit TransportBar(RebirthProcessor&);
 
     void tick();
     void refresh();
@@ -40,7 +40,7 @@ public:
 private:
     void nudge();
 
-    DebirthProcessor& processor;
+    RebirthProcessor& processor;
 
     Pad toStart { "|<" }, play { "PLAY" }, stop { "STOP" }, rec { "REC" };
     ScaleSelector scaleSelector;
@@ -76,7 +76,7 @@ public:
 class RackView final : public juce::Component
 {
 public:
-    explicit RackView(DebirthProcessor&);
+    explicit RackView(RebirthProcessor&);
 
     void tick(bool blinkPhase);
     void refresh();
@@ -106,35 +106,35 @@ public:
 private:
     void folded();
 
-    DebirthProcessor& processor;
+    RebirthProcessor& processor;
     int flashing = -1, flashTicks = 0;
     int selected = -1;
-    RemoveButton removers[debirth::Rack::channels];
+    RemoveButton removers[rebirth1000::Rack::channels];
 
     // a panel for every slot: the first of each machine, then the second
-    MonoRack mz303, mz101;
-    DrumRack mz808, mz909;
-    SamplerRack mz950;
-    FmRack mz7;
-    JunoRack mz106;
-    MonoRack mz303b, mz101b;
-    DrumRack mz808b, mz909b;
-    SamplerRack mz950b;
-    FmRack mz7b;
-    JunoRack mz106b;
+    MonoRack synth303, synth101;
+    DrumRack drum808, drum909;
+    SamplerRack sampler950;
+    FmRack synthDX7;
+    JunoRack synth106;
+    MonoRack synth303b, synth101b;
+    DrumRack drum808b, drum909b;
+    SamplerRack sampler950b;
+    FmRack synthDX7b;
+    JunoRack synth106b;
 
     std::vector<juce::Component*> units()
     {
-        return { &mz303, &mz101, &mz808, &mz909, &mz950, &mz7, &mz106,
-                 &mz303b, &mz101b, &mz808b, &mz909b, &mz950b, &mz7b, &mz106b };
+        return { &synth303, &synth101, &drum808, &drum909, &sampler950, &synthDX7, &synth106,
+                 &synth303b, &synth101b, &drum808b, &drum909b, &sampler950b, &synthDX7b, &synth106b };
     }
 
     // f with each slot's panel, as its own type, and the slot
     template <class F>
     void eachUnit(F&& f)
     {
-        f(mz303, 0); f(mz101, 1); f(mz808, 2); f(mz909, 3); f(mz950, 4); f(mz7, 5); f(mz106, 6);
-        f(mz303b, 7); f(mz101b, 8); f(mz808b, 9); f(mz909b, 10); f(mz950b, 11); f(mz7b, 12); f(mz106b, 13);
+        f(synth303, 0); f(synth101, 1); f(drum808, 2); f(drum909, 3); f(sampler950, 4); f(synthDX7, 5); f(synth106, 6);
+        f(synth303b, 7); f(synth101b, 8); f(drum808b, 9); f(drum909b, 10); f(sampler950b, 11); f(synthDX7b, 12); f(synth106b, 13);
     }
     template <class F>
     void eachUnit(F&& f) const { const_cast<RackView*>(this)->eachUnit(std::forward<F>(f)); }
@@ -149,7 +149,7 @@ private:
 class MasterSection final : public juce::Component
 {
 public:
-    explicit MasterSection(DebirthProcessor&);
+    explicit MasterSection(RebirthProcessor&);
 
     void tick();      // from the panel's timer
     void refresh();   // after a load
@@ -158,7 +158,7 @@ public:
     void resized() override;
 
 private:
-    DebirthProcessor& processor;
+    RebirthProcessor& processor;
     LevelMeter meter;
     Pad limit { "LIMIT" };
     int limitIndex = -1;
@@ -172,7 +172,7 @@ private:
 class MainPanel final : public juce::Component, private juce::Timer
 {
 public:
-    explicit MainPanel(DebirthProcessor&);
+    explicit MainPanel(RebirthProcessor&);
     ~MainPanel() override;
 
     static constexpr int designWidth = 1280;
@@ -200,7 +200,7 @@ private:
     void updateKeyNudge();
     bool perform(shortcuts::Action);
 
-    DebirthProcessor& processor;
+    RebirthProcessor& processor;
     Look look;
 
     TransportBar transport;
@@ -223,10 +223,10 @@ private:
     int ticks = 0;
 };
 
-class DebirthEditor final : public juce::AudioProcessorEditor
+class RebirthEditor final : public juce::AudioProcessorEditor
 {
 public:
-    explicit DebirthEditor(DebirthProcessor&);
+    explicit RebirthEditor(RebirthProcessor&);
 
     void paint(juce::Graphics&) override;
     void resized() override;
@@ -234,9 +234,9 @@ public:
     static constexpr int minHeight = 800;   // the window's, in pixels
 
 private:
-    DebirthProcessor& owner;
+    RebirthProcessor& owner;
     MainPanel panel;
     juce::TooltipWindow tooltips { this, 700 };
 
-    JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(DebirthEditor)
+    JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(RebirthEditor)
 };

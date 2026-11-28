@@ -7,7 +7,7 @@
 #include <algorithm>
 #include <cstdint>
 
-namespace debirth
+namespace rebirth1000
 {
 
 //
@@ -150,4 +150,4 @@ private:
     bool running = false;
 };
 
-} // namespace debirth
+} // namespace rebirth1000

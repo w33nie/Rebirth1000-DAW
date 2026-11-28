@@ -4,7 +4,7 @@
 #include "RackAutomationLane.h"
 #include "Widgets.h"
 
-using namespace debirth;
+using namespace rebirth1000;
 
 namespace
 {

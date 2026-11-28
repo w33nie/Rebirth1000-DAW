@@ -5,7 +5,7 @@
 
 #include <algorithm>
 
-namespace debirth
+namespace rebirth1000
 {
 
 void Recorder::begin(int start, const bool arm[Rack::channels], bool over)
@@ -64,7 +64,7 @@ void Recorder::add(Rack& rack, const Rack::Played& p)
     {
         const int onset = (int)(p.step - run.first) * ticksPerStep;
         const bool is808 = Rack::typeOf(m) == Rack::M808;
-        for (int v = 0; v < (is808 ? Mz808::voices : Mz909::voices); ++v)
+        for (int v = 0; v < (is808 ? Drum808::voices : Drum909::voices); ++v)
             if (p.drumHits & (1u << v))
                 run.notes.push_back({onset, ticksPerStep / 2, is808 ? tr808::voiceInfo(v).note : tr909::voiceInfo(v).note,
                                      p.drumAccent ? 127 : 100});
@@ -179,4 +179,4 @@ void Recorder::apply(Rack& rack, Song& song, std::function<bool(int, int, int)> 
     }
 }
 
-} // namespace debirth
+} // namespace rebirth1000

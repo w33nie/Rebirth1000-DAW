@@ -8,7 +8,7 @@
 #include <cmath>
 #include <type_traits>
 
-namespace debirth
+namespace rebirth1000
 {
 
 namespace
@@ -149,14 +149,14 @@ const std::vector<Control<tr909::Settings>>& controls909()
 //============================================================================== Rack
 
 Rack::Rack()
-    : mz303(controls303(), 36),   // C2
-      mz101(controls101(), 48),   // C3, the 101's own middle
-      mz808(controls808()),
-      mz909(controls909()),
-      mz303b(controls303(), 36),
-      mz101b(controls101(), 48),
-      mz808b(controls808()),
-      mz909b(controls909())
+    : synth303(controls303(), 36),   // C2
+      synth101(controls101(), 48),   // C3, the 101's own middle
+      drum808(controls808()),
+      drum909(controls909()),
+      synth303b(controls303(), 36),
+      synth101b(controls101(), 48),
+      drum808b(controls808()),
+      drum909b(controls909())
 {
     std::fill(std::begin(keyMachine), std::end(keyMachine), (int8_t) -1);   // no key held
 
@@ -579,7 +579,7 @@ void Rack::updateMachine(int m)
     visit(m, [&](auto& x)
     {
         using T = std::decay_t<decltype(x)>;
-        if constexpr (isMono<T> || std::is_same_v<T, Mz950>) x.update(clock.isRunning(), clock.quarters(), clock.getTempo());
+        if constexpr (isMono<T> || std::is_same_v<T, Sampler950>) x.update(clock.isRunning(), clock.quarters(), clock.getTempo());
         else x.update();
     });
 }
@@ -698,7 +698,7 @@ void Rack::playMidi(const MidiIn& e)
         }
         else if constexpr (isDrums<T>)
         {
-            const int voice = std::is_same_v<T, Mz808> ? tr808::voiceForNote(note) : tr909::voiceForNote(note);
+            const int voice = std::is_same_v<T, Drum808> ? tr808::voiceForNote(note) : tr909::voiceForNote(note);
             if (on && voice >= 0) x.hit(voice, velocity >= 100 ? T::accentVelocity : 100);   // hard, accented
         }
         else
@@ -708,7 +708,7 @@ void Rack::playMidi(const MidiIn& e)
             else if (type == 0xE0) x.midiBend(((e.data2 & 127) << 7 | (e.data1 & 127)) - 8192);
             else if (type == 0xB0 && e.data1 == 1)
             {
-                if constexpr (std::is_same_v<T, Mz7>)   // the Mz7's MOD knob, so the panel follows it
+                if constexpr (std::is_same_v<T, SynthDX7>)   // the dx7's MOD knob, so the panel follows it
                     x.knobs.set(x.knobs.indexOf("wheel"), (float) velocity);
                 else
                     x.midiWheel(velocity);
@@ -1409,4 +1409,4 @@ void Rack::renderPcfEnvelope(int n)
     }
 }
 
-} // namespace debirth
+} // namespace rebirth1000

@@ -1,7 +1,7 @@
 #
 # Rebirth1000 for Linux: 64-bit x86 and arm64 (the Raspberry Pi 5) builds for Ubuntu 22.04 and
 # later, Raspberry Pi OS Bookworm, and other distributions
-# as new, as a beta - the app, the Mz950's disks beside it in disks/, and a read-me, in a
+# as new, as a beta - the app, the 950's disks beside it in disks/, and a read-me, in a
 # .tar.gz to unpack anywhere and run.
 #
 # Built on Ubuntu 22.04, the oldest the runners offer, so it runs on that and everything since:
@@ -12,7 +12,7 @@
 # Windows job has made the release, and it attaches the archive there.
 #
 # The rack plays the synths' own engines, compiled from their repositories, so those are
-# checked out beside this one, as on Windows. The Mz950's disks are made here too, by its
+# checked out beside this one, as on Windows. The 950's disks are made here too, by its
 # generator built with the .NET SDK (installer/mac/MakeDisks.csproj, which is not Mac-only).
 #
 # A compile error is read back through the API rather than from the log: the first forty
@@ -84,7 +84,7 @@ jobs:
         with:
           dotnet-version: "8.0.x"
 
-      - name: Mz950's disks
+      - name: 950's disks
         run: |
           mkdir -p ../Mz950/disks
           dotnet run --project installer/mac/MakeDisks.csproj -c Release --property:SynthRoot="$PWD/../Mz950" -- "$PWD/../Mz950/disks"
@@ -171,10 +171,10 @@ jobs:
           Conflicts: mzdebirth
           Provides: mzdebirth
           Homepage: https://github.com/w33nie/Rebirth1000
-          Description: rack of the Mz synths, in the spirit of ReBirth RB-338 (beta)
-           Seven machines - Mz303, Mz101, Mz808, Mz909, Mz950, Mz7 and Mz106 - played from a step
+          Description: rack of electronic instruments, in the spirit of ReBirth RB-338 (beta)
+           Seven machines - 303, 101, 808, 909, 950, dx7 and 106 - played from a step
            sequencer, with an Arrange window for whole songs, recording, automation and
-           export to WAV or FLAC. Includes the Mz950's sample disks.
+           export to WAV or FLAC. Includes the 950's sample disks.
           EOF
           sed -i 's/^          //' "$root/DEBIAN/control"
 

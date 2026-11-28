@@ -6,7 +6,7 @@
 #include <algorithm>
 #include <cmath>
 
-namespace debirth
+namespace rebirth1000
 {
 
 namespace
@@ -83,4 +83,4 @@ Key likeliestKey(const double* weights)
     return best;
 }
 
-} // namespace debirth
+} // namespace rebirth1000

@@ -35,7 +35,7 @@ ditto "$here/Rebirth1000.app" "$app_dir/Rebirth1000.app"
 xattr -dr com.apple.quarantine "$app_dir/Rebirth1000.app" 2>/dev/null || true
 echo "  Rebirth1000.app  ->  $app_dir"
 
-# The Mz950's disks, copied only where a disk of that name is not already there: they are
+# The 950's disks, copied only where a disk of that name is not already there: they are
 # yours to edit, and an update should not undo the edits.
 copied=0
 for disk in "$here"/Disks/*.hfe; do

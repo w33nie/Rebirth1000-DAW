@@ -8,7 +8,7 @@
 #include <algorithm>
 #include <cstddef>
 
-namespace debirth
+namespace rebirth1000
 {
 
 int machineKind(int machine)
@@ -29,8 +29,8 @@ bool takesPatches(int machine)
 
 const char* machineName(int machine)
 {
-    static const char* const names[Rack::channels] = { "Mz303", "Mz101", "Mz808", "Mz909", "Mz950", "Mz7", "Mz106",
-                                                       "Mz303 2", "Mz101 2", "Mz808 2", "Mz909 2", "Mz950 2", "Mz7 2", "Mz106 2" };
+    static const char* const names[Rack::channels] = { "303", "101", "808", "909", "950", "dx7", "106",
+                                                       "303 2", "101 2", "808 2", "909 2", "950 2", "dx7 2", "106 2" };
     return names[std::clamp(machine, 0, Rack::channels - 1)];
 }
 
@@ -130,7 +130,7 @@ namespace
 
     int drumVoices(int machine)
     {
-        return Rack::typeOf(machine) == Rack::M808 ? Mz808::voices : Mz909::voices;
+        return Rack::typeOf(machine) == Rack::M808 ? Drum808::voices : Drum909::voices;
     }
 
     constexpr int plain = 100, accented = 127;
@@ -233,7 +233,7 @@ Part partFromPattern(Rack& rack, int machine, int pattern, int repeats, bool inc
         using T = std::decay_t<decltype(x)>;
         if constexpr (isMono<T>)       monoNotes(part, x, pattern, repeats);
         else if constexpr (isDrums<T>) drumNotes(part, x, machine, pattern, repeats);
-        else                           samplerNotes(part, x.track, pattern, repeats, std::is_same_v<T, Mz950>);
+        else                           samplerNotes(part, x.track, pattern, repeats, std::is_same_v<T, Sampler950>);
     });
 
     const auto& source = rack.track(machine).pattern(pattern);
@@ -689,4 +689,4 @@ void SongDocument::changed()
     if (onChange) onChange(current);
 }
 
-} // namespace debirth
+} // namespace rebirth1000

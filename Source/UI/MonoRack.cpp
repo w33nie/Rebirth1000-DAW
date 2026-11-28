@@ -3,7 +3,7 @@
 
 #include "MonoRack.h"
 
-using namespace debirth;
+using namespace rebirth1000;
 
 namespace
 {
@@ -123,7 +123,7 @@ void NoteRoll::mouseDown(const juce::MouseEvent& e)
     }
 
     notePattern = track.selected.load();
-    finishNotes = track.beginWordEdit<debirth::stepsPerPattern>(notePattern, track.edited().steps);
+    finishNotes = track.beginWordEdit<rebirth1000::stepsPerPattern>(notePattern, track.edited().steps);
     lastStep = step;
     apply(step, row);
 }
@@ -268,7 +268,7 @@ MonoRack::MonoRack(Track<BassPattern>& track, Channel& c, std::function<bool()> 
                    Rack& rack, int owner)
     : playing(p), theme(t), rows(std::move(layout)),
       patterns(track, c, p), roll(track, hasAccent, rootNote, scale), scaleLock(scale),
-      automation(rack, track, owner, false), strip(c, t.name.toUpperCase())
+      automation(rack, track, owner, false), strip(c, t.name)
 {
     addAndMakeVisible(patterns);
     patterns.setTrackName(t.name);

@@ -10,7 +10,7 @@
 #include <limits>
 #include <optional>
 
-namespace debirth
+namespace rebirth1000
 {
 
 class Rack;
@@ -32,7 +32,7 @@ constexpr int ticksPerBar     = ticksPerQuarter * 4;
 namespace MachineKind { enum { Mono, Drums, Notes }; }
 int machineKind(int machine);
 
-// whether a part on the machine can choose its patch: the Mz950, the Mz7 and the Mz106
+// whether a part on the machine can choose its patch: the 950, the dx7 and the 106
 bool takesPatches(int machine);
 
 // The machines' names, in rack order, as saved and as the track list shows them.
@@ -65,8 +65,8 @@ struct Part
     // when the whole part is the loop. See resizePart.
     int loop = 0;
 
-    // The patch it plays on, by its number on the machine - a Mz950 programme, an Mz7 voice, an
-    // Mz106 patch: -1 for the one picked on the machine's panel. The machine changes to it as
+    // The patch it plays on, by its number on the machine - a 950 programme, an dx7 voice, an
+    // 106 patch: -1 for the one picked on the machine's panel. The machine changes to it as
     // the part starts. The other machines have no patches, and take no notice.
     int program = -1;
 
@@ -304,4 +304,4 @@ private:
     static constexpr size_t maxUndo = 100;
 };
 
-} // namespace debirth
+} // namespace rebirth1000

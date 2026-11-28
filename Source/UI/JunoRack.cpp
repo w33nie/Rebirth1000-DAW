@@ -3,7 +3,7 @@
 
 #include "JunoRack.h"
 
-using namespace debirth;
+using namespace rebirth1000;
 
 namespace
 {
@@ -20,10 +20,10 @@ namespace
     constexpr int factoryId = 1, loadedId = 2;
 }
 
-JunoRack::JunoRack(Mz106& j, Channel& c, std::function<bool()> p, const Theme& t, ScaleBinding scale,
+JunoRack::JunoRack(Synth106& j, Channel& c, std::function<bool()> p, const Theme& t, ScaleBinding scale,
                    Rack& rack, int owner)
     : juno(j), playing(p), theme(t), patterns(j.track, c, p), roll(j.track, scale),
-      scaleLock(scale), automation(rack, j.track, owner, false, SampleRoll::automationLabelWidth), strip(c, t.name.toUpperCase())
+      scaleLock(scale), automation(rack, j.track, owner, false, SampleRoll::automationLabelWidth), strip(c, t.name)
 {
     addAndMakeVisible(patterns);
     patterns.setTrackName(t.name);
@@ -31,7 +31,7 @@ JunoRack::JunoRack(Mz106& j, Channel& c, std::function<bool()> p, const Theme& t
     patterns.onChange = [this, &rack, owner] { rack.publishPatternAutomation(owner, patterns.patternIndex()); roll.repaint(); automation.refresh(); };
 
     styleBox(bankBox);
-    bankBox.setTooltip("The bank: the 128 patches Mz106 comes with, or a .syx you loaded.");
+    bankBox.setTooltip("The bank: the 128 patches 106 comes with, or a .syx you loaded.");
     bankBox.onChange = [this]
     {
         if (bankBox.getSelectedId() == factoryId && ! juno.isFactory())

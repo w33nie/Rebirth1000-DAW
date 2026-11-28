@@ -68,7 +68,7 @@ private:
 struct ScaleBinding
 {
     std::function<int()> root;
-    std::function<debirth::ScaleType()> scale;
+    std::function<rebirth1000::ScaleType()> scale;
     std::function<bool()> locked;
     std::function<void(bool)> setLocked;
     std::function<uint32_t()> revision;
@@ -77,7 +77,7 @@ struct ScaleBinding
     std::vector<int> pitches(int low, int high, bool descending = false) const
     {
         if (isLocked())
-            return debirth::scalePitches(root ? root() : 0, scale ? scale() : debirth::ScaleType::Major,
+            return rebirth1000::scalePitches(root ? root() : 0, scale ? scale() : rebirth1000::ScaleType::Major,
                                          low, high, descending);
         std::vector<int> all;
         for (int pitch = low; pitch <= high; ++pitch) all.push_back(pitch);
@@ -237,7 +237,7 @@ private:
 class PatternPanel final : public juce::Component
 {
 public:
-    PatternPanel(debirth::TrackBase&, debirth::Channel&, std::function<bool()> playing);
+    PatternPanel(rebirth1000::TrackBase&, rebirth1000::Channel&, std::function<bool()> playing);
     ~PatternPanel() override;
 
     void tick(bool blinkPhase);   // from the panel's timer
@@ -260,8 +260,8 @@ public:
     juce::Rectangle<int> editChainButtonBounds() const { return editChain.getBounds(); }
 
     // Shared by the pads and keyboard commands, including live song takeover.
-    static void chooseNumber(debirth::TrackBase&, debirth::Channel&, bool playing, bool songPlaying, int number);
-    static void chooseBank(debirth::TrackBase&, bool playing, int bank);
+    static void chooseNumber(rebirth1000::TrackBase&, rebirth1000::Channel&, bool playing, bool songPlaying, int number);
+    static void chooseBank(rebirth1000::TrackBase&, bool playing, int bank);
 
     // set by the panel: whether the song is playing, when a pattern picked takes the machine
     // over from its track (see Channel::liveWanted)
@@ -276,13 +276,13 @@ public:
 
 private:
 
-    debirth::TrackBase& track;
-    debirth::Channel& channel;   // for the machine's STOP
+    rebirth1000::TrackBase& track;
+    rebirth1000::Channel& channel;   // for the machine's STOP
     std::function<bool()> playing;
     bool compact = false;
 
-    Pad numbers[debirth::patternsPerBank];
-    Pad bankPads[debirth::banks];
+    Pad numbers[rebirth1000::patternsPerBank];
+    Pad bankPads[rebirth1000::banks];
     Pad acidGen { "ACID GEN" }, chain { "CHAIN" }, editChain { "EDIT" };
     Pad shuffle { "SHUFFLE" }, stop { "STOP" };
     Pad copy { "COPY" }, paste { "PASTE" }, clear { "CLEAR" };
@@ -340,7 +340,7 @@ private:
 class MixerStrip final : public juce::Component, public juce::SettableTooltipClient
 {
 public:
-    MixerStrip(debirth::Channel&, const juce::String& name);
+    MixerStrip(rebirth1000::Channel&, const juce::String& name);
 
     void refresh();
     void tick();   // the meter, from the panel's timer
@@ -357,12 +357,12 @@ public:
     // clicking it picks the machine - or, lit already, picks none. Set by the panel, which
     // knows which machine a channel is.
     //
-    static std::function<bool(const debirth::Channel&)> isMidi;
-    static std::function<void(const debirth::Channel&)> pickMidi;
-    static std::function<bool(const debirth::Channel&)> isMuted;
-    static std::function<bool(const debirth::Channel&)> isSoloed;
-    static std::function<void(const debirth::Channel&, bool)> setMuted;
-    static std::function<void(const debirth::Channel&, bool)> setSoloed;
+    static std::function<bool(const rebirth1000::Channel&)> isMidi;
+    static std::function<void(const rebirth1000::Channel&)> pickMidi;
+    static std::function<bool(const rebirth1000::Channel&)> isMuted;
+    static std::function<bool(const rebirth1000::Channel&)> isSoloed;
+    static std::function<void(const rebirth1000::Channel&, bool)> setMuted;
+    static std::function<void(const rebirth1000::Channel&, bool)> setSoloed;
 
     void paint(juce::Graphics&) override;
     void resized() override;
@@ -371,7 +371,7 @@ public:
 private:
     juce::Rectangle<int> plate() const { return getLocalBounds().reduced(6).removeFromTop(16); }
 
-    debirth::Channel& channel;
+    rebirth1000::Channel& channel;
     juce::String name;
     bool compact = false;
     bool midiLit = false;
@@ -425,7 +425,7 @@ struct ControlHooks
 // The knob or switch for one control on a machine's panel, talking straight to its value.
 //
 template <class S>
-std::unique_ptr<juce::Component> makeControl(debirth::Knobs<S>& knobs, int i, const Theme& theme)
+std::unique_ptr<juce::Component> makeControl(rebirth1000::Knobs<S>& knobs, int i, const Theme& theme)
 {
     const auto& c = knobs.control(i);
 

@@ -18,7 +18,7 @@
 class NoteRoll final : public juce::Component
 {
 public:
-    NoteRoll(debirth::Track<debirth::BassPattern>&, bool hasAccent, int rootNote, ScaleBinding);
+    NoteRoll(rebirth1000::Track<rebirth1000::BassPattern>&, bool hasAccent, int rootNote, ScaleBinding);
 
     bool tick(bool playing);   // true when a scale change altered its row count
     int rowCount() const;
@@ -45,7 +45,7 @@ private:
     int rowAt(int y) const;
     void apply(int step, int row);
 
-    debirth::Track<debirth::BassPattern>& track;
+    rebirth1000::Track<rebirth1000::BassPattern>& track;
     const bool hasAccent;
     const int rootNote;
     ScaleBinding scale;
@@ -74,9 +74,9 @@ public:
     using Row = std::vector<Section>;
 
     template <class Line>
-    MonoRack(Line& line, debirth::Channel& channel, std::function<bool()> playing,
+    MonoRack(Line& line, rebirth1000::Channel& channel, std::function<bool()> playing,
              const Theme& t, std::vector<Row> layout, bool hasAccent, ScaleBinding scale,
-             debirth::Rack& rack, int owner)
+             rebirth1000::Rack& rack, int owner)
         : MonoRack(line.track, channel, std::move(playing), t, std::move(layout), hasAccent,
                    line.rootNote, std::move(scale), rack, owner)
     {
@@ -106,9 +106,9 @@ public:
     bool hasAutomation(const std::string& id) const { return automation.parameterAutomated(id); }
 
 private:
-    MonoRack(debirth::Track<debirth::BassPattern>&, debirth::Channel&, std::function<bool()> playing,
+    MonoRack(rebirth1000::Track<rebirth1000::BassPattern>&, rebirth1000::Channel&, std::function<bool()> playing,
              const Theme&, std::vector<Row>, bool hasAccent, int rootNote, ScaleBinding,
-             debirth::Rack&, int owner);
+             rebirth1000::Rack&, int owner);
 
     static int countOf(const std::vector<Row>&);
 

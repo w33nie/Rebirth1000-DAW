@@ -11,7 +11,7 @@
 #include <memory>
 #include <vector>
 
-namespace debirth
+namespace rebirth1000
 {
 
 //
@@ -233,4 +233,4 @@ private:
     float tensionLow[2] {}, tensionDc[2] {};
 };
 
-} // namespace debirth
+} // namespace rebirth1000

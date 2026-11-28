@@ -5,7 +5,7 @@
 
 #include <algorithm>
 
-namespace debirth
+namespace rebirth1000
 {
 
 namespace
@@ -76,4 +76,4 @@ std::vector<int> scalePitches(int root, ScaleType type, int low, int high, bool 
     return pitches;
 }
 
-} // namespace debirth
+} // namespace rebirth1000

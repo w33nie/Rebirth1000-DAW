@@ -6,7 +6,7 @@
 #include <cstdint>
 #include <vector>
 
-namespace debirth
+namespace rebirth1000
 {
 struct AcidSettings
 {
