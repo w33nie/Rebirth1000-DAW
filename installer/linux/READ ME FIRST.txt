@@ -14,7 +14,7 @@ Raspberry Pi OS Bookworm or later.
 This is a beta. It's built on GitHub's Ubuntu machines and passes the same
 checks as the Windows version, but hasn't been tried much on real Linux desks.
 If something doesn't work, please say so on
-https://github.com/w33nie/Rebirth1000/issues
+https://github.com/w33nie/Rebirth1000-DAW/issues
 
 
 RUNNING IT

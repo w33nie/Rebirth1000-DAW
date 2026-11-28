@@ -1,642 +1,141 @@
 # Rebirth1000
 
-A rack of the Mz synths, played from a step sequencer, in the spirit of the old ReBirth
-RB-338: seven machines, each with its own panel, its own patterns and a channel on the mixer,
-all on one clock, with ReBirth's effects units and a reverb along the top. And beside the
-rack, an [Arrange window](#the-arrange-window) after Cubase on the Atari ST, to lay the
-patterns out as a song and write parts of any length - or [record](#recording-a-song) the
-rack into it as you play, as ReBirth did.
+Rebirth1000 is a standalone pattern sequencer and song arranger. Build a groove in **Rack**, record a performance into **Arrange**, then open a clip in the **MIDI Editor** to change individual notes or drum hits. The Rack and song share the instruments, mixer, effects, and transport.
 
-## New in this fork
+![Rebirth1000 Rack on Windows showing the 303 and 101 sequencers, mixer strips, and master and send effects](docs/images/rebirth1000-rack.png)
 
-- **Customizable keyboard shortcuts:** open **Options > Keyboard Shortcuts...** to assign
-  keys to transport, editing tools, track solo, pattern selection, automation visibility and
-  other actions. Conflicts are detected without interfering with text entry or editor-specific
-  controls. Assignments persist between launches, and **Restore Defaults** brings back the
-  original shortcuts.
-- **Toggle-based editing tools:** Arrow is now the default whenever no editing tool is active.
-  Brush/Pencil, Eraser, Scissors, Glue and Mute are mutually exclusive toggles with icon
-  buttons. Arrange and Editor remember their tool selections independently, preserve Pencil
-  submodes, and use the same toggle behavior from customizable keyboard shortcuts.
-- **Ableton Live-style automation lanes:** automation appears in dedicated lanes below the
-  Arrange window's MIDI clips instead of over them. The **AUTOMATION** button, or **A** by
-  default, shows and hides every lane. Select a parameter and use the brush to draw across its
-  lane, drag existing points to change timing and value, or erase individual points. Editing
-  follows **SNAP**, supports Ctrl+Z/Ctrl+Y, saves in the project, and plays continuous controls
-  with linear interpolation and switches with discrete changes. Existing automation recording
-  continues to work.
-- **Grid-based MIDI note painting:** in KEY EDIT or DRUM EDIT, hold the brush and drag
-  horizontally to paint every crossed Q-grid position. Painting works left or right, fills
-  positions skipped by fast mouse movement, stays on its starting pitch or drum lane, preserves
-  existing notes, and is undone or redone as one gesture.
-- **Improved Arrange track headers:** left-clicking a non-control area selects its track, while
-  right-clicking opens the existing track menu for that track. Dedicated Mute and Solo controls
-  retain their normal behavior regardless of the active editing tool.
-- **Shared Rack and Arrange Mute/Solo:** each instrument now has one explicit Mute state and one
-  Solo state shared by both views and by audio playback. Rack mixer strips include a new **S**
-  button directly below **MUTE**. Changes update both views immediately, multiple tracks may be
-  soloed together, explicit Mute takes precedence without clearing Solo, and the states survive
-  project saving and loading with backward-compatible handling for older projects.
+## First session
 
-See [Custom keyboard shortcuts](#custom-keyboard-shortcuts) and
-[Automation](#automation) for full instructions.
+1. Choose an audio output under **Options**. Use **New > Empty Rack** to start with empty patterns. Select **Rack** and use **+ INSTRUMENT** to add another machine.
+2. On the **808**, choose BD and activate steps 1, 5, 9, and 13. Select CH to add a hi-hat part. On the **303**, click pitches in the grid and add accents or slides below.
+3. Turn **Song Mode** off and press **Space** to hear the selected patterns. Each instrument has its own pattern selection. Change the tempo in the top transport.
+4. Use **REC** to capture a Rack performance into song clips. Switch to **Arrange** with **Tab**, enable **Song Mode**, and play the arrangement. Double-click a clip to edit it.
+5. Use **Save** to keep the project. **Export** in Arrange renders the song to WAV or FLAC.
 
-**[Tutorial](docs/tutorial.md)** - your first half hour, step by step &nbsp;·&nbsp;
-**[Troubleshooting](#troubleshooting)** - when a button seems to do nothing &nbsp;·&nbsp;
-**[Download](https://github.com/w33nie/Rebirth1000/releases/latest)**
+## Instruments
 
-![The rack: the transport and KEY section; the DIST, PCF, DELAY, REVERB and COMP units; the RACK and ARRANGE tabs, the OUT meter and LIMIT, and the song position; the Mz303 and the Mz101, each with its pattern section and mixer strip](docs/img/rack.png)
+| Instrument | Sound and Rack controls |
+| --- | --- |
+| **303** | Monophonic bass line with saw or square wave, resonant filter, envelope modulation, accents, and slides. |
+| **101** | Monophonic synthesizer with oscillator and sub-oscillator mixing, filter, envelope, LFO, and portamento. The pitch grid programs the line one step at a time. |
+| **808** | Drum machine with individual voice controls, tom/conga and other paired sounds, accents, and per-voice step editing. |
+| **909** | Drum machine combining synthesized percussion with sampled sounds. Select a voice to program its hits, mute it in the pattern, or edit its send settings. |
+| **950** | Polyphonic sampler that reads S900/S950 HFE disks and their programs. The Rack has a velocity lane. With the bundled drum disk, the editor labels the mapped piano keys with drum names. |
+| **106** | Polyphonic Juno-style synthesizer with a 128-patch factory bank, SysEx patch or bank loading, chorus, and patch morphing. |
+| **dx7** | Six-operator FM synthesizer with factory cartridges, SysEx cartridge loading, polyphonic sequencing, and patch selection. |
 
-It plays the synths' real engines - [Mz303](https://github.com/simozzer/Mz303),
-[Mz101](https://github.com/simozzer/Mz101), [Mz808](https://github.com/simozzer/Mz808),
-[Mz909](https://github.com/simozzer/Mz909), [Mz950](https://github.com/simozzer/Mz950),
-[Mz7](https://github.com/simozzer/Mz7) and [Mz106](https://github.com/simozzer/Mz106) -
-and its PCF is [MzPCF](https://github.com/simozzer/MzPCF)'s. Nothing is copied: each engine
-is compiled straight from its own repository, so a fix to a synth or the PCF reaches the rack
-too.
+## Rack
 
-## Getting it
+Each instrument has four banks of eight patterns. Select a bank and number, set **STEPS**, then enter notes or hits. Click a melodic instrument's **STEP SEQUENCER** strip to fold or unfold its grid. On drums, a drag starting on an empty step paints hits on; starting on an active step paints them off. Voice mutes belong to the selected drum pattern. The mixer strip controls the whole instrument's level, pan, sends, mute, solo, and effect routing.
 
-Download **Rebirth1000-*version*-win64-Setup.exe** from the
-[releases page](https://github.com/w33nie/Rebirth1000/releases) and run it. It installs the
-app, a Start menu entry, an uninstaller, and the Mz950's fifteen sample disks - a piano, a choir, woodwind, brass,
-strings, birdsong, the sea and whales among them; installing for just yourself needs no administrator rights. The
-**win64.zip** beside it is the same, to run without installing - keep the `disks` folder next
-to `Rebirth1000.exe`.
+**Pattern chains.** Click **Edit** beside **Chain**, then click pattern numbers on that instrument in playback order. Click a number twice to repeat it. Enable **Chain** to play the list in a loop. Each instrument advances at its own pattern boundaries, so a short drum pattern can repeat against a longer bass phrase.
 
-Windows 10 or 11, 64-bit. The app is not code-signed, so Windows may warn about an unknown
-publisher: choose **More info**, then **Run anyway**.
+**Copy and paste.** **Copy** captures the selected pattern. **Paste** replaces the destination, including its length and pattern automation. The keyboard commands use the same clipboard. A mono line can be pasted to another mono instrument or converted to pitched notes. Note patterns paste to compatible note instruments, and drum patterns paste within their originating drum track.
 
-### macOS (beta)
+**Acid generator and scale.** On melodic tracks, **ACID GEN** writes a new sequence into the selected pattern. Melody and rhythm variations explore a family of related sequences. Pitch, rhythm, accent, and gate locks retain those aspects across generations. Generated notes are editable and generation is undoable. The top transport selects the root and scale; melodic tracks can enable **Scale Lock** independently. Changing the master scale leaves existing notes in place.
 
-Download **Rebirth1000-*version*-macOS-beta.zip** from the
-[releases page](https://github.com/w33nie/Rebirth1000/releases) and unzip it. It holds the
-app and the Mz950's disks, for Apple Silicon and Intel Macs on macOS 11 or later.
+## Arrange and MIDI Editor
 
-It isn't signed by Apple, which takes a paid developer account, so macOS won't open it with a
-double-click. Install it from Terminal instead. Type `bash ` (with the space), drag
-`install.sh` from the unzipped folder into the Terminal window, and press Return:
+**Arrange** shows MIDI clips on a track timeline. Insert a Rack pattern from the track's context menu or record a performance. Select and move clips, trim or extend their edges, duplicate a selection, split with Scissors, or join with Glue. A clip can inherit its track color or have its own color through **Color** in the clip menu. Press **0** to mute selected clips as a group. Track mute and solo are separate mixer states shared with the Rack. Ctrl-click Solo to add or remove tracks from a solo group.
 
-    bash ~/Downloads/Rebirth1000-<version>-macOS-beta/install.sh
+**MIDI Editor** opens a clip as a piano roll or drum grid. Select and drag notes, change lengths, adjust velocities, quantize, or duplicate a selection. Brush paints notes or hits; Eraser can remove several during one drag. Double-click an existing note with Brush to erase it. Toggle the active tool off to return to Arrow. Arrange and Editor remember their tools independently.
 
-It puts the app in Applications and the disks in `~/Library/Application Support/Rebirth1000`,
-with no password needed, and clears the "downloaded from the internet" flag that would stop
-the app opening. `READ ME FIRST.txt` in the zip explains how to install by hand instead.
+**Recording and history.** Record pattern choices and parameter movements into a take, or overdub a performance over the song. An arrangement clip carries its own note data, so editing the clip and editing the source Rack pattern are separate operations. Use Undo and Redo for clip, note, pattern, and automation edits.
 
-It's a beta: built on GitHub's Macs, where it passes the same checks as the Windows version,
-but not yet tried on a real one. If something doesn't work, please
-[open an issue](https://github.com/w33nie/Rebirth1000/issues).
+## Automation
 
-### Linux (beta)
+| Location | Time reference | How to edit |
+| --- | --- | --- |
+| Rack | Selected pattern, for one instrument and parameter | Choose the parameter and paint step values in its lane. Drag **AUTOMATION STEPS** to set that parameter's loop length independently of the note pattern and other lanes. Double-click a step to clear it, or use the context menu to clear a step, parameter, or pattern's automation. |
+| Arrange | Song timeline or the automation carried by a recorded clip | Toggle **A**, choose the track or FX parameter, and use Pencil, Arrow, or Eraser to draw, move, or remove points. Continuous controls can interpolate between points; switches use stepped values. |
 
-For 64-bit x86 PCs running Ubuntu 22.04 or later, or another distribution as new, and for
-the **Raspberry Pi 5** on 64-bit Raspberry Pi OS (Bookworm or later). There are two
-downloads for each on the [releases page](https://github.com/w33nie/Rebirth1000/releases),
-`amd64`/`x86_64` for a PC and `arm64` for the Pi; the PC's are shown here:
+A red indicator beside a parameter means that track has stored automation for it. Switching to another Rack pattern changes the lane's contents. During song recording, Rack step automation is captured with the resulting clips, and manual control movements can be recorded on the timeline. Clip-associated automation travels with the clip. Drawing one drum voice's delay send edits that voice's parameter.
 
-- **rebirth1000_*version*_amd64.deb**, for Ubuntu, Debian, Mint and the like. Install it with
+## Effects and signal routing
 
-      sudo apt install ./rebirth1000_<version>_amd64.deb
+| Panel | Function |
+| --- | --- |
+| **DIST** | Waveshaping distortion with Amount and Shape. Use the mixer strip to route an instrument through it. |
+| **PCF** | Pattern-controlled filter with 32 modulation patterns, frequency, resonance, amount, decay, and low-pass or band-pass mode. |
+| **DELAY** | Tempo-synchronized echo with step length, triplets, feedback, and pan. The mixer sets each instrument's send level. |
+| **REVERB / SPRING REVERB** | Click the header to choose the room reverb or convolution spring tank. Each retains its own settings. The spring uses Decay, Tension, and Pre-delay. |
+| **DLY SEND** | Dedicated wet delay return for drum voices. Set each voice's send independently, including through automation. |
+| **FLANGER** | Each drum machine has a shared stereo flanger. Enable **FL** on individual voices and use the header selector to choose which machine's Depth and Speed the knobs control. |
+| **COMP** | Compressor with Ratio and Threshold controls, per-instrument routing, and a master enable switch. |
 
-  It puts Rebirth1000 in the applications menu and a `rebirth1000` command on the path, with the
-  app and its disks in `/opt/Rebirth1000`, and fetches the libraries it needs. Remove it with
-  `sudo apt remove rebirth1000`.
-- **Rebirth1000-*version*-linux-x86_64-beta.tar.gz**, for any distribution, nothing installed:
+The black **SEND FX** housing groups DLY SEND and FLANGER. The navy housings contain the other effects. The output meter and limiter indicator show the final mix level.
 
-      tar -xzf Rebirth1000-<version>-linux-x86_64-beta.tar.gz
-      cd Rebirth1000-<version>-linux-x86_64-beta
-      ./Rebirth1000
+## Default keyboard shortcuts
 
-  Keep the `disks` folder beside it. `READ ME FIRST.txt` in it lists the few libraries it
-  needs, if a minimal system lacks them.
+Open the shortcut settings under **Options** to reassign commands. On macOS, Command is also registered for the Ctrl combinations below.
 
-On a **Raspberry Pi 5**, install `rebirth1000_<version>_arm64.deb` the same way, and find
-Rebirth1000 under Sound & Video. The Pi is much slower than a desktop PC, so if the sound
-crackles, raise the buffer size under Options. It's built natively on GitHub's ARM machines,
-passes the same checks as the others, and has been played on a Pi 5.
+| Key | Context | Action |
+| --- | --- | --- |
+| Space | All views | Toggle playback |
+| Tab | All views | Toggle Rack and Arrange; from Editor, return to Arrange |
+| Left / Right arrow (hold) | All views | Drag / push transport timing |
+| Enter | Arrange, Editor | Play from cursor |
+| Numpad decimal / Numpad divide | Arrange, Editor | Return to start / toggle cycle |
+| Ctrl+Z / Ctrl+Y | All views | Undo / redo |
+| Ctrl+C / Ctrl+V | Rack | Copy / replace the selected pattern |
+| Ctrl+C / Ctrl+V | Arrange | Copy / paste the selection |
+| Ctrl+D | Arrange, Editor | Duplicate selected clips / notes |
+| Ctrl+A | Arrange, Editor | Select all clips / notes |
+| Delete or Backspace | Arrange, Editor | Delete selected clips, track, or notes |
+| 0 or Numpad 0 | Arrange | Toggle selected clip mute |
+| A | Arrange | Show or hide automation lanes |
+| B | Arrange, Editor | Toggle Brush |
+| Escape / Q | Editor | Return to Arrange / quantize notes |
 
-With no USB sound card plugged in, the Pi's **HDMI output** is the one that works: ALSA calls it
-`vc4-hdmi-1, MAI PCM i2s-hifi-0` (the number follows the HDMI port you used). Rebirth1000 chooses it
-the first time it runs on a Pi, so sound should come straight out of the monitor or TV. It never
-overrides a device you picked yourself — if you have already chosen one under Options, change it
-there.
+Separate Play, Stop, Record, Arrow, Eraser, Scissors, Glue, track Mute/Solo, and pattern-number and bank commands are available for assignment without default bindings.
 
-It plays through ALSA, which PipeWire and PulseAudio both provide. It runs under **WSL** on
-Windows 11 too; WSL has no sound card, so it needs ALSA's PulseAudio plugin, which the .deb
-installs and sets up - `READ ME FIRST.txt` says how by hand. It's a beta: built on GitHub's
-Ubuntu machines, where it passes the same checks as the Windows version, and run on Ubuntu
-24.04 under WSL, but not yet tried much on real Linux desktops.
+## Installation
 
-## Getting started
+The application and packages are named **Rebirth1000**. Package availability depends on the release. To run from source, follow the build steps below.
 
-**New to it? Start with the [tutorial](docs/tutorial.md)** - half an hour from the demo song
-to a song of your own. If a button seems to do nothing, see
-[Troubleshooting](#troubleshooting): usually it's SONG MODE.
+- **Windows x64:** run the Windows Setup executable or extract the portable ZIP. For the portable build, keep the supplied `disks` folder beside `Rebirth1000.exe`.
+- **macOS beta:** extract the macOS package and run its included `install.sh` with Bash. It installs the application and bundled sample disks for the current user. See the [macOS package notes](installer/mac/READ%20ME%20FIRST.txt).
+- **Linux beta:** extract the archive for your architecture and run `./Rebirth1000` with the disks directory beside it, or install the matching Debian package. See the [Linux package notes](installer/linux/READ%20ME%20FIRST.txt).
 
-- **Options** (top left) picks the audio output.
-- **The window**: drag it wider and everything grows with it; drag it taller (from 800
-  pixels) and you see more of the rack at once, or more of the song. It opens at the size
-  it was left.
-- **PLAY**, or the space bar, plays and **STOP** stops. A new rack opens on the **demo
-  song** - an acid rave tune made from the factory grooves, two minutes of intro, builds,
-  drops and a breakdown - in the Arrange window. Turn **SONG MODE** off and every machine
-  plays its own pattern, A1 to start with. **REC**, beside them, records the rack into the
-  song - see [Recording a song](#recording-a-song).
-- Pick another pattern on each machine's **PATTERN** pads - bank A to D, then 1 to 8. Picked
-  while playing, it blinks, and starts when the pattern playing comes round. The factory
-  banks are written so that pattern *n* of every machine plays with pattern *n* of the others:
-  **A** acid house, **B** techno, **C** electro, **D** deep house; in each, 1-3, 6 and 7 are
-  grooves, 4 and 8 fills, and 5 a breakdown.
-- **TEMPO** is to a tenth of a beat a minute: drag it or use the wheel for whole beats, with
-  **Shift** held for tenths, and double-click for 120.
-- **DRAG** and **PUSH**, beside it, work like the pitch bend on a CD deck, for playing the rack
-  in time with a record. Held, they slow the rack or hurry it - 3% at once, building to 10%
-  over two seconds - and let go, it is back on its tempo with the beat moved. The tempo shows
-  the bent figure while one is held. The **left and right arrow keys** do the same.
-- **NEW** brings the factory grooves back with a demo song - the **acid demo**, or the
-  **ambient demo** - or clears the rack to write your own.
-- **SAVE** and **LOAD** keep whole racks - patterns, knobs, mixer, effects and the song - in
-  `.mzdebirth` files. Closing the app with changes that haven't been saved asks whether to save
-  them first. **Save** writes them to the rack's file, or asks where the first time; **Don't
-  save** throws them away; **Cancel** keeps the app open. Next time it opens with the rack as
-  it was last saved.
-- **RACK** and **ARRANGE** (or Tab), under the effects, switch between the rack and
-  the Arrange window, where the patterns become a song - see below.
-- In the rack, the display beside **SONG MODE** shows where the song is, in bars, beats and
-  ticks: where it's playing, how far a recording has got, or the cursor.
-- **OUT**, in the same row, is the master's meter, and **LIMIT** beside it keeps the output
-  from clipping - see [Effects and the mixer](#effects-and-the-mixer). If LIMIT's light is
-  orange much of the time, turn the MASTER down a little.
-- **EXPORT**, in the Arrange window, saves the song as a WAV or FLAC file.
+## Build from source
 
-## Custom keyboard shortcuts
+Use Git, CMake 3.22 or newer, a C++17 compiler, and JUCE 9.0.2. Windows uses Visual Studio C++ Build Tools and the Windows SDK. macOS uses Xcode command-line tools. Linux also needs ALSA, FreeType, Fontconfig, and X11 development headers; the [Linux workflow](.github/workflows/linux.yml) lists the packages.
 
-Open **Options > Keyboard Shortcuts...**. Select an action, click **Assign key...**,
-then press the key combination. An action can have multiple keys. **Clear keys** removes
-its assignments; **Restore Defaults** restores all original shortcuts. Click **Save** to
-apply and keep changes, or **Cancel** to discard them. Conflicts name the other action;
-clear its assignment first if you want to reuse that key. Keys may be shared by actions
-that run in separate contexts, such as Arrange and the part editor.
+Clone the dependencies **beside** the application checkout. The upstream repository names below intentionally retain their original spelling. From the parent directory, using Bash or Git Bash:
 
-The original Space, held arrow keys, numeric-keypad transport, editing shortcuts,
-and editor Q/Escape keys remain the defaults. **A** shows or hides the Arrange automation
-lanes. Other additional actions (recording, editing tools, solo/mute selected track, and
-pattern/bank selection) start unassigned.
-The keypad Stop shortcut also works in Rack.
-Editor shortcuts act on notes when a part is open, and on parts in Arrange. Text fields
-and dialogs keep their normal keyboard behavior.
+```sh
+git clone https://github.com/w33nie/Rebirth1000-DAW.git
+git clone --branch 9.0.2 --depth 1 https://github.com/juce-framework/JUCE.git
+for engine in Mz303 Mz101 Mz808 Mz909 Mz950 Mz106 Mz7 MzPCF MzPCD; do
+  git clone "https://github.com/simozzer/$engine.git"
+done
+cd Rebirth1000-DAW
+```
 
-Solo and mute act on the selected Arrange track. Pattern/bank shortcuts act on that
-track's machine, or on the last machine clicked in Rack; click a machine first. They
-are inactive in the part editor and preserve the pads' normal playback switching rules.
-On Windows, shortcuts are stored separately from songs in
-`%APPDATA%\MzDebirth\KeyboardShortcuts.xml` and are loaded on the next launch.
+Generate the 950 sample disks before testing or packaging. On Windows, run `..\Mz950\AkaiS950Synth\build.ps1 -To ..\Mz950\disks` from PowerShell. On macOS or Linux, use the .NET 8 SDK:
 
-To run the shortcut regression checks as well as the sequencer checks:
+```sh
+mkdir -p ../Mz950/disks
+dotnet run --project installer/mac/MakeDisks.csproj -c Release --property:SynthRoot="$PWD/../Mz950" -- "$PWD/../Mz950/disks"
+```
 
-```powershell
-cmake --build build --config Release --target ShortcutCheck SeqCheck
+Configure, build, and run the sequencer, UI/shortcut, and 106 preset regression suites:
+
+```sh
+cmake -S . -B build -DCMAKE_BUILD_TYPE=Release
+cmake --build build --config Release --parallel
 ctest --test-dir build -C Release --output-on-failure
 ```
 
-## The Arrange window
+The standalone output is under `build/Rebirth1000_artefacts/Release/Standalone/`. Launch `Rebirth1000.exe` on Windows, open `Rebirth1000.app` on macOS, or run `Rebirth1000` on Linux. CMake accepts `JUCE_PATH` and individual engine path overrides. On Windows, `.\build.ps1` runs the sequencer check and builds the app; `.\build.ps1 -Release` also creates an installer and ZIP under `dist/` and requires Inno Setup 6.
 
-A second way to work, after Cubase on the Atari ST: the song laid out along a ruler of bars,
-a track for each machine down the left - the rack's six, in its order, one each - and on
-each track *parts*: notes of any length at any position, not 16-step patterns. The rack is
-still a click away, for the sound: every knob, fader and effect plays the song as it plays
-the patterns, and a track's **RACK** goes straight to its machine.
+## Project compatibility
 
-![The Arrange window with the demo song: EXPORT in the toolbar; a track for each machine, each with its RACK switch and AUTOMATION selector, the FX row under them, the rolls and risers building to each drop, and the recorded automation](docs/img/arrange.png)
+**Load** and **Save** use the existing `.mzdebirth` project format. Legacy machine identifiers resolve to the renamed instruments, including second instances. Factory track names migrate to the new labels; custom names are preserved. Historical settings locations remain in use so existing keyboard shortcuts, audio settings, and projects remain accessible. Keep externally referenced sample disks available when moving a project.
 
-The **demo song** a new rack opens with shows the way: bank A's grooves laid out over 64
-bars at 132 bpm, with parts written for it. In the first build the kick drops away, a 909
-snare roll speeds up from quarters to 32nds, and a 101 riser climbs C minor. Each build cuts
-out a beat before the drop, which lands with a crash. The breakdown holds the 101 long over
-the chords, gliding between them, and halfway through it a long snare roll starts, almost
-silent, and builds for eight bars into the second drop. The song has automation too: the
-909's snare level brings the rolls up, the 303's filter opens as the acid line comes in and
-through each build, the 101's filter opens with each riser, and its reverb is turned up for
-the breakdown. The 909's track carries both its grooves and the rolls, and
-the 101's both the lead and the risers and pad, which take turns. The Mz106 arpeggiates the chords
-on `ARP PULSE`, in sixteenths through both drops and eighths over the breakdown, its filter
-closed for the breakdown and opening into the second drop.
+## Credits and licensing
 
-The **ambient demo**, from **NEW**, is the other kind of song: something to fall asleep to.
-It's 64 bars at 72 bpm in E flat, about three and a half minutes, with no drums. The Mz950
-loads its `WHALES` disk, on the `WHALE SEA` programme, and holds the sea the whole way
-through, with whale calls drifting in over it. These are public-domain recordings of
-humpbacks, a blue whale, a fin whale and an orca. The Mz7 plays slow chords on `WARM PAD`,
-the 101 a slow melody through a long echo, and the 303 a soft low pulse. From bar 13 the
-Mz106 drifts in with a soft arpeggio on `SEQ PLUCK`, turning through the chords under a long
-echo, its filter sweeping slowly open and shut. At the end the sea fades away. The factory grooves are in the banks as usual, except the Mz950's, which need the drum
-disk.
-
-- **SONG MODE** (beside the tabs) chooses what plays the machines: the song, or - off, as
-  ReBirth's PATTERN mode - their patterns. Changed while playing, it waits for the bar.
-  PLAY in the Arrange window turns it on.
-- **Getting started:** right-click a track's lane and *Insert a pattern* from the rack. It
-  becomes a part that plays exactly as the pattern did - slides, accents, ties and shuffle
-  and all. Or play the
-  rack into the song live - see [Recording a song](#recording-a-song).
-- **The toolbox** is along the top, and on the right mouse button as on the ST:
-  - With no tool button selected, the default **ARROW** behavior picks, moves (to another track of the same kind too), copies with Alt-drag, and
-    resizes by the right edge. As with a clip in Ableton Live, a part dragged longer repeats
-    to fill the length, and dragged shorter and out again it still repeats its loop.
-  - The **brush** draws an empty part. Brush, Eraser, Scissors, Glue and Mute are toggles:
-    click one to activate it, or click the lit tool again to return to Arrow behavior.
-  - **ERASER** and **MUTE** do what they say.
-  - **SCISSORS** cuts a part in two.
-  - **GLUE** joins a part to the next.
-  - **SNAP** sets what they all keep to: a bar, a beat, a sixteenth, or nothing. The
-    toolbox menu also *Repeats* parts and renames them.
-  - **AUTOMATION** shows or hides the separate automation lane below every track. Its
-    default shortcut is **A**, and it can be reassigned under **Options > Keyboard
-    Shortcuts...**.
-- **A part's patch:** on the Mz950, the Mz7 and the Mz106, right-click a part and pick its
-  **Patch**: a programme, a voice or a patch of the machine's own. It plays on that patch
-  from its first note. A part left on *The panel's own* plays on whatever the machine's panel
-  has picked, so the song sounds the same however you come to a part, from the top or
-  halfway through. The patch's name shows at the right of the part's top line. Picked with
-  several parts selected, it goes on all of those on the same machine.
-- **The tracks:** one for each machine in the rack, so the song and the rack always match. M mutes a
-  track, S solos it, SH has it swing with the SHUFFLE knob, and **RACK** shows that machine
-  in the rack, ringed for a moment, to turn its knobs. Right-click a track to rename or
-  recolour it, or to clear its automation. **A** beside a track's name means it has
-  automation. Its separate lane is below the MIDI clips, and the **AUTOMATION** selector
-  picks which parameter to show or edit. The **FX** row under the tracks holds the effects units'
-  automation. A song saved by 0.5 or before with two tracks for one machine opens with them
-  merged into one, sounding as it did.
-- **The ruler:** click to move the cursor (and the song, while it plays). Drag the **L** and
-  **R** flags for the locators, or shift-drag to set both. Double-click to turn the cycle
-  on or off.
-- **The transport** along the bottom: back to the start, PLAY from the cursor, STOP (which
-  leaves the cursor where the song stopped), the position in bars, beats and ticks, the
-  locators, CYCLE and FOLLOW. The ST's numeric keypad works as it did: **Enter** plays,
-  **0** stops, **.** goes back to the start, and **/** turns the cycle on and off. With
-  **REC** on in the transport at the top, PLAY here records a take.
-- **Ctrl+Z** undoes any edit to the song and **Ctrl+Y** redoes it. **Ctrl+C** and
-  **Ctrl+V** copy parts and paste them at the cursor, **Delete** deletes them, and
-  **Ctrl+A** picks every part.
-- **EXPORT**, at the right of the toolbar, saves the song as a **WAV** or **FLAC** file, 24-bit
-  at 48 kHz. It renders the whole song, or just between the locators when CYCLE is on, with
-  four seconds more for the delay and reverb to ring out. It runs on a copy of the rack, much
-  faster than real time, so you can keep playing while it works. LIMIT is in the export as
-  it is in the output, so the file never clips. For an MP3, convert the WAV with any
-  converter.
-
-Double-click a part to edit it:
-
-- **KEY EDIT**, for the Mz303, Mz101 and Mz950:
-  - the keys down the side, and on the 950 the names of the samples its programme plays;
-  - draw notes with the brush, a **Q** long or dragged longer;
-  - with no tool selected, move and stretch them with the default Arrow behavior;
-  - on the 303 and 101, a note that overlaps the next slides into it, and is drawn joined
-    to it.
-- **DRUM EDIT**, for the Mz808 and Mz909: the instruments down the side. The brush paints
-  hits on the grid; start with Alt held to paint accented hits, or use Eraser to remove them.
-- **Both editors:**
-  - drag Eraser across notes or hits to erase a whole stroke in one Undo. Double-click an existing note with Arrow or Brush to erase just that note.
-  - brush and Eraser are toggles; click the active tool again to return to Arrow behavior.
-    Arrange and Editor remember their tool choices independently while the app is open;
-  - with the brush active, click for one note or drag horizontally to paint notes at every
-    crossed **Q** position. Painting stays on the lane where it began and leaves existing
-    notes unchanged;
-  - drag across the **VELOCITY** lane to draw the velocities - 110 and up is an accent;
-  - **Q** sets the grid, and **QUANTIZE** (or the Q key) moves the notes picked, or all of
-    them, on to it;
-  - **Escape** goes back to the Arrange window.
-
-![KEY EDIT on an Mz303 part, with its slides and accents](docs/img/key-edit.png)
-
-![DRUM EDIT on an Mz808 part: kick, clap and closed hats](docs/img/drum-edit.png)
-
-## The machines
-
-**+ MACHINE**, beside the RACK and ARRANGE tabs, adds a machine to the rack, and the **×** at
-the top right of a machine's panel takes it out again. Its patterns and knobs are kept, so
-putting it back brings it back as it was. Most racks don't want all seven. A machine left
-out has no panel, no track and no mixer channel, and costs nothing: it isn't played at all,
-which counts on a Raspberry Pi. Pick a machine that's already in and you get a second of
-it, for two 303s or two 909s. A second is a whole machine with its own
-patterns, knobs, patches and channel, and sits under its first in the rack and the Arrange
-window. A new rack has the first of each and no seconds. The demo songs put in the machines
-they play, and the rack saves which are in.
-
-**MIDI in.** Plug in a keyboard and pick it under **Options**, *Audio/MIDI Settings*. Then
-click a machine's name plate, at the top of its mixer strip. It lights green, and the keyboard
-plays that machine, over whatever the patterns or the song are playing. Each note lands on
-the sample it arrives on. One machine at a time: click another plate to move it, or the lit
-one for none.
-- **Mz303 and Mz101:** a mono synth plays the last key held. Playing legato slides from note
-  to note, as a 303 does, and letting go of a key falls back to the one still held. A hard
-  key, velocity 100 or more, is an accent.
-- **Mz808 and Mz909:** a drum machine's keys are its instruments, by the General MIDI drum map
-  its patterns use. C1 is the bass drum, D1 the snare.
-- **Mz950, Mz7 and Mz106:** these play chords. Pitch bend reaches all three. The mod wheel
-  turns the Mz7's MOD knob and the Mz106's mod lever, and moves the Mz950's wheel. A sustain
-  pedal holds the Mz7's notes, and works the Mz106's HOLD.
-
-A key is heard a buffer or two after it is played, so the buffer is what makes a keyboard
-feel tight or loose. On Windows, *Windows Audio* holds to about ten milliseconds whatever is
-asked. An audio interface with its own driver - pick **ASIO** in *Audio/MIDI Settings*, then
-its driver, at 64 to 256 samples - gets that down to two or three. Without one, try *Windows
-Audio (Low Latency Mode)*, which many built-in sound chips run at shorter buffers, and which a
-first run picks for itself. On a Mac, Core Audio takes any buffer; on Linux, pick a shorter one
-under ALSA, or use JACK.
-
-- **Mz303** - the full panel, and a piano-roll step editor with the 303's UP, DOWN, ACCENT
-  and SLIDE on every step. Click a cell for a note, click it again for a rest, drag along
-  to keep going. A slide holds the note over into the next step and glides to it.
-- **Mz101** - the panel in its sections, less what the rack does for it (its arpeggiator,
-  sequencer and clock). The same step editor without ACCENT, which the 101 has none of; its
-  SLIDE is a legato, which glides when PORTAMENTO is on AUTO. SYNC on TEMPO locks its
-  modulator to the rack.
-- **Mz808** and **Mz909** - the full panels, a column per instrument, and the hardware's way
-  of writing a beat: pick an instrument on the select row (or AC for the accents) and its
-  steps show on the sixteen keys. An instrument with steps written has a bright edge.
-- **Mz950** - plays S900/S950 disk images: **LOAD DISK**, then pick a programme. Its steps
-  are a grid of notes, any number on a step, with ACCENT and TIE rows; a tied step carries
-  on the notes it shares with the step before. The keys the programme plays are lit, and a
-  drum kit's are named by their samples. It opens with the drum disk that comes with Mz950;
-  **LOAD DISK** finds the other fourteen beside it - basses, leads, pads, keys, textures,
-  a grand piano, a choir singing "ooh" and "aah", woodwind, brass, solo and ensemble strings,
-  birdsong, the sea, and whales. Loading a disk puts the Mz950's knobs back where they start, all but GAIN.
-- **Mz7** - a DX7, from [Mz7](https://github.com/simozzer/Mz7): pick a cartridge - one of the
-  four it comes with, 128 voices of electric pianos, basses, brass, bells, pads and effects -
-  or **LOAD .SYX** for any DX7 cartridge, then a voice. **BRIGHT** moves the voice's
-  modulators, **ATTACK**, **DECAY** and **RELEASE** lengthen or shorten every envelope, and
-  **MOD** is the mod wheel, so whatever vibrato the voice gives it. Its steps are a grid of
-  notes like the Mz950's - chords, accents and ties.
-- **Mz106** - a Juno-106, from [Mz106](https://github.com/simozzer/Mz106): pick a patch from
-  the 128 it comes with, numbered as a 106 numbers them, A11 to B88 - or **LOAD .SYX** for
-  Juno-106 patches, a bank or a single one. **FREQ**, **RES**, **ENV**, **A** and **R** move
-  the patch's own sliders, **CHORUS** overrides its chorus, and **VOLUME** is the plugin's:
-  a single-note line wants it up, a chord doesn't. A 106 has no velocity, so accents play as
-  any other note. Its steps are a grid of notes like the Mz7's. Its chorus hisses as a real one does. **MORPH TO** picks a second
-  patch, and **MORPH** moves from one to the other. The sliders go step by step, as the 106
-  reads them, and the switches (waveforms, range, chorus, HPF) flip half way. Automate MORPH
-  in a song to sweep slowly from one sound to another.
-
-The step editors of the **Mz303**, **Mz101**, **Mz950**, **Mz7** and **Mz106** fold away: click
-the **STEP SEQUENCER** bar over one, and the machine folds down to its knobs, its pattern
-section and mixer strip packing down beside them (the inserts and MUTE as lettered keys that
-glow when on, the fader and meter on their sides). The bar stays where it was, under the
-knobs, to unfold it again. The drum machines fold the other way: their **SOUND** bar folds
-the knobs away and keeps the instrument select and the step keys, since once a pattern is
-down the steps are what you go back to. The rack remembers which are folded.
-
-![The whole rack in a tall window, the Mz303, Mz101 and Mz950 folded down to their knobs with their pattern sections and mixer strips packed beside them, the Mz808 and Mz909 in full](docs/img/rack-folded.png)
-
-Every machine has four banks of eight patterns, of up to sixteen steps (**STEPS**), with
-**COPY**, **PASTE** and **CLEAR**, and its own **SHUFFLE** switch: whether it swings with the
-transport's SHUFFLE knob. A copied pattern pastes onto another machine where it fits: a
-mono synth's line onto the other mono synth, or onto the Mz950, the Mz7 or the Mz106 as
-notes; their notes onto each other; a drum pattern only onto its own machine.
-Chords don't paste onto a mono synth.
-
-Each has a **STOP** too, for taking a machine out of the mix in time: pressed while playing,
-it blinks, and at the start of the next bar the machine lets go of its notes and plays
-nothing more - its delay and reverb ringing on. It stays lit while stopped. To bring it back,
-pick a pattern on its pads: it comes in again at the start of the next bar, from the top of
-that pattern. It works in SONG mode as well, where a stopped machine's notes go by unplayed.
-
-![The Mz808 and the Mz909, each with its pattern section and mixer strip: pan, the DELAY and REVERB sends, the inserts, the fader and its meter](docs/img/drum-machines.png)
-
-## Recording a song
-
-A song is made as it was in ReBirth, by playing the rack live: its patterns go into the
-Arrange window as you pick them, and the knobs you turn go in as
-[automation](#automation). Each stretch of one pattern on a machine becomes a part named
-after it (A1, B3 and so on), so the song shows what you played and when. A pattern picked
-always comes in on the next bar.
-
-### A take
-
-A take records every machine, from the cursor:
-
-1. Put the Arrange window's cursor where the take should go. It starts on that bar, or on
-   the next if the cursor is part way through one.
-2. Press **REC** in the transport at the top (it blinks), then **PLAY** in either transport,
-   or the space bar. Every machine plays its patterns from the top.
-3. Pick patterns, STOP machines and bring them back as you go. The take appears in the
-   Arrange window as you play, and in the rack the display beside SONG MODE shows how far it
-   has got.
-4. Press **STOP** to end the take, or **REC** again to end it and keep playing.
-
-The take records over every track for the bars it ran, including the bar it stopped in, and
-a STOPped machine leaves its bars empty. Recorded from SONG mode, the rack goes back to SONG
-mode when the take is over, so PLAY plays the song with the take in it. One **Ctrl+Z** takes
-the whole take back.
-
-### Playing patterns over the song
-
-While the song plays, a pattern picked on a machine takes that machine over from its track
-at the next bar and plays from the top, and the song's notes for it go by. Its pads stay
-dark while the machine follows the song, and light when a pattern has it. Click the lit
-pattern again to hand the machine back to the song at the next bar. STOP lets every pattern
-go, so the next PLAY plays the song as written.
-
-### Overdubbing
-
-An overdub records those patterns into the song as it plays:
-
-1. With the song playing, press **REC**. It lights, and the song plays on as before.
-2. Pick a pattern on any machine. It takes that machine over at the next bar, and from that
-   bar it's recorded into the machine's track. Change patterns, or pick them on other
-   machines, as you go.
-3. Press **REC** again. Every machine goes back to the song at the next bar (REC blinks
-   until then), and the overdub ends there.
-
-Only the bars each machine played are recorded over. Machines you didn't touch, and the rest
-of the song, stay as they were. STOP ends an overdub too, and one **Ctrl+Z** takes the whole
-of it back.
-
-### Automation
-
-In Rack playback a drawn step temporarily takes control of its parameter. At an empty step
-the sound returns to the current knob setting. An explicit linear ramp spans its two
-points. A knob held by hand takes priority. When a Rack pattern is inserted or recorded
-into Arrange, its automation travels with the clip. While the clip has an active value it
-takes precedence over the track lane. In a gap, the track lane or the knob supplies the value.
-
-During Song recording, Mute and Solo determine which tracks print notes and automation.
-The take keeps running. Unmuting a track resumes recording at the current song position.
-
-
-While a take or an overdub is recording, every knob and switch you move is recorded too, as
-ReBirth recorded its tweaks. That covers each machine's panel, its mixer strip (fader, pan,
-DELAY and REVERB sends, DIST, PCF and COMP switches, and MUTE), and the effects units along
-the top. To record moves alone over a song, start an overdub with **REC** and turn the knobs
-without picking a pattern.
-
-- A knob's moves are recorded from where you take hold of it to where you let go, replacing
-  whatever was recorded for that knob over those ticks.
-- When the song plays, the recorded knobs turn by themselves: knobs glide between the points
-  recorded, and switches jump. Take hold of one and the song leaves it to you until you let go.
-- In the Arrange window, each track draws automation in a separate lane below its MIDI
-  clips, low to high across the control's range, and shows an **A** beside its name when it
-  has any. The effects units' automation is in the lane below the **FX** row.
-- The **AUTOMATION** selector along the foot of each track, and of FX, chooses which lines
-  it draws. Choose one control to edit it: **PENCIL** adds points and draws while dragged,
-  **ARROW** drags a point in time and value, and **ERASER** deletes individual points.
-  Point timing follows **SNAP**. Continuous knobs use straight lines between points;
-  switches hold their value until the next point. **Ctrl+Z** and **Ctrl+Y** undo and redo
-  each completed gesture.
-- To clear a track's automation, right-click it and choose **Clear automation**. Right-click
-  **FX** to clear the effects units'. Ctrl+Z brings it back.
-
-## Effects and the mixer
-
-ReBirth's four units, and a reverb, along under the transport:
-
-- **DIST** - ReBirth's own distortion, as [OpenRB-338](https://github.com/pingw33n/openrb-338) decoded
-  it: AMOUNT and SHAPE, 0 to 127 as ReBirth's. SHAPE 0 is ReBirth 1.5's hard clip; up from there
-  it goes ever further round ReBirth's waveshaper. The same as MzPCD's, compiled from its repository.
-- **PCF** - a filter played by one of 32 step patterns: struck on every sixteenth at that
-  step's level, closing again by DEC; low-pass or band-pass. The same as the
-  [MzPCF](https://github.com/simozzer/MzPCF) plugin, to use on any track in a DAW.
-- **DELAY** - echoes 1 to 16 sixteenths behind at the rack's tempo, or triplets, with
-  feedback and pan. They ring on after STOP.
-- **REVERB** - a room, from small to a long hall (**DECAY**), dark to bright (**TONE**), with
-  up to 150 ms of **PRE**-delay so the sound itself comes through first. A send, as the
-  DELAY is, and it too rings on after STOP.
-- **COMP** - ratio and threshold, for the channels switched into it, and for the whole mix
-  with **MASTER**.
-
-Each machine's mixer strip has its pan, its **DELAY** and **REVERB** sends, its switches
-into **DIST**, **PCF** and **COMP** - in that order, before the fader - its fader and **MUTE**, and a
-stereo **meter** beside the fader. The meter reads what the machine puts into the output,
-after its fader, pan and the MASTER: green to -12 dB, yellow to 0, and red over it, where
-that machine alone would take the output past full scale. It falls as a peak meter does,
-with the highest point held for a second.
-
-The factory rack is mixed to be heard at the level of a record. An 808 kick starts with one
-big half-cycle, with its body - the weight you hear - some 20 dB under it, so left alone it
-holds the whole mix down and the kick sounds thin. So the Mz808 goes through the **DIST**,
-at ReBirth's own 70, as well as the **COMP**: that shaves the spike and adds the harmonics that let a kick
-through small speakers, and the faders and MASTER come up into **LIMIT**. If your own rack
-sounds weak in the low end, try the same on its kick.
-
-The master has a meter too: **OUT**, beside the RACK and ARRANGE tabs, reads what the rack
-puts out, left and right, after the MASTER and LIMIT. **LIMIT**, next to it, is a limiter on
-the whole mix, the last thing before the output, so the rack never clips: it holds every
-peak under -0.3 dBFS, looking 1.5 ms ahead so it is ready for each one. It is on to start
-with. Its light is green while it waits and orange while it is taking something off - if it
-is orange much of the time, turn the MASTER or a fader down. Racks saved by 0.9 or before open
-with it on.
-
-## Root note and scale
-
-Use the two adjacent top-bar selectors to choose the global root note and scale. Enable Scale Lock for a melodic track to use that scale when editing its notes.
-
-## Troubleshooting
-
-**I pick a pattern or a bank and nothing changes.** SONG MODE is on - it is when a new
-rack opens, on the demo song - so the song is playing the machines, not their pads. Click
-**SONG MODE** so its light goes off, and PLAY plays the patterns you pick. (With the song
-playing, a pattern you pick does take its machine over, from the next bar; click the lit
-pattern again to give the machine back to the song.)
-
-**I turn a knob and it springs back.** The song has automation for that knob - the demo
-song turns the 303's CUT OFF, the 101's FREQ and REVERB, and the 909's snare LEVEL. While
-you hold a knob it's yours; let go and the song has it again. Turn SONG MODE off, or clear
-the track's automation (right-click it in the Arrange window, **Clear automation**).
-
-**PLAY plays the demo song, not my patterns** - the same thing: SONG MODE is on.
-
-**A machine is silent.** Check its **STOP** (lit means stopped - pick a pattern to bring it
-back), its **MUTE**, its fader, and in the Arrange window the track's **M** and **S**. A
-pattern can also simply be empty: the Mz808's and Mz909's steps show for one instrument at a
-time, picked on the select row.
-
-**No sound at all.** **Options**, top left, picks the output device. On Linux under WSL,
-see the [Linux section](#linux-beta) - WSL needs ALSA's PulseAudio plugin.
-
-**It crackles.** Raise the buffer size in **Options**. If the **LIMIT** light is orange much
-of the time, the mix is running into the limiter: turn the MASTER or a fader down.
-
-**The step grid is missing.** That machine is folded: click its **STEP SEQUENCER** bar.
-
-**I lost my work.** **Ctrl+Z** in the Arrange window undoes edits to the song, takes and
-overdubs included. Closing asks before throwing unsaved changes away, and the app reopens
-with the rack as it was last saved, but **SAVE** is the only way to keep a rack for good.
-
-Something else? Please [open an issue](https://github.com/w33nie/Rebirth1000/issues).
-
-## Building
-
-On Windows, with Visual Studio's C++ tools. The repositories go side by side:
-
-    src\
-        JUCE\         9.0.2
-        Mz101\
-        Mz303\
-        Mz808\
-        Mz909\
-        Mz950\        (or VirtualS950, its old name)
-        Mz7\
-        Mz106\
-        MzPCF\
-        Rebirth1000\
-
-Mz950's sample disks are not in its repository. Make them once, with its disk generator:
-
-    ..\Mz950\AkaiS950Synth\build.ps1 -To ..\Mz950\disks
-
-then
-
-    .\build.ps1             the sequencer check, then the standalone app
-    .\build.ps1 -NoApp      the check only
-    .\build.ps1 -Release    and the installer and the zip, into dist\ (needs Inno Setup 6)
-
-The check (`Tests/SeqCheck.cpp`) holds the sequencer to its timing, slides and pattern
-changes, checks each effect and every factory groove, generates in all 24 keys, and plays
-each machine, before the app is built round it. It also holds the song to its sample: every
-factory groove made into parts must play bit for bit as its patterns do. The cycle, STOP,
-undo, a song edited while it plays, a part stretched to loop, a pattern played over the
-song, a take, an overdub, automation played back, LIMIT and EXPORT are each checked. Every
-control on the rack - 156 of them - is moved alone, by hand and by the song, and must move
-nothing else. The
-demo song is played through and held to its shape: drops louder than the intro and the
-breakdown, a beat of near silence before each, the long roll's snare level climbing, and
-every knob back where it started. So is the ambient demo: never a silent bar until the sea
-fades, nothing loud, and every knob back. It links no JUCE. Without the disks it skips the Mz950's
-checks and says so; `-Release` will not go on without them.
-
-Pushing a version tag (`git push origin v0.3.0`) builds the installer and zip on GitHub -
-disks and all - and attaches them to a draft release, with the notes in
-`docs/releases/<tag>.md`. A Mac job then adds `Rebirth1000-<version>-macOS-beta.zip` to the
-same draft. It's `.github/workflows/mac.yml`, which also runs on every push to `main` as a
-check. It makes the Mz950's disks itself, with the .NET SDK
-(`installer/mac/MakeDisks.csproj`): the same disks, byte for byte. A Linux job, `.github/workflows/linux.yml`, does the same on Ubuntu 22.04 and adds
-`Rebirth1000-<version>-linux-x86_64-beta.tar.gz` and `rebirth1000_<version>_amd64.deb`. It runs
-on every push to `main` too, and can be run by hand from the Actions tab with a release's tag
-to add the Linux downloads to a release made before them.
-
-Any of the other repositories can be somewhere else: pass `-DJUCE_PATH=`, `-DMZ101_PATH=`,
-`-DMZ303_PATH=`, `-DMZ808_PATH=`, `-DMZ909_PATH=`, `-DMZ950_PATH=` or `-DMZPCF_PATH=` to
-cmake.
-
-## Layout
-
-    Source/Core         the clock, patterns, machines, effects, mixer, keys and grooves - no JUCE
-                        Song.* and SongPlayer.h: the song, and how the audio thread plays it;
-                        Recorder.*: takes and overdubs; Bounce.*: EXPORT; DemoSong.*: the demo song
-    Source/UI           the panels
-    Source/UI/Arrange   the Arrange window, and KEY EDIT and DRUM EDIT
-    Source/Processor.*  the rack as a JUCE processor, and its saved state
-    Tests/SeqCheck.cpp  the check
-    Tests/KickProbe.cpp measures the kick and the mix's levels - a probe, not a check
-    Resources/          the app's icon, and Icon.cs, which draws it
-    installer/          the Inno Setup script, the zip's README, and mac/: the Mac's install
-                        script and READ ME FIRST, and how its build makes the disks (the
-                        Linux build's too); linux/: the Linux READ ME FIRST, and the .deb's
-                        launcher, menu entry and install scripts
-
-## Licence
-
-Created by Simon Moscrop.
+Rebirth1000 continues Simon Moscrop's [MzDebirth](https://github.com/simozzer/MzDebirth). The repository retains the original project history and attribution.
 
 Free software under the GNU AGPL v3, as the synths it plays; see LICENSE. The DIST, compiled
 from MzPCD's `Source/PCD/RebirthDist.h`, is a port of OpenRB-338's distortion, copyright (C)

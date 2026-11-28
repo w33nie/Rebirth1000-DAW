@@ -11,7 +11,7 @@ Runs on Apple Silicon and Intel Macs, macOS 11 or later.
 
 This is a beta. It's built on GitHub's Macs and passes the same checks as the
 Windows version, but nobody working on it has a Mac to try it on. If something
-doesn't work, please say so on https://github.com/w33nie/Rebirth1000/issues
+doesn't work, please say so on https://github.com/w33nie/Rebirth1000-DAW/issues
 
 
 INSTALLING - one command
@@ -60,4 +60,4 @@ MORE
 ----
 
 README.md is the manual. The source, the Windows version and every release:
-https://github.com/w33nie/Rebirth1000
+https://github.com/w33nie/Rebirth1000-DAW

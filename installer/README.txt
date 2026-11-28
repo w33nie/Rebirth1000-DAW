@@ -1,5 +1,5 @@
 Rebirth1000 @VERSION@ - a rack of electronic instruments on one step sequencer, for Windows (64-bit)
-https://github.com/w33nie/Rebirth1000
+https://github.com/w33nie/Rebirth1000-DAW
 
 The easiest way to install is Rebirth1000-@VERSION@-win64-Setup.exe from the releases
 page, which adds a Start menu entry and an uninstaller. This zip is for running it as
@@ -13,4 +13,4 @@ Choose "More info" then "Run anyway", or build from source.
 
 Created by Simon Moscrop.
 Free software under the GNU AGPL v3 - see LICENSE. Source code:
-https://github.com/w33nie/Rebirth1000/tree/v@VERSION@
+https://github.com/w33nie/Rebirth1000-DAW/tree/v@VERSION@

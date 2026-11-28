@@ -170,7 +170,7 @@ jobs:
           Replaces: mzdebirth
           Conflicts: mzdebirth
           Provides: mzdebirth
-          Homepage: https://github.com/w33nie/Rebirth1000
+          Homepage: https://github.com/w33nie/Rebirth1000-DAW
           Description: rack of electronic instruments, in the spirit of ReBirth RB-338 (beta)
            Seven machines - 303, 101, 808, 909, 950, dx7 and 106 - played from a step
            sequencer, with an Arrange window for whole songs, recording, automation and
