@@ -13,8 +13,6 @@ set(CMAKE_CXX_STANDARD_REQUIRED ON)
 set(JUCE_PATH  "${CMAKE_CURRENT_SOURCE_DIR}/../JUCE"  CACHE PATH "Where JUCE is checked out")
 set(MZ101_PATH "${CMAKE_CURRENT_SOURCE_DIR}/../Mz101" CACHE PATH "Where Mz101 is checked out")
 set(MZ303_PATH "${CMAKE_CURRENT_SOURCE_DIR}/../Mz303" CACHE PATH "Where Mz303 is checked out")
-set(MZ808_PATH "${CMAKE_CURRENT_SOURCE_DIR}/../Mz808" CACHE PATH "Where Mz808 is checked out")
-set(MZ909_PATH "${CMAKE_CURRENT_SOURCE_DIR}/../Mz909" CACHE PATH "Where Mz909 is checked out")
 set(MZPCF_PATH "${CMAKE_CURRENT_SOURCE_DIR}/../MzPCF" CACHE PATH "Where MzPCF is checked out")
 set(MZPCD_PATH "${CMAKE_CURRENT_SOURCE_DIR}/../MzPCD" CACHE PATH "Where MzPCD is checked out")
 set(MZ7_PATH   "${CMAKE_CURRENT_SOURCE_DIR}/../Mz7"   CACHE PATH "Where Mz7 is checked out")
@@ -36,7 +34,7 @@ if(NOT EXISTS "${JUCE_PATH}/CMakeLists.txt")
         "or pass -DJUCE_PATH=<wherever it is>.")
 endif()
 
-foreach(machine MZ101 MZ303 MZ808 MZ909 MZ7 MZ106 MZPCF MZPCD)
+foreach(machine MZ101 MZ303 MZ7 MZ106 MZPCF MZPCD)
     if(NOT EXISTS "${${machine}_PATH}/Source")
         message(FATAL_ERROR "No ${machine} at ${${machine}_PATH} - clone it beside this repository, "
                             "or pass -D${machine}_PATH=<wherever it is>.")
@@ -84,9 +82,9 @@ set(CORE_SOURCES
     Source/Core/Song.cpp
     "${MZ101_PATH}/Source/SH101/Engine.cpp"
     "${MZ303_PATH}/Source/TB303/Engine.cpp"
-    "${MZ808_PATH}/Source/TR808/Engine.cpp"
-    "${MZ909_PATH}/Source/TR909/Engine.cpp"
-    "${MZ909_PATH}/Source/TR909/Roms.cpp"
+    Source/DrumEngines/TR808/Engine.cpp
+    Source/DrumEngines/TR909/Engine.cpp
+    Source/DrumEngines/TR909/Roms.cpp
     "${MZ950_ENGINE}/Engine.cpp"
     "${MZ950_ENGINE}/Voice.cpp"
     "${MZ950_ENGINE}/Disk.cpp"
@@ -103,8 +101,7 @@ set(CORE_INCLUDES
     Source
     "${MZ101_PATH}/Source"
     "${MZ303_PATH}/Source"
-    "${MZ808_PATH}/Source"
-    "${MZ909_PATH}/Source"
+    Source/DrumEngines
     "${MZ950_PATH}/Plugin/Source"
     "${MZ7_PATH}/Source"
     "${MZ106_PATH}/Source"

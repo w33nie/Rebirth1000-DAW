@@ -101,12 +101,12 @@ The application and packages are named **Rebirth1000**. Package availability dep
 
 Use Git, CMake 3.22 or newer, a C++17 compiler, and JUCE 9.0.2. Windows uses Visual Studio C++ Build Tools and the Windows SDK. macOS uses Xcode command-line tools. Linux also needs ALSA, FreeType, Fontconfig, and X11 development headers; the [Linux workflow](.github/workflows/linux.yml) lists the packages.
 
-Clone the dependencies **beside** the application checkout. The 106 factory bank is included in this repository so fresh builds recall the same patches. The upstream repository names below intentionally retain their original spelling. From the parent directory, using Bash or Git Bash:
+Clone the dependencies **beside** the application checkout. The repository includes the 106 factory bank and the 808 and 909 drum cores used by the DAW. The drum cores retain the per-voice flanger and delay routing and the 909 snare smoothing. They derive from Simon Moscrop's [808](https://github.com/simozzer/Mz808) and [909](https://github.com/simozzer/Mz909) projects. The upstream repository names below intentionally retain their original spelling. From the parent directory, using Bash or Git Bash:
 
 ```sh
 git clone https://github.com/w33nie/Rebirth1000-DAW.git
 git clone --branch 9.0.2 --depth 1 https://github.com/juce-framework/JUCE.git
-for engine in Mz303 Mz101 Mz808 Mz909 Mz950 Mz106 Mz7 MzPCF MzPCD; do
+for engine in Mz303 Mz101 Mz950 Mz106 Mz7 MzPCF MzPCD; do
   git clone "https://github.com/simozzer/$engine.git"
 done
 cd Rebirth1000-DAW
