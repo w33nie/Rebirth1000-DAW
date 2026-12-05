@@ -68,7 +68,8 @@ public:
 
     void render(float* out, int numSamples);
     void renderRouted(float* dry, float* routed, int numSamples, uint32_t routeMask,
-                      float* send = nullptr, const float* gains = nullptr);
+                      float* send = nullptr, const float* gains = nullptr,
+                      float* spring = nullptr, const float* springGains = nullptr);
 
     // bumped on every hit, for the panel's lights
     uint32_t hitCount(int voice) const { return hits[voice].load(std::memory_order_relaxed); }
@@ -102,7 +103,7 @@ private:
 
     float dcX1[2] {}, dcY1[2] {}, dcCoef = 0.999f;
     int circuitVoice[circuits] {};
-    float route[circuits] {}, sendGain[circuits] {};
+    float route[circuits] {}, sendGain[circuits] {}, springGain[circuits] {};
     float routeCoef = 0.01f;
 
     std::atomic<uint32_t> hits[Voice::count] {};

@@ -134,7 +134,8 @@ void RackAutomationLane::publish()
     const int index = selectedIndex();
     if (index >= 0) pattern().publishLane(index, parameter, rack.paramStepped(owner, index));
     repaint();
-    if (auto* top = getTopLevelComponent()) top->repaint();
+    // The owning instrument also paints automation dots on its knobs.
+    if (auto* parent = getParentComponent()) parent->repaint();
     if (onAutomationChanged) onAutomationChanged();
 }
 
@@ -191,7 +192,7 @@ void RackAutomationLane::refresh()
         shownPosition = position;
         shownBase = base;
         repaint();
-        if (auto* top = getTopLevelComponent()) top->repaint();
+        lengthControl.repaint();
     }
 }
 

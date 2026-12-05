@@ -78,7 +78,7 @@ void Engine::prepare(double sampleRate)
     gainCoef = onePoleCoef(0.005f, fs);
     dcCoef = 1.0f - 2.0f * (float) pi * 8.0f / fs;
     dcX1[0] = dcX1[1] = dcY1[0] = dcY1[1] = 0.0f;
-    for (int c = 0; c < circuits; ++c) { circuitVoice[c] = 0; route[c] = sendGain[c] = 0.0f; }
+    for (int c = 0; c < circuits; ++c) { circuitVoice[c] = 0; route[c] = sendGain[c] = springGain[c] = 0.0f; }
     routeCoef = 1.0f - std::exp(-1.0f / (0.005f * fs));
 
     setSettings(settings);
@@ -170,7 +170,8 @@ void Engine::render(float* out, int numSamples)
     renderRouted(out, nullptr, numSamples, 0);
 }
 
-void Engine::renderRouted(float* dry, float* routed, int numSamples, uint32_t routeMask, float* send, const float* gains)
+void Engine::renderRouted(float* dry, float* routed, int numSamples, uint32_t routeMask, float* send, const float* gains,
+                          float* spring, const float* springGains)
 {
     for (int n = 0; n < numSamples; ++n)
     {
@@ -191,13 +192,18 @@ void Engine::renderRouted(float* dry, float* routed, int numSamples, uint32_t ro
         if (awake[CymC])  circuit[CymC]  = g[CymC]  * cym.process(metal);
         if (awake[HatC])  circuit[HatC]  = g[HatC]  * hat.process(metal);
 
-        float buses[2] {}, wetInput = 0.0f;
+        float buses[2] {}, wetInput = 0.0f, springInput = 0.0f;
         for (int c = 0; c < circuits; ++c)
         {
             const float target = routed != nullptr && (routeMask & (1u << circuitVoice[c])) != 0 ? 1.0f : 0.0f;
             route[c] += (target - route[c]) * routeCoef;
             buses[0] += circuit[c] * (1.0f - route[c]);
             buses[1] += circuit[c] * route[c];
+            if (spring && springGains)
+            {
+                springGain[c] += (springGains[circuitVoice[c]] - springGain[c]) * routeCoef;
+                springInput += circuit[c] * springGain[c];
+            }
             if (send && gains)
             {
                 sendGain[c] += (gains[circuitVoice[c]] - sendGain[c]) * routeCoef;
@@ -224,6 +230,7 @@ void Engine::renderRouted(float* dry, float* routed, int numSamples, uint32_t ro
         // the mixer's coupling capacitor
         const float masterGain = master.next(gainCoef);
         if (send) send[n] = wetInput * masterGain;
+        if (spring) spring[n] = springInput * masterGain;
         for (int bus = 0; bus < 2; ++bus)
         {
             const float y = buses[bus] - dcX1[bus] + dcCoef * dcY1[bus];

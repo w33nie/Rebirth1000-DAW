@@ -110,6 +110,7 @@ public:
 
     void setColours(juce::Colour cap, juce::Colour pointer, juce::Colour legendInk);
     void setValueText(std::function<juce::String(double)> f) { slider.textFromValueFunction = std::move(f); }
+    void useCompactLegend() { compactLegend = true; repaint(); }
     void setLegend(const juce::String& l) { legend = l; repaint(); }
     void refresh();
 
@@ -123,6 +124,7 @@ public:
 
 private:
     juce::String legend;
+    bool compactLegend = false;
     juce::Colour legendInk { colours::ink };
     juce::Slider slider;
     std::function<float()> get;

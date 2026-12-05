@@ -35,6 +35,9 @@ struct EffectSettings
     // DELAY - a send
     int sendSteps = 3, sendTriplet = 0;
     float sendFeedback = 0.4f, sendPan = 0.0f;
+    float sendToSpring = 0, sendSpringHPF = 0, sendSpringRes = 0, sendSpringRate = 0.45f;
+    int sendSpringLFO = 0;
+    float sendSpringDecay = 0.55f, sendSpringTension = 0.5f, sendSpringPre = 0.0533333f;
     int   delaySteps    = 3;     // 1 to 16 sixteenths
     int   delayTriplet  = 0;     // and two thirds of that
     float delayFeedback = 0.4f;  // 0 to 1
@@ -140,6 +143,22 @@ private:
 // jumping, so it bends like a tape echo rather than clicking. The echoes are darkened a
 // little on each pass and can never run away.
 //
+class SpringSendInput
+{
+public:
+    void prepare(double sampleRate);
+    void process(float* direct, const float* echoes, int count, const EffectSettings& settings);
+    void clear() { prepare(rate); }
+    static float cutoffHz(float normalized);
+    static float rateHz(float normalized);
+private:
+    double rate = 48000, phase = 0;
+    float slew = 0, delayGain = 0, filterMix = 0, modulation = 0;
+    float cutoff = 0, resonance = 0, speed = 0.45f;
+    float previous = 0, next = 0.5f, band = 0, low = 0;
+    uint32_t randomState = 0x935ef274u;
+};
+
 class StepDelay
 {
 public:
@@ -148,7 +167,7 @@ public:
 
     // adds the echoes of `in` to left and right
     void process(const float* in, float* left, float* right, int n,
-                 double delaySamples, float feedback, float pan);
+                 double delaySamples, float feedback, float pan, float* wetTap = nullptr);
 
 private:
     std::vector<float> line;
@@ -211,13 +230,15 @@ class SpringReverb
 {
 public:
     static constexpr double maxPreDelay = Reverb::maxPreDelay;
-    SpringReverb();
+    explicit SpringReverb(bool drumSend = false);
     ~SpringReverb();
     SpringReverb(const SpringReverb&) = delete;
     SpringReverb& operator=(const SpringReverb&) = delete;
     void prepare(double sampleRate);
     void clear();
     int impulseSamples() const;
+    unsigned impulseLoadCount() const;
+    int maximumTailSamples() const;
     void process(const float* input, float* left, float* right, int n,
                  float decay, float tension, float preDelay);
 

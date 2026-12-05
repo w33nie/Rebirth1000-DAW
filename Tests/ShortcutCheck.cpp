@@ -285,10 +285,13 @@ int main()
         auto tweakSend = [&](float value)
         {
             const auto* table = &rack.drum909.effects;
-            const int send = 2 + Drum909::voices;
-            test->controlHeld(table, send, true);
-            test->controlMoved(table, send, value);
-            test->controlHeld(table, send, false);
+            for (int bank : {1, 2})
+            {
+                const int send = 2 + bank * Drum909::voices;
+                test->controlHeld(table, send, true);
+                test->controlMoved(table, send, value);
+                test->controlHeld(table, send, false);
+            }
         };
         advance(6); // halfway through step 1
         test->setTrackMuted(Rack::M909, true);
@@ -303,16 +306,19 @@ int main()
         tweakSend(.8f);
         check(test->taking() && rack.playing, "Mute, exclusive Solo and additive Solo keep the take running");
         test->endTake();
-        std::vector<int> drumTicks, autoTicks;
+        std::vector<int> drumTicks, autoTicks, springTicks;
         for (const auto& p : test->song.song().tracks[Rack::M909].parts)
         {
             for (const auto& n : p.notes) drumTicks.push_back(p.start + n.tick - p.sourceOffset);
             for (const auto& l : p.automation)
-                for (const auto& point : l.points) autoTicks.push_back(p.start + point.tick - p.sourceOffset);
+                for (const auto& point : l.points)
+                    (l.param == "rvbBD" ? springTicks : autoTicks).push_back(p.start + point.tick - p.sourceOffset);
         }
         check(drumTicks == std::vector<int>{0, 2*ticksPerStep, 4*ticksPerStep}
               && autoTicks.size() == 2 && autoTicks.front() == 0 && autoTicks.back() > 4*ticksPerStep,
               "Muted and solo-excluded intervals print neither notes nor step automation; resumed notes keep their ticks");
+        check(springTicks.size() == 1 && springTicks.front() == autoTicks.back(),
+              "master recording captures the eligible manual RVB knob move at its song tick");
         rack.playing = false;
 
         // Drum editor at one pixel per tick: 150px keyboard, 8px inset, 12px scrollbar.
@@ -573,6 +579,16 @@ int main()
         }
         if (auto* drums = dynamic_cast<DrumRack*>(unit))
         {
+            std::vector<juce::Rectangle<int>> delays, springs;
+            for (auto* child : drums->getChildren())
+            {
+                if (child->getName() == "DLY") delays.push_back(child->getBounds());
+                if (child->getName() == "RVB") springs.push_back(child->getBounds());
+            }
+            bool aligned = !delays.empty() && delays.size() == springs.size();
+            for (auto area : delays)
+                aligned &= std::find(springs.begin(), springs.end(), area.translated(0, area.getHeight())) != springs.end();
+            check(aligned, "Every drum column has a same-size RVB knob directly beneath DLY");
             std::vector<Pad*> mutes;
             Pad* unmute = nullptr;
             for (auto* child : drums->getChildren())
@@ -583,6 +599,16 @@ int main()
                 }
             const int owner = mutes.size() == rebirth1000::Drum808::voices ? rebirth1000::Rack::M808 : rebirth1000::Rack::M909;
             auto& track = static_cast<rebirth1000::Track<rebirth1000::DrumPattern>&>(processor->rack.track(owner));
+            bool sendsRegistered = true;
+            for (int v = 0; v < (int)mutes.size(); ++v)
+            {
+                const bool is909 = owner == rebirth1000::Rack::M909;
+                const std::string id = std::string("rvb") + (is909 ? tr909::voiceInfo(v).code : tr808::voiceInfo(v).code);
+                const int param = processor->rack.paramIndex(owner, id);
+                sendsRegistered &= param >= 0 && !processor->rack.paramStepped(owner, param)
+                    && (!is909 || processor->rack.automationVoices909(id) == (1u << v));
+            }
+            check(sendsRegistered, "Each voice exposes its own continuous spring-send automation ID");
             unsigned mask = 0;
             bool independent = unmute != nullptr && mutes.size() == (size_t)(owner == rebirth1000::Rack::M808 ? rebirth1000::Drum808::voices : rebirth1000::Drum909::voices);
             for (int i = 0; i < (int)mutes.size(); ++i)
@@ -1014,9 +1040,29 @@ int main()
     processor->rack.publishPatternAutomation(rebirth1000::Rack::M303, 2);
     processor->rack.sampler950.track.patterns[5].velocities[4] = 37;
     processor->rack.synth106.knobs.set(processor->rack.synth106.knobs.indexOf("freq"), -2.25f);
+    processor->rack.drum808.effects.rvb[tr808::Voice::LT] = 0.67f;
+    processor->rack.drum808.effects.rvb[tr808::Voice::LC] = 0.21f;
+    processor->rack.fx.set(processor->rack.fx.indexOf("sendSpringDecay"), 0.37f);
+    const char* sendControls[] = {"sendToSpring", "sendSpringHPF", "sendSpringRes", "sendSpringLFO", "sendSpringRate"};
+    for (const auto* id : sendControls)
+    {
+        const auto index = processor->rack.paramIndex(rebirth1000::Rack::M808, id);
+        check(index >= 0 && processor->rack.paramIndex(rebirth1000::Rack::M909, id) >= 0,
+              "shared send parameter exists in both drums");
+        processor->rack.paramSet(rebirth1000::Rack::M808, index, .8f);
+    }
     const auto savedRack = processor->save();
     auto loaded = std::make_unique<RebirthProcessor>();
     loaded->load(savedRack);
+    for (const auto* id : sendControls)
+    {
+        const int index = loaded->rack.fx.indexOf(id);
+        check(loaded->rack.fx.get(index) == processor->rack.fx.get(index), "shared send setting survives project reload");
+    }
+    check(loaded->rack.drum808.effects.rvb[tr808::Voice::LT] == 0.67f
+          && loaded->rack.drum808.effects.rvb[tr808::Voice::LC] == 0.21f
+          && loaded->rack.fx.read().sendSpringDecay == 0.37f,
+          "paired drum voices restore independent RVB sends and send-tank controls");
     check(loaded->rack.sampler950.track.patterns[5].velocityAt(4, 100, 127) == 37,
           "950 step velocities survive project reload");
     check(loaded->rack.synth106.currentFactory() && loaded->rack.synth106.knobs.read().freq == -2.25f,
@@ -1175,6 +1221,8 @@ int main()
     {
         machine.removeProperty("flDepth", nullptr); machine.removeProperty("flSpeed", nullptr);
         machine.removeProperty("flVoices", nullptr);
+        for (int v = 0; v < rebirth1000::DrumEffects::maxVoices; ++v)
+            machine.removeProperty("rvbSend" + juce::String(v), nullptr);
     }
     if (auto effects = legacyEffects.getChildWithName("Effects"); effects.isValid())
     {
@@ -1183,6 +1231,8 @@ int main()
     }
     auto legacyEffectsLoaded = std::make_unique<RebirthProcessor>();
     legacyEffectsLoaded->load(legacyEffects);
+    check(legacyEffectsLoaded->rack.drum808.effects.rvb[tr808::Voice::LT] == 0.f,
+          "older racks restore silent per-voice spring sends");
     bool allFlOff = true;
     for (int voice = 0; voice < tr808::Voice::count; ++voice) allFlOff &= ! legacyEffectsLoaded->rack.drum808.effects.fl[voice].load();
     check(allFlOff && legacyEffectsLoaded->rack.fx.get(legacyEffectsLoaded->rack.fx.indexOf("reverbType")) == 0.0f,

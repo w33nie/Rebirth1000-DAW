@@ -178,7 +178,7 @@ struct DrumEffects
     static constexpr int maxVoices = 16;
     std::atomic<float> depth { 0.45f }, speed { 0.25f };
     std::atomic<bool> fl[maxVoices] {};
-    std::atomic<float> send[maxVoices] {};
+    std::atomic<float> send[maxVoices] {}, rvb[maxVoices] {};
 
     uint32_t mask(int voices) const
     {
@@ -206,7 +206,17 @@ public:
     DrumEffects effects;
     Track<DrumPattern> track;
 
-    void prepare(double rate)      { engine.prepare(rate); flanger.prepare(rate); sendDelay.prepare(rate, 6.5); }
+    void prepare(double rate)
+    {
+        engine.prepare(rate);
+        flanger.prepare(rate);
+        sendDelay.prepare(rate, 6.5);
+        spring.prepare(rate);
+        springInputFilter.prepare(rate);
+        springReset.store(false);
+        springTail = 0;
+        previousDecay = EffectSettings{}.sendSpringDecay;
+    }
     void update()
     {
         pending = knobs.readAudio();
@@ -224,26 +234,57 @@ public:
         {
             return overrides && std::isfinite(overrides[i]) ? overrides[i] : base;
         };
-        float gains[voices];
+        if (springReset.exchange(false))
+        {
+            spring.clear();
+            springInputFilter.clear();
+            springTail = 0;
+        }
+        float gains[voices], springGains[voices];
         uint32_t mask = 0;
         for (int v = 0; v < voices; ++v)
         {
+            const float rvb = effective(2 + 2 * voices + v, effects.rvb[v].load());
+            springGains[v] = rvb * rvb;
             gains[v] = effective(2 + voices + v, effects.send[v].load());
             if (effective(2 + v, effects.fl[v].load()) >= 0.5f) mask |= 1u << v;
         }
         const double time = stepSamples * fx.sendSteps * (fx.sendTriplet ? 2.0 / 3.0 : 1.0);
-        float send[256];
+        constexpr int shared = 2 + 3 * voices;
+        EffectSettings inputSettings = fx;
+        inputSettings.sendToSpring = effective(shared, fx.sendToSpring);
+        inputSettings.sendSpringHPF = effective(shared + 1, fx.sendSpringHPF);
+        inputSettings.sendSpringRes = effective(shared + 2, fx.sendSpringRes);
+        inputSettings.sendSpringLFO = effective(shared + 3, (float)fx.sendSpringLFO) >= 0.5f;
+        inputSettings.sendSpringRate = effective(shared + 4, fx.sendSpringRate);
+        float send[256], springInput[256], wetDelay[256] {};
+        if (fx.sendSpringDecay != previousDecay)
+        {
+            springTail = spring.maximumTailSamples();
+            previousDecay = fx.sendSpringDecay;
+        }
         while (n > 0)
         {
             const int count = std::min(n, 256);
-            engine.renderRouted(left, right, count, mask, send, gains);
+            engine.renderRouted(left, right, count, mask, send, gains, springInput, springGains);
             flanger.process(left, right, count, effective(0, effects.depth.load()), effective(1, effects.speed.load()));
-            sendDelay.process(send, left, right, count, time, fx.sendFeedback, fx.sendPan);
+            sendDelay.process(send, left, right, count, time, fx.sendFeedback, fx.sendPan, wetDelay);
+            springInputFilter.process(springInput, wetDelay, count, inputSettings);
+            if (std::any_of(springInput, springInput + count, [](float x) { return x != 0.f; }))
+                springTail = spring.maximumTailSamples();
+            if (springTail > 0)
+            {
+                spring.process(springInput, left, right, count, fx.sendSpringDecay, fx.sendSpringTension, fx.sendSpringPre);
+                springTail -= count;
+            }
             left += count;
             right += count;
             n -= count;
         }
     }
+
+    unsigned springImpulseLoads() const { return spring.impulseLoadCount(); }
+    void resetSpringSend() { springReset.store(true); }
 
     void start() { track.rewind(); }
     void stop()  { track.position = -1; }
@@ -302,6 +343,11 @@ private:
     Engine engine;
     Flanger flanger;
     StepDelay sendDelay;
+    SpringSendInput springInputFilter;
+    SpringReverb spring {true};
+    std::atomic<bool> springReset { false };
+    int springTail = 0;
+    float previousDecay = 0.55f;
 };
 
 const std::vector<Control<tb303::Settings>>& controls303();

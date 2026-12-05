@@ -117,19 +117,27 @@ void DrumRack::configureFlSwitches()
             };
             addAndMakeVisible(*pad);
             auto voiceIndex = [this, column] { return columns[(size_t) column].activeVoice; };
-            auto param = [this, voiceIndex] { return 2 + (int) voiceList.size() + voiceIndex(); };
-            col.send = std::make_unique<Knob>("DLY", 0.f, 1.f, 0.f,
-                [this, voiceIndex] { return drumEffects.send[voiceIndex()].load(); },
-                [this, voiceIndex, param] (float value)
-                {
-                    drumEffects.send[voiceIndex()] = value;
-                    ControlHooks::move(&drumEffects, param(), value);
-                });
-            col.send->setColours(colours::pad, colours::stepOrange, theme.ink);
-            col.send->onHeld = [this, param] (bool held) { ControlHooks::hold(&drumEffects, param(), held); };
-            col.send->onAutomation = [this, param] (bool clear) { ControlHooks::select(&drumEffects, param(), clear); };
-            col.send->hasAutomation = [this, param] { return ControlHooks::hasAutomation(&drumEffects, param()); };
-            addAndMakeVisible(*col.send);
+            auto makeSend = [&](const char* label, auto& gains, int bank)
+            {
+                auto param = [this, voiceIndex, bank] { return 2 + bank * (int)voiceList.size() + voiceIndex(); };
+                auto knob = std::make_unique<Knob>(label, 0.f, 1.f, 0.f,
+                    [&gains, voiceIndex] { return gains[voiceIndex()].load(); },
+                    [this, &gains, voiceIndex, param](float value)
+                    {
+                        gains[voiceIndex()] = value;
+                        ControlHooks::move(&drumEffects, param(), value);
+                    });
+                knob->setName(label);
+                knob->setTooltip(bank == 1 ? "Delay send for this drum voice" : "Spring reverb send for this drum voice");
+                knob->setColours(colours::pad, colours::stepOrange, theme.ink);
+                knob->onHeld = [this, param](bool held) { ControlHooks::hold(&drumEffects, param(), held); };
+                knob->onAutomation = [this, param](bool clear) { ControlHooks::select(&drumEffects, param(), clear); };
+                knob->hasAutomation = [this, param] { return ControlHooks::hasAutomation(&drumEffects, param()); };
+                addAndMakeVisible(*knob);
+                return knob;
+            };
+            col.send = makeSend("DLY", drumEffects.send, 1);
+            col.rvb = makeSend("RVB", drumEffects.rvb, 2);
         }
     }
     refreshFlSwitches();
@@ -170,13 +178,13 @@ void DrumRack::selectAutomationParameter(const std::string& id, bool clear)
                 break;
             }
     }
-    else if (id.rfind("dly", 0) == 0)
+    else if (id.rfind("dly", 0) == 0 || id.rfind("rvb", 0) == 0)
     {
         for (int v = 0; v < (int)voiceList.size(); ++v)
-            if (id == "dly" + std::string(voiceList[v].code)) { context = v; break; }
+            if (id.substr(3) == voiceList[v].code) { context = v; break; }
     }
     else if (id == "accent") context = -2;
-    else if (id.rfind("mix", 0) != 0 && id != "volume" && id != "flDepth" && id != "flSpeed")
+    else if (id.rfind("mix", 0) != 0 && id.rfind("send", 0) != 0 && id != "volume" && id != "flDepth" && id != "flSpeed")
     {
         context = automationVoice >= 0 ? automationVoice : 0;
         bool resolved = false;
@@ -227,14 +235,14 @@ void DrumRack::updateAutomationContext(int voice)
         bool include = false;
         if (voice == -2) include = id.rfind("accent", 0) == 0;
         else if (voice == -1)
-            include = id == "volume" || id == "mixLevel" || id == "mixPan" || id == "mixDelay"
+            include = id.rfind("send", 0) == 0 || id == "volume" || id == "mixLevel" || id == "mixPan" || id == "mixDelay"
                    || id == "mixReverb" || id == "mixMute" || id == "mixDist" || id == "mixPcf"
                    || id == "mixComp" || id == "flDepth" || id == "flSpeed";
         else if (rack.typeOf(owner) == rebirth1000::Rack::M909)
             include = (rack.automationVoices909(id) & (1u << voice)) != 0;
         else
         {
-            include = id == "dly" + std::string(voiceList[(size_t) voice].code) || id.rfind(prefix, 0) == 0 || id == "fl" + std::string(voiceList[(size_t) voice].code);
+            include = id == "rvb" + std::string(voiceList[(size_t) voice].code) || id == "dly" + std::string(voiceList[(size_t) voice].code) || id.rfind(prefix, 0) == 0 || id == "fl" + std::string(voiceList[(size_t) voice].code);
             // Hardware-paired voices share their physical sound controls; show those controls
             // in both contexts while retaining each voice's independent FL route.
             if (! include && column >= 0)
@@ -265,6 +273,7 @@ void DrumRack::refreshFlSwitches()
         {
             col.fl->setLit(drumEffects.fl[col.activeVoice].load());
             col.send->refresh();
+            col.rvb->refresh();
         }
 }
 
@@ -396,7 +405,7 @@ void DrumRack::tick(bool blinkPhase)
 
 int DrumRack::preferredHeight() const
 {
-    const int knobs = isFolded() ? 0 : maxKnobs * knobHeight + labelHeight + 4 + 36;
+    const int knobs = isFolded() ? 0 : maxKnobs * knobHeight + labelHeight + 4 + 2 * sendHeight;
     const int height = 8 + 30 + FoldBar::height + 4 + knobs + 8 + 16 + 24 + 8 + 44 + 4
                      + RackAutomationLane::drumHeight + 10;
     return isFolded() ? juce::jmax(foldedMinimum, height) : height;
@@ -441,14 +450,16 @@ void DrumRack::resized()
         {
             col.fl->setVisible(! folded);
             col.send->setVisible(! folded);
-            col.send->setBounds(col.area.withY(col.area.getBottom()).withHeight(36).withSizeKeepingCentre(34, 36));
+            col.rvb->setVisible(! folded);
+            col.send->setBounds(col.area.withY(col.area.getBottom()).withHeight(sendHeight).withSizeKeepingCentre(34, sendHeight));
+            col.rvb->setBounds(col.send->getBounds().translated(0, sendHeight));
             auto band = col.area.withTrimmedTop(col.area.getHeight() - labelHeight);
             if (! folded) col.fl->setBounds(band.withSizeKeepingCentre(34, 18));
         }
     }
 
     inner.removeFromTop(8);
-    if (! folded) inner.removeFromTop(36);
+    if (! folded) inner.removeFromTop(2 * sendHeight);
     auto muteRow = inner.removeFromTop(14);
     inner.removeFromTop(2);
     auto select = inner.removeFromTop(24);
@@ -510,11 +521,5 @@ void DrumRack::paint(juce::Graphics& g)
         }
     }
 
-    if (! voices.empty())
-    {
-        const auto first = voices[0]->getBounds();
-        g.setColour(theme.inkDim);
-        g.setFont(fonts::bold(8.5f));
-        g.drawText("INSTRUMENT", first.getX(), first.getY() - 9, 100, 9, juce::Justification::bottomLeft);
-    }
+
 }

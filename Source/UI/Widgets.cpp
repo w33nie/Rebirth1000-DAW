@@ -274,8 +274,12 @@ void Knob::resized()
 void Knob::paint(juce::Graphics& g)
 {
     g.setColour(legendInk);
-    g.setFont(fonts::bold(9.5f));
-    g.drawText(legend, getLocalBounds().removeFromTop(12), juce::Justification::centred);
+    g.setFont(fonts::bold(compactLegend ? 8.5f : 9.5f));
+    const auto label = getLocalBounds().removeFromTop(12);
+    if (compactLegend)
+        g.drawFittedText(legend, label, juce::Justification::centred, 1, 0.65f);
+    else
+        g.drawText(legend, label, juce::Justification::centred);
     if (hasAutomation && hasAutomation())
     {
         g.setColour(juce::Colour(0xffe04444));
@@ -566,7 +570,7 @@ namespace
             g.fillAll(colours::mixer);
             g.setColour(colours::light);
             g.setFont(fonts::bold(12.0f));
-            g.drawText("EDIT CHAIN — " + trackName, getLocalBounds().reduced(8).removeFromTop(20), juce::Justification::centredLeft);
+            g.drawText("EDIT CHAIN â€” " + trackName, getLocalBounds().reduced(8).removeFromTop(20), juce::Justification::centredLeft);
         }
 
     private:
@@ -727,7 +731,7 @@ namespace
         void paint(juce::Graphics& g) override
         {
             g.fillAll(colours::mixer); g.setColour(colours::light); g.setFont(fonts::bold(13));
-            g.drawText("ACID GEN — " + trackName, getLocalBounds().reduced(10).removeFromTop(22), juce::Justification::centredLeft);
+            g.drawText("ACID GEN â€” " + trackName, getLocalBounds().reduced(10).removeFromTop(22), juce::Justification::centredLeft);
         }
 
     private:

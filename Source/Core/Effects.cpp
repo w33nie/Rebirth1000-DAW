@@ -35,7 +35,7 @@ const std::vector<Control<EffectSettings>>& controlsFx()
         { "pcfMode",       "MODE",     0,   1, nullptr, &S::pcfMode, "LP|BP" },
         { "delaySteps",    "STEPS",    1,  16, nullptr, &S::delaySteps },
         { "delayTriplet",  "TRIPLET",  0,   1, nullptr, &S::delayTriplet, "OFF|ON" },
-        { "delayFeedback", "F.BACK",   0,   1, &S::delayFeedback },
+        { "delayFeedback", "FB",   0,   1, &S::delayFeedback },
         { "delayPan",      "PAN",     -1,   1, &S::delayPan },
         { "compRatio",     "RATIO",    1,  20, &S::compRatio },
         { "compThreshold", "THRES",  -40,   0, &S::compThreshold },
@@ -50,8 +50,16 @@ const std::vector<Control<EffectSettings>>& controlsFx()
         { "limiter",       "LIMIT",    0,   1, nullptr, &S::limiter, "OFF|ON" },
         { "sendSteps", "STEPS", 1, 16, nullptr, &S::sendSteps },
         { "sendTriplet", "TRIPLET", 0, 1, nullptr, &S::sendTriplet, "OFF|ON" },
-        { "sendFeedback", "F.BACK", 0, 1, &S::sendFeedback },
+        { "sendFeedback", "FB", 0, 1, &S::sendFeedback },
         { "sendPan", "PAN", -1, 1, &S::sendPan },
+        { "sendSpringDecay", "DECAY", 0, 1, &S::sendSpringDecay },
+        { "sendSpringTension", "TENSION", 0, 1, &S::sendSpringTension },
+        { "sendSpringPre", "PRE", 0, 1, &S::sendSpringPre },
+        { "sendToSpring", "TO RVB", 0, 1, &S::sendToSpring },
+        { "sendSpringHPF", "HPF", 0, 1, &S::sendSpringHPF },
+        { "sendSpringRes", "RES", 0, 1, &S::sendSpringRes },
+        { "sendSpringLFO", "LFO", 0, 1, nullptr, &S::sendSpringLFO, "OFF|ON" },
+        { "sendSpringRate", "RATE", 0, 1, &S::sendSpringRate },
     };
     return table;
 }
@@ -180,6 +188,58 @@ void Compressor::process(float* left, float* right, int n, float thresholdDb, fl
 
 //============================================================================== StepDelay
 
+float SpringSendInput::cutoffHz(float v) { return 20.f * std::pow(375.f, v); }
+float SpringSendInput::rateHz(float v) { return 0.05f * std::pow(160.f, v); }
+
+void SpringSendInput::prepare(double sampleRate)
+{
+    *this = SpringSendInput{};
+    rate = sampleRate;
+    slew = 1.f - std::exp(-1.f / (0.008f * (float)rate));
+}
+
+void SpringSendInput::process(float* direct, const float* echoes, int count, const EffectSettings& s)
+{
+    const float send = s.sendToSpring * s.sendToSpring;
+    if (send == 0 && delayGain == 0 && s.sendSpringHPF == 0 && filterMix == 0) return;
+    for (int i = 0; i < count; ++i)
+    {
+        delayGain += slew * (send - delayGain);
+        if (send == 0 && delayGain < 1.e-7f) delayGain = 0;
+        const float input = direct[i] + echoes[i] * delayGain;
+        direct[i] = input;
+        filterMix += slew * ((s.sendSpringHPF > 0 ? 1.f : 0.f) - filterMix);
+        if (s.sendSpringHPF == 0 && filterMix < 1.e-7f)
+        {
+            filterMix = band = low = 0;
+            continue;
+        }
+        cutoff += slew * (s.sendSpringHPF - cutoff);
+        resonance += slew * (s.sendSpringRes - resonance);
+        modulation += slew * ((s.sendSpringLFO ? 1.f : 0.f) - modulation);
+        speed += slew * (s.sendSpringRate - speed);
+        phase += rateHz(speed) / rate;
+        if (phase >= 1)
+        {
+            phase -= 1;
+            previous = next;
+            randomState = 1664525u * randomState + 1013904223u;
+            next = (float)(randomState >> 8) / 8388608.f - 1.f;
+        }
+        const float p = (float)phase;
+        const float random = previous + (next - previous) * p*p*(3.f - 2.f*p);
+        const float hz = cutoffHz(std::clamp(cutoff + .22f * modulation * random, 0.f, 1.f));
+        const float g = std::tan(pi * std::min(hz / (float)rate, .45f));
+        const float k = 1.4142f - 1.08f * resonance;
+        // Topology-preserving state-variable high pass. Both integrators track the moving cutoff.
+        const float hp = (input - (k + g)*band - low) / (1.f + g*(k + g));
+        const float bp = g*hp + band;
+        band += 2.f*g*hp;
+        low += 2.f*g*bp;
+        direct[i] = input + filterMix * (hp - input);
+    }
+}
+
 void StepDelay::prepare(double rate, double maxSeconds)
 {
     line.assign((size_t) (rate * maxSeconds) + 8, 0.0f);
@@ -196,7 +256,7 @@ void StepDelay::clear()
 }
 
 void StepDelay::process(const float* in, float* left, float* right, int n,
-                        double delaySamples, float feedback, float pan)
+                        double delaySamples, float feedback, float pan, float* wetTap)
 {
     if (line.size() < 8) return;
 
@@ -223,6 +283,7 @@ void StepDelay::process(const float* in, float* left, float* right, int n,
         line[(size_t) write] = in[i] + std::tanh(damp * feedback);
         if (++write >= size) write = 0;
 
+        if (wetTap) wetTap[i] = y;
         left[i] += y * gl;
         right[i] += y * gr;
     }
@@ -339,7 +400,7 @@ void Flanger::process(float* dry, float* routed, int n, float depth, float speed
     if (line.size() < 8) return;
     const int size = (int) line.size();
     constexpr double twoPi = 6.283185307179586;
-    constexpr double stereoOffset = 0.523598775598299; // 30 degrees: wide, but mono friendly
+    constexpr double stereoOffset = 0.523598775598299; // preserve the original feedback-tap spacing
     const float smoothing = 1.0f - std::exp(-1.0f / (0.020f * (float) rate));
     for (int i = 0; i < n; ++i)
     {
@@ -380,16 +441,21 @@ void Flanger::process(float* dry, float* routed, int n, float depth, float speed
         const float feedback = 0.50f + 0.18f * smoothDepth;
         const float input = routed[i];
         const float bypass = dry[i];
-        // Soft limiting is confined to the recirculating path: attacks stay present in the
-        // dry component while pathological feedback can never run away.
+        // Bound the recirculating signal before writing the next delay sample.
         line[(size_t) write] = std::tanh(input + feedbackSample * feedback);
         if (++write == size) write = 0;
         feedbackSample = 0.5f * (wetL + wetR);
 
-        const float mix = 0.28f + 0.22f * smoothDepth; // reaches an even dry/wet balance
-        const float direct = input * (1.0f - mix);
-        dry[i] = bypass + direct + wetL * mix;
-        routed[i] = bypass + direct + wetR * mix;
+        const float mix = 0.28f + 0.22f * smoothDepth;
+        // Retain the attack on the routed bus. Narrow only the delayed component.
+        const float mid = 0.8f * wetL + 0.2f * wetR;
+        auto coloured = [&](float tapValue)
+        {
+            const float x = input + 1.10f * mix * (mid + 0.14f * (tapValue - mid));
+            return std::tanh(x * 0.92f) * 1.13f;
+        };
+        dry[i] = bypass + coloured(wetL);
+        routed[i] = bypass + coloured(wetR);
     }
 }
 
@@ -405,7 +471,7 @@ struct SpringReverb::Impl : public juce::Thread
         Prepared* next = nullptr;
     };
 
-    Impl() : Thread("Spring IR decay"), convolution(juce::dsp::Convolution::NonUniform { 256 }) {}
+    explicit Impl(bool send) : Thread("Spring IR decay"), convolution(juce::dsp::Convolution::NonUniform { send ? 2048 : 256 }), blockSize(send ? 128 : 2048) {}
     ~Impl() override
     {
         stopThread(2000);
@@ -456,6 +522,7 @@ struct SpringReverb::Impl : public juce::Thread
     {
         if (auto* ready = pending.exchange(nullptr, std::memory_order_acq_rel))
         {
+            ++loads;
             convolution.loadImpulseResponse(std::move(ready->buffer), originalRate,
                                              juce::dsp::Convolution::Stereo::no,
                                              juce::dsp::Convolution::Trim::no,
@@ -501,11 +568,12 @@ struct SpringReverb::Impl : public juce::Thread
     double originalRate = 44100.0;
     std::atomic<int> requested { -1 };
     std::atomic<Prepared*> pending { nullptr }, garbage { nullptr };
+    std::atomic<unsigned> loads {0};
     int built = -1;
-    static constexpr int blockSize = 2048;
+    const int blockSize;
 };
 
-SpringReverb::SpringReverb() : impl(std::make_unique<Impl>()) {}
+SpringReverb::SpringReverb(bool send) : impl(std::make_unique<Impl>(send)) {}
 SpringReverb::~SpringReverb() = default;
 
 void SpringReverb::prepare(double sampleRate)
@@ -543,12 +611,13 @@ void SpringReverb::prepare(double sampleRate)
     impl->original.applyGain(fixedNormalisation);
 
     auto initial = impl->shape(35); // existing 0.55 default
+    ++impl->loads;
     impl->convolution.loadImpulseResponse(std::move(initial), impl->originalRate,
                                           juce::dsp::Convolution::Stereo::no,
                                           juce::dsp::Convolution::Trim::no,
                                           juce::dsp::Convolution::Normalise::no);
-    impl->convolution.prepare({ sampleRate, (juce::uint32) Impl::blockSize, 2 });
-    impl->block.setSize(2, Impl::blockSize, false, false, true);
+    impl->convolution.prepare({ sampleRate, (juce::uint32) impl->blockSize, 1 });
+    impl->block.setSize(1, impl->blockSize, false, false, true);
     impl->built = 35;
     impl->requested.store(35);
     if (! impl->isThreadRunning()) impl->startThread(juce::Thread::Priority::low);
@@ -566,6 +635,14 @@ void SpringReverb::clear()
     tensionLow[0] = tensionLow[1] = tensionDc[0] = tensionDc[1] = 0.0f;
 }
 
+int SpringReverb::maximumTailSamples() const
+{
+    // Longest installed IR, maximum pre-delay, stereo tap and filter settling.
+    return (int)std::ceil(rate * (impl->original.getNumSamples() / impl->originalRate + maxPreDelay + 0.5));
+}
+
+unsigned SpringReverb::impulseLoadCount() const { return impl->loads.load(); }
+
 int SpringReverb::impulseSamples() const
 {
     return impl->convolution.getCurrentIRSize();
@@ -582,9 +659,8 @@ void SpringReverb::process(const float* input, float* left, float* right, int n,
     while (done < n)
     {
         impl->consumeReady();
-        const int count = std::min(Impl::blockSize, n - done);
+        const int count = std::min(impl->blockSize, n - done);
         auto* inL = impl->block.getWritePointer(0);
-        auto* inR = impl->block.getWritePointer(1);
         for (int i = 0; i < count; ++i)
         {
             // A mild asymmetric drive before the tank gives hard percussion a little of the
@@ -597,7 +673,7 @@ void SpringReverb::process(const float* input, float* left, float* right, int n,
             int read = preAt - delay; if (read < 0) read += preSize;
             const float wetInput = pre[(size_t) read];
             if (++preAt == preSize) preAt = 0;
-            inL[i] = inR[i] = wetInput;
+            inL[i] = wetInput;
         }
 
         juce::dsp::AudioBlock<float> audio(impl->block);
@@ -614,7 +690,7 @@ void SpringReverb::process(const float* input, float* left, float* right, int n,
             float* output[2] = { left, right };
             for (int side = 0; side < 2; ++side)
             {
-                float wet = impl->block.getSample(side, i);
+                float wet = impl->block.getSample(0, i);
                 tensionLow[side] += (wet - tensionLow[side]) * lp;
                 tensionDc[side] += (tensionLow[side] - tensionDc[side]) * hp;
                 wet = tensionLow[side] - tensionDc[side];

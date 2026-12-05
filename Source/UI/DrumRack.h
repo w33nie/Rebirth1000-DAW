@@ -81,13 +81,14 @@ private:
     DrumRack(rebirth1000::Track<rebirth1000::DrumPattern>&, rebirth1000::DrumEffects&, rebirth1000::Channel&, std::function<bool()> playing,
              const Theme&, std::vector<VoiceSpec>, Palette, rebirth1000::Rack&, int owner);
 
+    static constexpr int sendHeight = 36;
     struct Column
     {
         const char* label;
         std::vector<juce::Component*> controls;
         juce::Rectangle<int> area;
         std::unique_ptr<Pad> fl;
-        std::unique_ptr<Knob> send;
+        std::unique_ptr<Knob> send, rvb;
         int activeVoice = -1;
     };
 

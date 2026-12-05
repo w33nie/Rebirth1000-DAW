@@ -763,7 +763,10 @@ namespace
         if constexpr (isDrums<Machine>)
         {
             for (int i = 0; i < Machine::voices; ++i)
+            {
                 t.setProperty("dlySend" + juce::String(i), m.effects.send[i].load(), nullptr);
+                t.setProperty("rvbSend" + juce::String(i), m.effects.rvb[i].load(), nullptr);
+            }
             t.setProperty("flDepth", m.effects.depth.load(), nullptr);
             t.setProperty("flSpeed", m.effects.speed.load(), nullptr);
             juce::StringArray enabled;
@@ -777,13 +780,22 @@ namespace
     void loadMachine(const juce::ValueTree& root, const char* name, Machine& m)
     {
         const auto t = root.getChildWithName(name);
+        if constexpr (isDrums<Machine>)
+        {
+            m.resetSpringSend();
+            if (!t.isValid())
+                for (auto& gain : m.effects.rvb) gain = 0.f;
+        }
         if (! t.isValid()) return;
         loadKnobs(t, m.knobs);
         load(t, m.track);
         if constexpr (isDrums<Machine>)
         {
             for (int i = 0; i < Machine::voices; ++i)
+            {
                 m.effects.send[i] = juce::jlimit(0.0f, 1.0f, (float) t.getProperty("dlySend" + juce::String(i), 0.0f));
+                m.effects.rvb[i] = juce::jlimit(0.0f, 1.0f, (float) t.getProperty("rvbSend" + juce::String(i), 0.0f));
+            }
             m.effects.depth = (float) t.getProperty("flDepth", 0.45f);
             m.effects.speed = (float) t.getProperty("flSpeed", 0.25f);
             for (int i = 0; i < Machine::voices; ++i) m.effects.fl[i] = false;

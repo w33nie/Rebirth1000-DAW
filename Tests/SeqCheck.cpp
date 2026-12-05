@@ -859,6 +859,77 @@ void effects()
             (i < 3000 ? earlyDifference : echoes) += std::abs(wetL[i] - dryL[i]);
         check(earlyDifference < 1.0e-5 && echoes > 0.1, "drum send preserves the dry attack and returns its delayed echo");
 
+        Drum808 springSent(controls808());
+        springSent.prepare(rate);
+        springSent.update();
+        springSent.effects.rvb[tr808::Voice::BD] = 1.0f;
+        springSent.hit(tr808::Voice::BD, 100);
+        springSent.render(wetL.data(), wetR.data(), 1024);
+        springSent.effects.rvb[tr808::Voice::BD] = 0.f;
+        springSent.render(wetL.data()+1024, wetR.data()+1024, (int)wetL.size()-1024);
+        double beforePre = 0., afterSendOff = 0.;
+        for (size_t i = 0; i < wetL.size(); ++i)
+        {
+            const double difference = std::abs(wetL[i] - dryL[i]) + std::abs(wetR[i] - dryR[i]);
+            if (i < 370) beforePre += difference;
+            if (i > 12000) afterSendOff += difference;
+        }
+        check(beforePre < 1.e-6 && afterSendOff > 0.01,
+              "voice spring return adds only wet audio and keeps ringing after RVB returns to zero");
+
+        Drum808 echoOnly(controls808()), echoSpring(controls808());
+        for (auto* drum : { &echoOnly, &echoSpring })
+        {
+            drum->prepare(rate);
+            drum->update();
+            drum->effects.send[tr808::Voice::SD] = 1;
+            drum->hit(tr808::Voice::SD, 100);
+        }
+        echoOnly.render(dryL.data(), dryR.data(), 24000, delaySettings, 3000);
+        const auto loads = echoSpring.springImpulseLoads();
+        delaySettings.sendToSpring = 1;
+        echoSpring.render(wetL.data(), wetR.data(), 12000, delaySettings, 3000);
+        delaySettings.sendToSpring = 0;
+        delaySettings.sendSpringHPF = .9f;
+        delaySettings.sendSpringRes = 1;
+        delaySettings.sendSpringLFO = 1;
+        echoSpring.render(wetL.data()+12000, wetR.data()+12000, 12000, delaySettings, 3000);
+        double onset = 0, splash = 0, ring = 0;
+        for (int i=0; i<24000; ++i)
+        {
+            const double diff = std::abs(dryL[i] - wetL[i]);
+            if (i < 3300) onset += diff;
+            else if (i < 12000) splash += diff;
+            else ring += diff;
+        }
+        check(onset < 1.e-6 && splash > .01 && ring > .01 && loads == echoSpring.springImpulseLoads(),
+              "wet snare repeats excite spring after pre-delay and keep ringing without IR reloads");
+
+        auto filteredLevel = [&](float cutoff, float resonance, int lfo, float speed, float hz)
+        {
+            EffectSettings settings;
+            settings.sendSpringHPF = cutoff;
+            settings.sendSpringRes = resonance;
+            settings.sendSpringLFO = lfo;
+            settings.sendSpringRate = speed;
+            SpringSendInput filter;
+            filter.prepare(rate);
+            std::vector<float> tone(48000), silent(48000);
+            sine(tone, hz, .1f);
+            const auto original = tone;
+            filter.process(tone.data(), silent.data(), 48000, settings);
+            if (cutoff == 0) check(original == tone, "HPF OFF bypasses exactly with resonance and LFO enabled");
+            double energy = 0;
+            for (int i = 12000; i < 48000; ++i) energy += tone[i]*tone[i];
+            return energy;
+        };
+        const auto lowDry = filteredLevel(0,1,1,1,100);
+        check(filteredLevel(1,0,0,0,100) < lowDry * .001, "spring input HPF removes bass before the tank");
+        const auto neutral = filteredLevel(1,0,0,0,7500);
+        check(filteredLevel(1,1,0,0,7500) > neutral * 2, "RES emphasizes the 7.5 kHz cutoff");
+        auto slow = filteredLevel(.65f,1,1,0,850), fast = filteredLevel(.65f,1,1,1,850);
+        check(std::isfinite(fast) && std::abs(slow-fast) > 1, "smooth random modulation responds to RATE");
+
         // The DJ-style feedback sweep must be clearly resonant, bounded and mono-safe.
         Flanger effect;
         effect.prepare(rate);
@@ -882,6 +953,23 @@ void effects()
     }
 
     // SPRING REVERB: the bundled Fender tank IR, wet-only on the rack's send/return bus.
+    {
+        SpringReverb reference, drumSend(true);
+        reference.prepare(rate);
+        drumSend.prepare(rate);
+        float worst = 0;
+        for (int block = 0; block < 8192; ++block)
+        {
+            float drive[32]{}, oldL[32]{}, oldR[32]{}, newL[32]{}, newR[32]{};
+            if (block == 0) drive[0] = .7f;
+            reference.process(drive, oldL, oldR, 32, .55f, .5f, .0533333f);
+            drumSend.process(drive, newL, newR, 32, .55f, .5f, .0533333f);
+            for (int i=0; i<32; ++i)
+                worst = std::max({worst, std::abs(oldL[i]-newL[i]), std::abs(oldR[i]-newR[i])});
+        }
+        check(worst < 1.e-5f, "optimized send matches the reference spring impulse and its tail",
+              fmt("maximum sample difference %.3g", (double)worst));
+    }
     // Drum-like impulses and silence measure direct leakage, captured splash and tail level
     // separately rather than rewarding an ordinary loud room reverb.
     {
@@ -902,14 +990,21 @@ void effects()
                 std::this_thread::sleep_for(std::chrono::milliseconds(5));
             } while (std::chrono::steady_clock::now() < deadline);
             check(!changesLength || spring.impulseSamples() != initialSamples, "requested spring IR is ready before measurement");
+            // Allow the convolution engine's IR crossfade to settle on silence.
+            for (int i = 0; i < 4; ++i)
+                spring.process(silence.data(), left.data(), right.data(), (int)silence.size(), decay, tension, pre);
             spring.clear();
         };
         auto tail = [&] (float tension, float decay = 0.8f, float amplitude = 1.0f, float pre = 0.0f)
         {
             SpringReverb spring;
             prepareTank(spring, decay, tension, pre);
-            std::vector<float> in((size_t) n, 0.0f), l((size_t) n, 0.0f), r((size_t) n, 0.0f);
-            in[0] = amplitude; spring.process(in.data(), l.data(), r.data(), n, decay, tension, pre);
+            const int renderSamples = decay == 1.f ? spring.impulseSamples() + (int)rate : n;
+            std::vector<float> in(renderSamples), l(renderSamples), r(renderSamples);
+            in[0] = amplitude;
+            for (int offset = 0; offset < renderSamples; offset += 127)
+                spring.process(in.data()+offset, l.data()+offset, r.data()+offset,
+                               std::min(127, renderSamples-offset), decay, tension, pre);
             return std::pair<std::vector<float>, std::vector<float>>(std::move(l), std::move(r));
         };
         SpringReverb irCheck; irCheck.prepare(rate);
@@ -972,6 +1067,10 @@ void effects()
               "long DECAY keeps the metallic spring character alive naturally",
               fmt("late peak %.7f against %.7f; minimum after 750 ms %.2e", longLate, shortLate, shortAfterLimit));
 
+        check(rmsOf(longTail.first, after300ms) > 4 * rmsOf(shortTail.first, after300ms)
+              && rmsOf(longTail.first, longTail.first.size() - (size_t)(0.5*rate)) < 0.01 * rmsOf(longTail.first, after300ms),
+              "silent callbacks preserve late spring energy and the return decays towards silence");
+
         const auto lowDrive = tail(0.5f, 0.55f, 0.1f), highDrive = tail(0.5f, 0.55f, 1.0f);
         const float lowLevel = rmsOf(lowDrive.first), highLevel = rmsOf(highDrive.first);
         check(highLevel > lowLevel * 2.0f && highLevel < lowLevel * 9.0f,
@@ -1000,8 +1099,22 @@ void effects()
             const int samples = (int) (sr * 0.75);
             SpringReverb spring; spring.prepare(sr);
             std::vector<float> in((size_t) samples, 0.0f), l((size_t) samples), r((size_t) samples);
+            const int block = sr == 44100.0 ? 64 : sr == 96000.0 ? 511 : 1024;
+            const int initial = spring.impulseSamples();
+            const auto deadline = std::chrono::steady_clock::now() + std::chrono::seconds(5);
+            while (initial == spring.impulseSamples() && std::chrono::steady_clock::now() < deadline)
+            {
+                spring.process(in.data(), l.data(), r.data(), block, 1.f, 0.5f, 0.0533333f);
+                std::this_thread::sleep_for(std::chrono::milliseconds(2));
+            }
+            ratesStable &= spring.impulseSamples() > initial;
+            for (int i = 0; i < (int)(sr * 0.1); i += block)
+                spring.process(in.data(), l.data(), r.data(), block, 1.f, 0.5f, 0.0533333f);
+            spring.clear();
             in[0] = 1.0f;
-            spring.process(in.data(), l.data(), r.data(), samples, 1.0f, 0.5f, 0.0533333f);
+            for (int i = 0; i < samples; i += block)
+                spring.process(in.data()+i, l.data()+i, r.data()+i, std::min(block, samples-i), 1.f, 0.5f, 0.0533333f);
+            ratesStable &= rmsOf(l, (size_t)(sr * 0.3)) > 1.e-5f;
             for (float x : l) ratesStable &= std::isfinite(x) && std::fabs(x) < 1.13f;
         }
         check(ratesStable, "the spring tank stays finite and bounded at 44.1, 96 and 192 kHz");
@@ -1284,7 +1397,8 @@ void recording()
     const auto recordedParam = r.paramId(Rack::M808, recordedLevel);
     r.drum808.track.patterns[0].automation = {
         { recordedParam, { { 0, 0.25f } }, AutoLane::Interpolation::Step, false, 5 },
-        { "dlyBD", {{0, .7f}}, AutoLane::Interpolation::Step, false, 7 }
+        { "dlyBD", {{0, .7f}}, AutoLane::Interpolation::Step, false, 7 },
+        { "rvbSD", {{0, .4f}}, AutoLane::Interpolation::Step, false, 5 }
     };
     r.drum808.track.patterns[1].automation = {
         { recordedParam, { { 0, 0.6f } }, AutoLane::Interpolation::Step }
@@ -1353,7 +1467,7 @@ void recording()
             if (i % 5 == 0) five.push_back(i * ticksPerStep);
             if (i % 7 == 0) seven.push_back(i * ticksPerStep);
         }
-        check(positions(recordedParam) == five && positions("dlyBD") == seven,
+        check(positions(recordedParam) == five && positions("dlyBD") == seven && positions("rvbSD") == five,
               "Recorded 5- and 7-step lanes cross a 16-step note wrap at independent musical ticks");
         check(!a2.automation.empty() && a2.automation[0].param == recordedParam,
               "recording Rack patterns captures their per-step automation into the resulting clips");
@@ -1804,10 +1918,23 @@ void controlsApart()
     {
         std::string moved;
         const auto after = snapshot();
+        const auto sourceId = r.paramId(o0, i0);
+        const bool shared = sourceId == "sendToSpring" || sourceId == "sendSpringHPF"
+                         || sourceId == "sendSpringRes" || sourceId == "sendSpringLFO" || sourceId == "sendSpringRate";
+        auto sharesSendPanel = [](int owner) {
+            return owner == Rack::FX || Rack::typeOf(owner) == Rack::M808 || Rack::typeOf(owner) == Rack::M909;
+        };
         for (int o = 0; o < Rack::owners; ++o)
             for (int i = 0; i < r.paramCount(o); ++i)
-                if (! (o == o0 && i == i0) && after[(size_t) o][(size_t) i] != before[(size_t) o][(size_t) i])
+            {
+                if (o == o0 && i == i0) continue;
+                // The five shared send knobs have one stored value. Every drum MASTER
+                // lane addresses that value, and every other parameter must stay isolated.
+                const bool alias = shared && sharesSendPanel(o0) && sharesSendPanel(o) && r.paramId(o, i) == sourceId;
+                const float expected = alias ? after[o0][i0] : before[o][i];
+                if (after[o][i] != expected)
                     moved += (moved.empty() ? "" : ", ") + std::to_string(o) + ":" + r.paramId(o, i);
+            }
         return moved;
     };
 
@@ -2928,8 +3055,85 @@ void bounces()
     check(stopped && blocks == 3, "and it stops when asked");
 }
 
-int main()
+#include "FxReference.h"
+
+static int profileDrumAutomation()
 {
+    using Clock = std::chrono::steady_clock;
+    for (const int machines : {1, 4})
+        for (const std::string id : {"none", "dlyBD", "rvbBD"})
+        {
+            auto rack = std::make_unique<Rack>();
+            rack->prepare(48000, 256);
+            for (auto& ch : rack->channel) ch.inRack = false;
+            double editUs = 0;
+            int slots[] {Rack::M808, Rack::M909, Rack::M808 + Rack::types, Rack::M909 + Rack::types};
+            for (int i = 0; i < machines; ++i)
+            {
+                const int m = slots[i]; rack->channel[m].inRack = true;
+                auto& pattern = rack->track(m).pattern(0);
+                rack->visit(m, [](auto& drum)
+                {
+                    if constexpr (isDrums<std::decay_t<decltype(drum)>>)
+                        for (int s=0; s<16; s+=4) drum.track.patterns[0].set(0,s,true);
+                });
+                if (id != "none")
+                {
+                    const int p = rack->paramIndex(m,id);
+                    const auto start = Clock::now();
+                    pattern.automation.push_back({id, {}, AutoLane::Interpolation::Step, false, 16-i});
+                    for (int s=0; s<16; ++s)
+                    {
+                        pattern.automation.front().points.push_back({s*ticksPerStep, .5f});
+                        pattern.publishLane(p,id,false);
+                    }
+                    editUs += std::chrono::duration<double,std::micro>(Clock::now()-start).count();
+                }
+            }
+            rack->playing = true;
+            float l[256], r[256];
+            std::vector<double> samples;
+            for (int n=0; n<600; ++n)
+            {
+                rack->recording = n >= 300;
+                if (n == 320 && id != "none")
+                {
+                    const std::string second = id.substr(0,3) + "SD";
+                    for (int i=0; i<machines; ++i)
+                    {
+                        const int m = slots[i], p = rack->paramIndex(m,second);
+                        auto& pattern = rack->track(m).pattern(0);
+                        pattern.automation.push_back({second, {}, AutoLane::Interpolation::Step, false, 7});
+                        for (int step=0; step<7; ++step)
+                        {
+                            pattern.automation.back().points.push_back({step*ticksPerStep, step/6.f});
+                            pattern.publishLane(p,second,false);
+                        }
+                        rack->visit(m, [](auto& drum) {
+                            if constexpr (isDrums<std::decay_t<decltype(drum)>>)
+                                drum.track.patterns[0].set(1, 4, true);
+                        });
+                    }
+                }
+                const auto start = Clock::now();
+                rack->render(l,r,256);
+                if(n>=20) samples.push_back(std::chrono::duration<double,std::micro>(Clock::now()-start).count());
+                Rack::Played event;
+                while (rack->takePlayed(event)) {}
+            }
+            std::sort(samples.begin(),samples.end());
+            std::printf("%d machines %s: edit16 %.1f us, callback median %.1f p99 %.1f max %.1f us, over deadline %d\n",
+                machines,id.c_str(),editUs/machines,samples[samples.size()/2],samples[samples.size()*99/100],
+                samples.back(),(int)std::count_if(samples.begin(),samples.end(),[](double t){return t>5333.33;}));
+        }
+    return 0;
+}
+
+int main(int argc, char** argv)
+{
+    if (argc == 2 && std::string(argv[1]) == "--profile-sends") return profileDrumAutomation();
+    if (argc == 2 && std::string(argv[1]) == "--effects") { effects(); return failures != 0; }
+    if (argc == 3 && std::string(argv[1]) == "--fx-reference") return renderFxReferences(argv[2]);
     limit();
     bounces();
     demo();

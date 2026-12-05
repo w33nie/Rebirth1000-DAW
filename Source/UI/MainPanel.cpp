@@ -629,15 +629,29 @@ MainPanel::MainPanel(RebirthProcessor& p)
     PatternPanel::songPlaying = [&p] { return p.rack.playing.load() && p.rack.playingNow() == Mode::Song; };
     ControlHooks::moved = [&p] (const void* table, int i, float v) { p.controlMoved(table, i, v); };
     ControlHooks::held = [&p] (const void* table, int i, bool h) { p.controlHeld(table, i, h); };
-    ControlHooks::selected = [this, &p] (const void* table, int i, bool clear)
+    auto rackAddress = [this, &p](const void* table, int i, int& owner, int& param)
     {
-        int owner = -1, param = -1;
-        if (p.controlAddress(table, i, owner, param)) rack.selectAutomation(owner, param, clear);
+        if (!p.controlAddress(table, i, owner, param)) return false;
+        if (owner != Rack::FX) return true;
+        const auto id = p.rack.paramId(owner, param);
+        if (id.rfind("send", 0) != 0) return false;
+        int selected = rack.selectedMachine();
+        if (selected < 0 || (Rack::typeOf(selected) != Rack::M808 && Rack::typeOf(selected) != Rack::M909))
+            selected = effects.selectedDrum();
+        if (!p.rack.channel[selected].inRack) return false;
+        param = p.rack.paramIndex(selected, id);
+        owner = selected;
+        return param >= 0;
     };
-    ControlHooks::automated = [this, &p] (const void* table, int i)
+    ControlHooks::selected = [this, rackAddress] (const void* table, int i, bool clear)
     {
         int owner = -1, param = -1;
-        return p.controlAddress(table, i, owner, param) && rack.hasAutomation(owner, param);
+        if (rackAddress(table, i, owner, param)) rack.selectAutomation(owner, param, clear);
+    };
+    ControlHooks::automated = [this, rackAddress] (const void* table, int i)
+    {
+        int owner = -1, param = -1;
+        return rackAddress(table, i, owner, param) && rack.hasAutomation(owner, param);
     };
 
     transport.onNew = [this]

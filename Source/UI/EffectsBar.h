@@ -30,6 +30,7 @@ private:
 class EffectsBar final : public juce::Component
 {
 public:
+    int selectedDrum() const { return flangerMachine; }
     explicit EffectsBar(rebirth1000::Rack&);
 
     void tick();

@@ -147,9 +147,12 @@ EffectsBar::EffectsBar(Rack& r)
         { "DELAY", { delaySteps.get(), toggle("delayTriplet", "3", "Triplet: two thirds of the steps."),
                      control("delayFeedback"), control("delayPan") }, {}, 0 },
         { "REVERB", { reverbDecay, reverbMiddle, reverbPre }, {}, 0 },
-        { "DLY SEND", {sendSteps.get(), toggle("sendTriplet", "3", "Triplet drum delay time"),
-                       control("sendFeedback"), control("sendPan")}, {}, 0 },
         { "FLANGER", { flTarget, flDepth, flSpeed }, {}, 0 },
+        { "DLY SEND", {sendSteps.get(), toggle("sendTriplet", "3", "Triplet drum delay time"),
+                       control("sendFeedback"), control("sendPan"), control("sendToSpring")}, {}, 0 },
+        { "SEND SPRING REVERB", {control("sendSpringDecay"), control("sendSpringTension"), control("sendSpringPre"),
+              control("sendSpringHPF"), control("sendSpringRes"), control("sendSpringRate"),
+              toggle("sendSpringLFO", "LFO", "Smooth random spring input cutoff modulation")}, {}, 0 },
         { "COMP", { control("compRatio"), control("compThreshold"), compMaster }, {}, 0 },
     };
     refreshDynamicControls();
@@ -216,13 +219,16 @@ juce::Component* EffectsBar::control(const char* id)
     if (auto* k = dynamic_cast<Knob*>(c.get()))
     {
         const juce::String s(id);
+        if (s.startsWith("send")) k->useCompactLegend();
         if (s == "compRatio")          k->setValueText([] (double v) { return juce::String(v, 1) + ":1"; });
         else if (s == "compThreshold") k->setValueText([] (double v) { return juce::String(v, 1) + " dB"; });
-        else if (s == "reverbPre")     k->setValueText([] (double v)
+        else if (s == "reverbPre" || s == "sendSpringPre")     k->setValueText([] (double v)
         {
             return juce::String(juce::roundToInt(v * Reverb::maxPreDelay * 1000.0)) + " ms";
         });
-        else if (s == "delayPan")      k->setValueText([] (double v)
+        else if (s == "sendSpringHPF") k->setValueText([](double v) { return v == 0 ? juce::String("OFF") : juce::String(SpringSendInput::cutoffHz((float)v), 0) + " Hz"; });
+        else if (s == "sendSpringRate") k->setValueText([](double v) { return juce::String(SpringSendInput::rateHz((float)v), 2) + " Hz"; });
+        else if (s == "delayPan" || s == "sendPan")      k->setValueText([] (double v)
         {
             const int p = juce::roundToInt(v * 100.0);
             return p == 0 ? juce::String("C") : (p < 0 ? "L" + juce::String(-p) : "R" + juce::String(p));
@@ -255,6 +261,7 @@ Pad* EffectsBar::toggle(const char* id, const char* text, const char* tip)
     p->getProperties().set("width", juce::String(text).length() > 1 ? 64 : 34);
     p->onPress = [this, i, p]
     {
+        if (std::strcmp(rack.fx.control(i).id, "sendSpringLFO") == 0) ControlHooks::select(&rack.fx, i, false);
         rack.fx.set(i, rack.fx.get(i) > 0.5f ? 0.0f : 1.0f);
         ControlHooks::move(&rack.fx, i, rack.fx.get(i));
         p->setLit(rack.fx.get(i) > 0.5f);
@@ -293,19 +300,20 @@ void EffectsBar::refresh()
 
 void EffectsBar::resized()
 {
-    constexpr int boxGap = 6;
-    constexpr int padX = 8;
+    constexpr int boxGap = 5;
+    constexpr int padX = 5;
     constexpr int padY = 6;
     constexpr int headerHeight = 18;
-    constexpr int controlGap = 6;
+    constexpr int controlGap = 4;
     constexpr int knobWidth = 44;
+    constexpr int delayDigitsWidth = 30;
     constexpr int switchWidth = 52;
 
     auto partWidth = [&] (juce::Component* p)
     {
         if (p == flTarget || p == compMaster) return 0; // header controls
         if (p == pcfPattern.get() || p == delaySteps.get()) return 40;
-        if (p == &pcfDisplay) return 120;
+        if (p == &pcfDisplay) return 96;
         if (dynamic_cast<Switch*>(p) != nullptr) return switchWidth;
         if (dynamic_cast<Pad*>(p) != nullptr) return (int) p->getProperties()["width"];
         return knobWidth;
@@ -318,10 +326,11 @@ void EffectsBar::resized()
         if (count > 1) content += controlGap * (count - 1);
         int header = 60;
         const juce::String name(u.name);
-        if (name == "DELAY") return 2 * padX + 40 + 2 * (controlGap + knobWidth);
-        if (name == "DLY SEND") return 2 * padX + 40 + controlGap + knobWidth;
+        if (name == "DELAY") return 2 * padX + delayDigitsWidth + 2 * (controlGap + knobWidth);
+        if (name == "DLY SEND") return 2 * padX + delayDigitsWidth + 2 * (2 + 30);
+        if (name == "SEND SPRING REVERB") return 2 * padX + 3 * 32 + 2 * controlGap;
         if (name == "REVERB") header = 100;
-        else if (name == "FLANGER") header = 60 + 4 + 42;
+        else if (name == "FLANGER") header = juce::GlyphArrangement::getStringWidthInt(fonts::bold(9.f), name) + 12 + 42;
         else if (name == "COMP") header = 60 + 4 + 26;
         return 2 * padX + juce::jmax(content, header);
     };
@@ -344,12 +353,18 @@ void EffectsBar::resized()
 
         if (name == "DELAY" || name == "DLY SEND")
         {
-            auto steps = inner.removeFromLeft(40);
-            u.parts[0]->setBounds(steps.getX(), y + 12, 40, 23);
+            auto steps = inner.removeFromLeft(delayDigitsWidth);
+            u.parts[0]->setBounds(steps.getX(), y + 12, delayDigitsWidth, 23);
             u.parts[1]->setBounds(steps.getX(), y + 38, 26, 18);
-            inner.removeFromLeft(controlGap);
+            inner.removeFromLeft(name == "DLY SEND" ? 2 : controlGap);
             if (name == "DLY SEND")
-                u.parts[2]->setBounds(inner.removeFromTop(h / 2));
+            {
+                auto pair = inner.removeFromLeft(30);
+                u.parts[2]->setBounds(pair.removeFromTop(h / 2));
+                u.parts[3]->setBounds(pair);
+                u.parts[4]->setBounds(inner);
+                continue;
+            }
             else
             {
                 u.parts[2]->setBounds(inner.removeFromLeft(knobWidth));
@@ -358,10 +373,23 @@ void EffectsBar::resized()
             u.parts[3]->setBounds(inner);
             continue;
         }
+        if (name == "SEND SPRING REVERB")
+        {
+            u.parts[6]->setBounds(header.removeFromRight(46));
+            auto upper = inner.removeFromTop(h / 2);
+            for (int col = 0; col < 3; ++col)
+            {
+                u.parts[col]->setBounds(upper.removeFromLeft(32));
+                u.parts[col + 3]->setBounds(inner.removeFromLeft(32));
+                upper.removeFromLeft(controlGap);
+                inner.removeFromLeft(controlGap);
+            }
+            continue;
+        }
         int x = inner.getX();
         for (auto* p : u.parts)
         {
-            const int w = partWidth(p);
+            int w = partWidth(p);
             if (w == 0) continue;
             if (p == pcfPattern.get() || p == delaySteps.get())
                 p->setBounds(x, y + 14, w, 30);
@@ -380,7 +408,7 @@ void EffectsBar::paint(juce::Graphics& g)
 {
     for (const auto& u : units)
     {
-        if (juce::String(u.name) == "FLANGER" || juce::String(u.name) == "DLY SEND")
+        if (juce::String(u.name) == "SEND SPRING REVERB" || juce::String(u.name) == "FLANGER" || juce::String(u.name) == "DLY SEND")
         {
             g.setColour(juce::Colour(0xff263a32));
             g.fillRoundedRectangle(u.area.reduced(2).toFloat(), 3.0f);
@@ -388,7 +416,9 @@ void EffectsBar::paint(juce::Graphics& g)
         else
             theme.drawFace(g, u.area);
 
-        auto tag = u.area.reduced(8, 6).removeFromTop(18).withWidth(juce::roundToInt(juce::GlyphArrangement::getStringWidth(fonts::bold(9.f), u.name)) + 8);
+        const juce::String title = juce::String(u.name) == "DLY SEND" ? "DELAY"
+                                 : juce::String(u.name) == "SEND SPRING REVERB" ? "SPRING" : u.name;
+        auto tag = u.area.reduced(8, 6).removeFromTop(18).withWidth(juce::roundToInt(juce::GlyphArrangement::getStringWidth(fonts::bold(9.f), title)) + 8);
         if (juce::String(u.name) == "REVERB")
         {
             continue;
@@ -397,7 +427,7 @@ void EffectsBar::paint(juce::Graphics& g)
         g.fillRoundedRectangle(tag.toFloat(), 2.0f);
         g.setColour(colours::light);
         g.setFont(fonts::bold(9.f));
-        g.drawText(u.name, tag, juce::Justification::centred);
+        g.drawText(title, tag, juce::Justification::centred);
 
 
         if (juce::String(u.name) == "PCF" || juce::String(u.name) == "DELAY" || juce::String(u.name) == "DLY SEND")
@@ -417,7 +447,7 @@ juce::Rectangle<int> EffectsBar::panelBounds(Group group) const
     for (const auto& unit : units)
     {
         const juce::String name(unit.name);
-        const auto owner = (name == "DLY SEND" || name == "FLANGER") ? Group::send
+        const auto owner = (name == "DLY SEND" || name == "SEND SPRING REVERB" || name == "FLANGER") ? Group::send
                          : name == "COMP" ? Group::masterRight : Group::masterLeft;
         if (owner == group)
             bounds = bounds.getUnion(unit.area);
