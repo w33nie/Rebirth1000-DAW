@@ -2,6 +2,12 @@
 
 Rebirth1000 is a standalone pattern sequencer and song arranger. Build a groove in **Rack**, record a performance into **Arrange**, then open a clip in the **MIDI Editor** to change individual notes or drum hits. The Rack and song share the instruments, mixer, effects, and transport.
 
+## Download for Windows
+
+**[Download the Windows x64 installer from the latest release](https://github.com/w33nie/Rebirth1000-DAW/releases/latest).** Under **Assets**, choose the file ending in `-win64-Setup.exe`. Run it, choose a per-user or system-wide installation, then open **Rebirth1000** from the Start menu. The installer includes all seven instruments, factory disks, presets, the spring impulse response, and the required Visual C++ runtime.
+
+The matching `.sha256` file contains the installer checksum. To verify a download, run `Get-FileHash .\Rebirth1000-*-win64-Setup.exe -Algorithm SHA256` in PowerShell from the download folder and compare the hash. Earlier versions and other platform downloads are on the [Releases page](https://github.com/w33nie/Rebirth1000-DAW/releases).
+
 ![Rebirth1000 Rack on Windows showing the 808 step sequencer, per-voice FL, DLY and RVB controls, mixer strip, and the FLANGER, DELAY and SPRING send panels](docs/images/rebirth1000-rack.png)
 
 ## First session

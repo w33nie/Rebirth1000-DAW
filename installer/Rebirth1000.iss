@@ -55,6 +55,7 @@ OutputDir=..\dist
 OutputBaseFilename=Rebirth1000-{#AppVersion}-win64-Setup
 Compression=lzma2
 SolidCompression=yes
+SetupIconFile={#Artefacts}\..\JuceLibraryCode\icon.ico
 WizardStyle=modern
 UninstallDisplayIcon={app}\Rebirth1000.exe
 UninstallDisplayName=Rebirth1000 {#AppVersion}
@@ -71,6 +72,7 @@ Name: "desktopicon"; Description: "{cm:CreateDesktopIcon}"; GroupDescription: "{
 Source: "{#Artefacts}\Standalone\Rebirth1000.exe"; DestDir: "{app}"; Flags: ignoreversion
 ; The app opens the drums from here, and LOAD DISK starts here.
 Source: "{#Disks}\*.hfe"; DestDir: "{app}\disks"; Flags: ignoreversion
+Source: "{#Crt}\*.dll"; DestDir: "{app}"; Flags: ignoreversion
 Source: "..\LICENSE"; DestDir: "{app}"; DestName: "LICENSE.txt"; Flags: ignoreversion
 
 [Icons]

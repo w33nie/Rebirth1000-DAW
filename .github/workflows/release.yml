@@ -1,129 +1,145 @@
-#
-# Rebirth1000 - based on MzDebirth, created by Simon Moscrop
-#
-# Build every release's downloads on GitHub and attach them to it, so a release never goes
-# out without its installer.
-#
-# Triggered by pushing a version tag (git push origin v0.2.0), or by creating a release with
-# a new tag on GitHub, which pushes the tag. If the release already exists the files are
-# added to it; if not, a draft is made with the notes in docs/releases/<tag>.md, to read over
-# and publish.
-#
-# The rack plays the synths' own engines, compiled from their repositories, so those are
-# checked out beside this one, as on a desk - each at its default branch.
-#
 name: release
 
 on:
   push:
     tags: ["v*"]
   workflow_dispatch:
-    inputs:
-      tag:
-        description: "An existing tag to rebuild the downloads for, e.g. v0.2.0"
-        required: true
 
 permissions:
-  contents: write
-
-env:
-  TAG: ${{ inputs.tag || github.ref_name }}
-  # The JUCE the app is built and tested against. Move it on deliberately, not by accident.
-  JUCE_TAG: "9.0.2"
+  contents: read
 
 jobs:
   windows:
-    runs-on: windows-latest
+    runs-on: windows-2022
+    outputs:
+      version: ${{ steps.version.outputs.version }}
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@v4
         with:
-          ref: ${{ env.TAG }}
+          submodules: recursive
+          persist-credentials: false
 
-      - name: JUCE, the synths and the PCF, beside the repository
+      - name: Check project version against release tag
+        id: version
         run: |
-          git clone --depth 1 --branch $env:JUCE_TAG https://github.com/juce-framework/JUCE ../JUCE
-          foreach ($synth in "Mz101", "Mz303", "Mz950", "Mz7", "Mz106", "MzPCF", "MzPCD") {
-              git clone --depth 1 "https://github.com/simozzer/$synth" "../$synth"
-              if ($LASTEXITCODE -ne 0) { throw "could not clone $synth" }
+          if ((Get-Content CMakeLists.txt -Raw) -notmatch 'project\(Rebirth1000 VERSION (\d+\.\d+\.\d+)') { throw 'Missing project version' }
+          $version = $Matches[1]
+          if ($env:GITHUB_REF_TYPE -eq 'tag' -and $env:GITHUB_REF_NAME -cne "v$version") { throw "Expected v$version" }
+          "version=$version" >> $env:GITHUB_OUTPUT
+
+      - name: Fetch the tested engine revisions
+        run: |
+          $engines = @{
+            JUCE  = '72782788ce18c2d4d760b28e0921d6ffc6431102'
+            Mz303 = '9fe73c2326d1f458760749d40b006c8e5ea39ff8'
+            Mz101 = '2855d4b6858c7827f75903fb09cdb13fa015a0ef'
+            Mz950 = '891b6c995aed155abad69cad127ff5337fb52c4c'
+            Mz106 = 'fbd3f62af8e4156a1f08f2d8dee2b75ac61d3b74'
+            Mz7   = '65aa9c1f33d2f050b75e887381867d2fcb7706b1'
+            MzPCF = '6aa36d7c14fea6637eebfbe927773bb9aa0690aa'
+            MzPCD = '7001b9ceaf0c3b391451d29728b3c52a322ca85f'
+          }
+          foreach ($name in $engines.Keys) {
+            $owner = if ($name -eq 'JUCE') { 'juce-framework' } else { 'simozzer' }
+            git init -q "../$name"
+            if ($LASTEXITCODE) { throw "Cannot initialize $name" }
+            git -C "../$name" fetch --depth 1 "https://github.com/$owner/$name.git" $engines[$name]
+            if ($LASTEXITCODE) { throw "Cannot fetch $name" }
+            git -C "../$name" checkout -q --detach FETCH_HEAD
+            if ($LASTEXITCODE) { throw "Cannot check out $name" }
           }
 
-      # 950's sample disks are not in its repository - *.hfe is ignored there - but made
-      # by its disk generator, as its own release makes them. The check plays the drum disk,
-      # and the installer ships all twelve.
-      - name: 950's disks
+      - name: Generate factory disks
         run: |
           ../Mz950/AkaiS950Synth/build.ps1 -To ../Mz950/disks
-          if (-not (Test-Path ../Mz950/disks/DRUMS.hfe)) { throw "the disk generator wrote no DRUMS.hfe" }
+          if ($LASTEXITCODE -or !(Test-Path ../Mz950/disks/DRUMS.hfe)) { throw 'Disk generation failed' }
 
-      - name: The tag matches the version in CMakeLists.txt
+      - name: Configure x64
+        run: cmake -S . -B build -A x64
+      - name: Compile Release and regression binaries
+        run: cmake --build build --config Release --target Rebirth1000_Standalone SeqCheck ShortcutCheck JunoPresetCheck --parallel 2
+      - name: Run regression suites
+        run: ctest --test-dir build -C Release --output-on-failure
+      - name: Package with Inno Setup
         run: |
-          if ((Get-Content CMakeLists.txt -Raw) -notmatch "project\(Rebirth1000 VERSION ([0-9.]+)") { throw "no version in CMakeLists.txt" }
-          if ("v$($Matches[1])" -ne $env:TAG) { throw "tag $env:TAG but CMakeLists.txt says $($Matches[1]) - bump the version before tagging" }
-          "VERSION=$($Matches[1])" >> $env:GITHUB_ENV
+          if (!(Test-Path "${env:ProgramFiles(x86)}/Inno Setup 6/ISCC.exe")) {
+            choco install innosetup --version=6.4.3 -y --no-progress
+            if ($LASTEXITCODE) { throw 'Inno Setup installation failed' }
+          }
+          ./installer/package-windows.ps1
+      - name: Verify installation, payload, launch and uninstall
+        run: ./installer/test-windows-install.ps1
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Windows-x64-${{ steps.version.outputs.version }}
+          path: dist/
+          if-no-files-found: error
+      - uses: actions/upload-artifact@v4
+        if: failure()
+        with:
+          name: windows-diagnostics
+          path: |
+            build/Testing/Temporary/
+            build/CMakeFiles/CMakeConfigureLog.yaml
+            build/install-test*.log
 
-      - name: Inno Setup
-        run: |
-          if (-not (Test-Path "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe")) { choco install innosetup -y --no-progress }
-
-      - name: Build, check and package
-        run: ./build.ps1 -Release
-
-      #
-      # The release for the tag is found by listing them all, drafts too: looked up by its tag,
-      # GitHub does not return a draft, so a release drafted on the website before the tag was
-      # pushed went unseen, and a second draft was made beside it with the files on - leaving
-      # the one that was then published with none. A published release is preferred over a
-      # draft. Files already there of the same name are replaced.
-      #
-      - name: Attach to the release
+  publish:
+    if: github.event_name == 'push' && github.ref_type == 'tag'
+    needs: windows
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    concurrency: release-assets-${{ github.ref_name }}
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: Windows-x64-${{ needs.windows.outputs.version }}
+          path: dist
+      - name: Publish the verified Windows assets
         env:
           GH_TOKEN: ${{ github.token }}
+          TAG: ${{ github.ref_name }}
+          VERSION: ${{ needs.windows.outputs.version }}
+        working-directory: dist
         run: |
-          $files = "win64-Setup.exe", "win64.zip" | ForEach-Object { "dist/Rebirth1000-$env:VERSION-$_" }
-          $headers = @{ Authorization = "Bearer $env:GH_TOKEN"; Accept = "application/vnd.github+json" }
-          $api = "https://api.github.com/repos/$env:GITHUB_REPOSITORY"
+          set -euo pipefail
+          export GH_REPO="$GITHUB_REPOSITORY"
+          setup="Rebirth1000-$VERSION-win64-Setup.exe"
+          zip="Rebirth1000-$VERSION-win64.zip"
+          sha256sum --check "$setup.sha256"
+          if ! gh release view "$TAG" >/dev/null 2>&1; then
+            gh release create "$TAG" --verify-tag --draft --title "Rebirth1000 $VERSION" --generate-notes
+          fi
+          assets=$(gh release view "$TAG" --json assets --jq '.assets[].name')
+          # Published files are immutable on retry. Validate the original installer
+          # against its published checksum because Inno timestamps each new build.
+          if grep -Fxq "$setup" <<< "$assets" && grep -Fxq "$setup.sha256" <<< "$assets"; then
+            mkdir verified
+            gh release download "$TAG" -p "$setup" -p "$setup.sha256" -D verified
+            (cd verified && sha256sum --check "$setup.sha256")
+          elif grep -Fxq "$setup" <<< "$assets"; then
+            echo "::error::Installer already exists without a checksum; verify its provenance before publishing."
+            exit 1
+          else
+            gh release upload "$TAG" "$setup" "$setup.sha256"
+          fi
+          if ! grep -Fxq "$zip" <<< "$assets"; then gh release upload "$TAG" "$zip"; fi
+          if [[ $(gh release view "$TAG" --json isDraft --jq '.isDraft') == true ]]; then
+            gh release edit "$TAG" --draft=false
+          fi
 
-          # Into a variable first: piped straight on, Invoke-RestMethod hands the whole list down
-          # as one object, and the filter lets every release through.
-          $all = Invoke-RestMethod "$api/releases?per_page=100" -Headers $headers
-          $release = $all | Where-Object { $_.tag_name -eq $env:TAG } |
-                     Sort-Object { $_.draft } | Select-Object -First 1
-
-          if (-not $release) {
-              $notes = "docs/releases/$env:TAG.md"
-              if (Test-Path $notes) { $from = @("--notes-file", $notes) } else { $from = @("--generate-notes") }
-              gh release create $env:TAG @files --draft --title "Rebirth1000 $env:VERSION" @from
-              if ($LASTEXITCODE -ne 0) { throw "could not make a release for $env:TAG" }
-              exit 0
-          }
-
-          Write-Host "attaching to release $($release.id): $($release.name)$(if ($release.draft) { ' (draft)' })"
-          foreach ($file in $files) {
-              $name = Split-Path $file -Leaf
-              foreach ($old in $release.assets | Where-Object { $_.name -eq $name }) {
-                  Invoke-RestMethod -Method Delete "$api/releases/assets/$($old.id)" -Headers $headers
-              }
-              Invoke-RestMethod -Method Post -Headers $headers -ContentType "application/octet-stream" -InFile $file `
-                  -Uri "https://uploads.github.com/repos/$env:GITHUB_REPOSITORY/releases/$($release.id)/assets?name=$name" | Out-Null
-              Write-Host "  $name"
-          }
-
-  #
-  # The Mac zip, a beta, attached to the same release once the Windows job above has made it.
-  # The build itself is mac.yml, which also runs on every push to main as a check.
-  #
   mac:
-    needs: windows
+    needs: publish
+    permissions:
+      contents: write
     uses: ./.github/workflows/mac.yml
     with:
-      tag: ${{ inputs.tag || github.ref_name }}
+      tag: ${{ github.ref_name }}
 
-  #
-  # The Linux archive, a beta, attached likewise. The build is linux.yml, a check on every
-  # push to main too.
-  #
   linux:
-    needs: windows
+    needs: publish
+    permissions:
+      contents: write
     uses: ./.github/workflows/linux.yml
     with:
-      tag: ${{ inputs.tag || github.ref_name }}
+      tag: ${{ github.ref_name }}
