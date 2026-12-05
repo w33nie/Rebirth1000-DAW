@@ -2,7 +2,7 @@
 
 Rebirth1000 is a standalone pattern sequencer and song arranger. Build a groove in **Rack**, record a performance into **Arrange**, then open a clip in the **MIDI Editor** to change individual notes or drum hits. The Rack and song share the instruments, mixer, effects, and transport.
 
-![Rebirth1000 Rack on Windows showing the 303 and 101 sequencers, mixer strips, and master and send effects](docs/images/rebirth1000-rack.png)
+![Rebirth1000 Rack on Windows showing the 808 step sequencer, per-voice FL, DLY and RVB controls, mixer strip, and the FLANGER, DELAY and SPRING send panels](docs/images/rebirth1000-rack.png)
 
 ## First session
 
@@ -49,7 +49,7 @@ Each instrument has four banks of eight patterns. Select a bank and number, set 
 | Rack | Selected pattern, for one instrument and parameter | Choose the parameter and paint step values in its lane. Drag **AUTOMATION STEPS** to set that parameter's loop length independently of the note pattern and other lanes. Double-click a step to clear it, or use the context menu to clear a step, parameter, or pattern's automation. |
 | Arrange | Song timeline or the automation carried by a recorded clip | Toggle **A**, choose the track or FX parameter, and use Pencil, Arrow, or Eraser to draw, move, or remove points. Continuous controls can interpolate between points; switches use stepped values. |
 
-A red indicator beside a parameter means that track has stored automation for it. Switching to another Rack pattern changes the lane's contents. During song recording, Rack step automation is captured with the resulting clips, and manual control movements can be recorded on the timeline. Clip-associated automation travels with the clip. Drawing one drum voice's delay send edits that voice's parameter.
+A red indicator beside a parameter means that track has stored automation for it. Switching to another Rack pattern changes the lane's contents. During song recording, Rack step automation is captured with the resulting clips, and manual control movements can be recorded on the timeline. Clip-associated automation travels with the clip. Each 808 and 909 voice has independent **DLY** and **RVB** automation, including voices that share a control column. Select a voice and click its send knob to open its lane. The drum **MASTER** automation menu also includes **DELAY TO RVB**, **SPRING HPF**, **SPRING RES**, **SPRING LFO**, and **SPRING RATE**. Automate RATE or the LFO switch to control the sweep. The LFO moves the filter internally and leaves the stored HPF value intact.
 
 ## Effects and signal routing
 
@@ -59,11 +59,19 @@ A red indicator beside a parameter means that track has stored automation for it
 | **PCF** | Pattern-controlled filter with 32 modulation patterns, frequency, resonance, amount, decay, and low-pass or band-pass mode. |
 | **DELAY** | Tempo-synchronized echo with step length, triplets, feedback, and pan. The mixer sets each instrument's send level. |
 | **REVERB / SPRING REVERB** | Click the header to choose the room reverb or convolution spring tank. Each retains its own settings. The spring uses Decay, Tension, and Pre-delay. |
-| **DLY SEND** | Dedicated wet delay return for drum voices. Set each voice's send independently, including through automation. |
-| **FLANGER** | Each drum machine has a shared stereo flanger. Enable **FL** on individual voices and use the header selector to choose which machine's Depth and Speed the knobs control. |
 | **COMP** | Compressor with Ratio and Threshold controls, per-instrument routing, and a master enable switch. |
 
-The black **SEND FX** housing groups DLY SEND and FLANGER. The navy housings contain the other effects. The output meter and limiter indicator show the final mix level.
+### Drum send effects
+
+The black **SEND FX** group contains three panels in Rack order. The navy panels hold the master effects. Drum sends and their returns are mixed before master processing.
+
+| Panel | Controls and routing |
+| --- | --- |
+| **FLANGER** | Each 808 or 909 has one shared flanger. Switch **FL** on for the voices you want to sweep. Use the header selector to choose the machine, then set **DEPTH** and **SPEED**. A modulated short delay and feedback produce a resonant sweep with a narrow stereo image. |
+| **DELAY** | Each voice's **DLY** knob feeds a tempo-synced wet delay. **STEPS** sets the repeat interval, **3** selects triplets, **FB** sets feedback, and **PAN** positions the return. **TO RVB** also feeds the wet repeats to Spring while preserving the delay return. |
+| **SPRING** | Each voice's **RVB** knob feeds the convolution spring directly. Direct sends and delay repeats pass through the same input filter. **DECAY**, **TENSION**, and **PRE** shape the tank response. **HPF** runs from bypass at minimum to 7.5 kHz, **RES** emphasizes the cutoff, and **LFO** moves it smoothly between random targets at the selected **RATE** (0.05 to 8 Hz). |
+
+To put spring on snare echoes, select **SD**, raise its **DLY**, leave its **RVB** at zero, and turn up **TO RVB**. Raise **HPF** to keep low end out of the tank, then enable **LFO** to hear the filter move. Bringing **TO RVB** back to zero lets the existing spring tail ring out. Older projects open with **TO RVB** at zero and both HPF and LFO off.
 
 ## Default keyboard shortcuts
 
@@ -101,7 +109,7 @@ The application and packages are named **Rebirth1000**. Package availability dep
 
 Use Git, CMake 3.22 or newer, a C++17 compiler, and JUCE 9.0.2. Windows uses Visual Studio C++ Build Tools and the Windows SDK. macOS uses Xcode command-line tools. Linux also needs ALSA, FreeType, Fontconfig, and X11 development headers; the [Linux workflow](.github/workflows/linux.yml) lists the packages.
 
-Clone the dependencies **beside** the application checkout. The repository includes the 106 factory bank and the 808 and 909 drum cores used by the DAW. The drum cores retain the per-voice flanger and delay routing and the 909 snare smoothing. They derive from Simon Moscrop's [808](https://github.com/simozzer/Mz808) and [909](https://github.com/simozzer/Mz909) projects. The upstream repository names below intentionally retain their original spelling. From the parent directory, using Bash or Git Bash:
+Clone the dependencies **beside** the application checkout. The repository includes the 106 factory bank and the 808 and 909 drum cores used by the DAW. The drum cores retain the per-voice flanger, delay, and spring routing and the 909 snare smoothing. They derive from Simon Moscrop's [808](https://github.com/simozzer/Mz808) and [909](https://github.com/simozzer/Mz909) projects. The upstream repository names below intentionally retain their original spelling. From the parent directory, using Bash or Git Bash:
 
 ```sh
 git clone https://github.com/w33nie/Rebirth1000-DAW.git
